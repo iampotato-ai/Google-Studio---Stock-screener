@@ -447,7 +447,7 @@ async function safeDbQuery<T>(fn: () => Promise<T>, fallback: T | (() => Promise
   }
 }
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // Pure TypeScript EP Scoring Engine is the primary scorer in this Node.js runtime.
 const hasPythonMlPackages = false;
