@@ -1,0 +1,44 @@
+{
+  "name": "momentumscan",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "prisma generate && tsx server.ts",
+    "build": "prisma generate && esbuild src/client/firebaseAuth.ts --bundle --platform=browser --format=iife --minify --outfile=static/js/firebase-auth.bundle.js && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "start": "node dist/server.cjs",
+    "lint": "tsc --noEmit --target es2022 --module es2022 --moduleResolution node --esModuleInterop --skipLibCheck server.ts",
+    "update-leaders": "tsx scripts/analyze_ep_leaders.ts",
+    "run-jobs": "tsx scripts/run_scheduled_tasks.ts",
+    "run-breadth": "tsx scripts/run_scheduled_tasks.ts breadth",
+    "run-ep-refresh": "tsx scripts/run_scheduled_tasks.ts ep_refresh",
+    "run-watchlist-maintenance": "tsx scripts/run_scheduled_tasks.ts watchlist_maintenance",
+    "run-leaders-report": "tsx scripts/run_scheduled_tasks.ts leaders_report",
+    "run-all-jobs": "tsx scripts/run_scheduled_tasks.ts all"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "cheerio": "^1.2.0",
+    "express": "^4.19.2",
+    "fast-xml-parser": "^5.11.2",
+    "firebase": "^12.17.1",
+    "firebase-admin": "^14.1.0",
+    "node-cron": "^4.6.0",
+    "nunjucks": "^3.2.4",
+    "openai": "^6.46.0",
+    "pdf-parse-new": "^2.1.0",
+    "runeicons": "^0.1.0",
+    "yahoo-finance2": "^3.15.4"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@prisma/client": "^5.22.0",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.9",
+    "@types/node-cron": "^3.0.11",
+    "esbuild": "^0.21.5",
+    "eslint": "^10.17.0",
+    "prisma": "^5.22.0",
+    "tsx": "^4.15.7",
+    "typescript": "^5.5.2"
+  }
+}

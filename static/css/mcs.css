@@ -1,0 +1,1664 @@
+/* ==========================================================================
+   Momentum Confidence Score™ — Institutional Dark-Slate Terminal Stylesheet
+   Matches Dashboard Command Center, RRG Terminal, and Newsdesk Terminal
+   ========================================================================== */
+
+#view-momentum-score {
+    --mcs-bg: var(--surface-canvas, #0b0f16);
+    --mcs-surface: var(--surface-elevated, #0f141c);
+    --mcs-surface-2: var(--surface-card, #131922);
+    --mcs-surface-hover: var(--surface-hover, #18202c);
+    --mcs-border: var(--border-hairline, rgba(148, 163, 184, 0.14));
+    --mcs-border-strong: var(--border-strong, rgba(148, 163, 184, 0.24));
+    --mcs-text: var(--text-institutional-primary, #f1f5f9);
+    --mcs-text-secondary: var(--text-institutional-secondary, #94a3b8);
+    --mcs-text-muted: var(--text-institutional-muted, #64748b);
+    --mcs-accent: var(--accent-primary, #3b82f6);
+    --mcs-accent-soft: var(--accent-primary-soft, rgba(59, 130, 246, 0.12));
+    --mcs-green: var(--accent-green, #22c55e);
+    --mcs-green-soft: rgba(34, 197, 94, 0.12);
+    --mcs-amber: var(--accent-amber, #f59e0b);
+    --mcs-amber-soft: rgba(245, 158, 11, 0.12);
+    --mcs-red: var(--accent-red, #ef4444);
+    --mcs-red-soft: rgba(239, 68, 68, 0.12);
+    --mcs-violet: var(--accent-purple, #a855f7);
+    --mcs-violet-soft: rgba(168, 85, 247, 0.12);
+    --mcs-mono: var(--font-tabular, 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace);
+    --mcs-sans: var(--font-body, 'Geist', system-ui, -apple-system, sans-serif);
+    color-scheme: inherit;
+}
+
+#view-momentum-score .mcs-terminal {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 18px;
+    background: var(--mcs-bg);
+    color: var(--mcs-text);
+    font-family: var(--mcs-sans);
+    min-height: calc(100vh - 68px);
+    box-sizing: border-box;
+}
+
+/* ── 1. Top Command Header ─────────────────────────────────────────────────── */
+#view-momentum-score .mcs-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+}
+
+#view-momentum-score .mcs-brand-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 220px;
+}
+
+#view-momentum-score .mcs-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#view-momentum-score .mcs-title-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--mcs-accent);
+    flex-shrink: 0;
+}
+
+#view-momentum-score .mcs-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--mcs-text);
+}
+
+#view-momentum-score .mcs-session-tag {
+    font-family: var(--mcs-mono);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--mcs-text-secondary);
+    padding: 2px 6px;
+    border: 1px solid var(--mcs-border);
+    border-radius: 4px;
+    background: var(--mcs-surface-2);
+}
+
+#view-momentum-score .mcs-subtitle {
+    font-size: 0.72rem;
+    color: var(--mcs-text-muted);
+    letter-spacing: 0.005em;
+}
+
+#view-momentum-score .mcs-header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* On-Demand Single Ticker Scorer */
+#view-momentum-score .mcs-ondemand-form {
+    display: flex;
+    align-items: center;
+    background: var(--mcs-bg);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    padding: 2px 3px 2px 9px;
+    gap: 6px;
+    transition: border-color 140ms ease;
+}
+
+#view-momentum-score .mcs-ondemand-form:focus-within {
+    border-color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-ondemand-input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--mcs-text);
+    font-family: var(--mcs-mono);
+    font-size: 0.74rem;
+    width: 138px;
+    text-transform: uppercase;
+}
+
+#view-momentum-score .mcs-ondemand-input::placeholder {
+    color: var(--mcs-text-muted);
+    text-transform: none;
+    font-family: var(--mcs-sans);
+}
+
+#view-momentum-score .mcs-ondemand-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--mcs-accent-soft);
+    color: var(--mcs-accent);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 4px;
+    padding: 4px 9px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+    white-space: nowrap;
+}
+
+#view-momentum-score .mcs-ondemand-btn:hover {
+    background: rgba(56, 189, 248, 0.22);
+    color: #e0f2fe;
+}
+
+#view-momentum-score .mcs-ondemand-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+/* Segmented Mode Control */
+#view-momentum-score #mcs-mode-toggle {
+    display: inline-flex !important;
+    align-items: center;
+    background: var(--mcs-bg) !important;
+    border: 1px solid var(--mcs-border) !important;
+    border-radius: 6px !important;
+    padding: 2px !important;
+    gap: 2px !important;
+}
+
+#view-momentum-score .mcs-mode-btn {
+    padding: 4px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 4px !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    font-family: var(--mcs-sans) !important;
+    color: var(--mcs-text-secondary) !important;
+    background: transparent !important;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+}
+
+#view-momentum-score .mcs-mode-btn:hover {
+    color: var(--mcs-text) !important;
+}
+
+#view-momentum-score .mcs-mode-btn.classic-active,
+#view-momentum-score .mcs-mode-btn.active {
+    background: var(--mcs-surface-2) !important;
+    color: var(--mcs-text) !important;
+    border-color: var(--mcs-border-strong) !important;
+    box-shadow: none !important;
+}
+
+#view-momentum-score .mcs-mode-btn.swing-active {
+    background: var(--mcs-amber-soft) !important;
+    color: #fbbf24 !important;
+    border-color: rgba(245, 158, 11, 0.3) !important;
+    box-shadow: none !important;
+}
+
+#view-momentum-score .mcs-mode-btn.custom-active {
+    background: var(--mcs-accent-soft) !important;
+    color: var(--mcs-accent) !important;
+    border-color: rgba(56, 189, 248, 0.32) !important;
+    box-shadow: none !important;
+}
+
+/* Header Action Buttons */
+#view-momentum-score .mcs-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: var(--mcs-sans);
+    background: var(--mcs-surface-2);
+    border: 1px solid var(--mcs-border);
+    color: var(--mcs-text-secondary);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+}
+
+#view-momentum-score .mcs-btn:hover {
+    background: var(--mcs-surface-hover);
+    color: var(--mcs-text);
+    border-color: var(--mcs-border-strong);
+}
+
+#view-momentum-score .mcs-btn-primary {
+    background: #1d4ed8;
+    border-color: #2563eb;
+    color: #f8fafc;
+}
+
+#view-momentum-score .mcs-btn-primary:hover {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+#view-momentum-score .mcs-btn-active {
+    background: var(--mcs-accent-soft);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+/* Progress Bar */
+#view-momentum-score #mcs-progress-container {
+    background: var(--mcs-surface) !important;
+    border: 1px solid var(--mcs-border) !important;
+    border-radius: 8px !important;
+    padding: 10px 14px !important;
+    margin: 0 !important;
+}
+
+/* ── 2. Compact Single-Row KPI Filter Strip ────────────────────────────────── */
+#view-momentum-score .mcs-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#view-momentum-score .mcs-kpi-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 12px;
+    background: transparent;
+    border: none;
+    border-right: 1px solid var(--mcs-border);
+    border-bottom: 2px solid transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease;
+    min-width: 0;
+}
+
+#view-momentum-score .mcs-kpi-cell:last-child {
+    border-right: none;
+}
+
+#view-momentum-score .mcs-kpi-cell.mcs-kpi-static {
+    cursor: default;
+}
+
+#view-momentum-score .mcs-kpi-cell:not(.mcs-kpi-static):hover {
+    background: var(--mcs-surface-2);
+}
+
+#view-momentum-score .mcs-kpi-cell.active {
+    background: var(--mcs-surface-2);
+    border-bottom-color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-kpi-label {
+    font-size: 0.64rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--mcs-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-momentum-score .mcs-kpi-val-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+#view-momentum-score .mcs-kpi-value {
+    font-family: var(--mcs-mono);
+    font-size: 1.02rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--mcs-text);
+    line-height: 1.15;
+}
+
+#view-momentum-score .mcs-kpi-sub {
+    font-family: var(--mcs-mono);
+    font-size: 0.65rem;
+    color: var(--mcs-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── 3. Top 5D Score Accelerators & Rising Leaders Rail ────────────────────── */
+#view-momentum-score .mcs-accel-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 8px;
+    padding: 7px 12px;
+    overflow: hidden;
+}
+
+#view-momentum-score .mcs-accel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    padding-right: 10px;
+    border-right: 1px solid var(--mcs-border);
+}
+
+#view-momentum-score .mcs-accel-tabs {
+    display: inline-flex;
+    background: var(--mcs-bg);
+    border: 1px solid var(--mcs-border);
+    border-radius: 5px;
+    padding: 2px;
+    gap: 2px;
+}
+
+#view-momentum-score .mcs-accel-tab {
+    border: none;
+    background: transparent;
+    color: var(--mcs-text-muted);
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#view-momentum-score .mcs-accel-tab.active {
+    background: var(--mcs-surface-2);
+    color: var(--mcs-text);
+}
+
+/* Precision Horizontal Rail Shell (Zero Native Scrollbar + Edge Fades + Chevrons) */
+#view-momentum-score .mcs-rail-shell {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+#view-momentum-score .mcs-rail-shell::before,
+#view-momentum-score .mcs-rail-shell::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 34px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+
+#view-momentum-score .mcs-rail-shell::before {
+    left: 0;
+    background: linear-gradient(to right, var(--mcs-surface) 22%, rgba(15, 20, 28, 0));
+}
+
+#view-momentum-score .mcs-rail-shell::after {
+    right: 0;
+    background: linear-gradient(to left, var(--mcs-surface) 22%, rgba(15, 20, 28, 0));
+}
+
+#view-momentum-score .mcs-rail-shell.can-left::before {
+    opacity: 1;
+}
+
+#view-momentum-score .mcs-rail-shell.can-right::after {
+    opacity: 1;
+}
+
+#view-momentum-score .mcs-rail-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border: 1px solid var(--mcs-border-strong);
+    background: var(--surface-sticky-header, rgba(15, 20, 28, 0.94));
+    color: var(--mcs-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease, background 130ms ease, color 130ms ease, border-color 130ms ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+#view-momentum-score .mcs-rail-prev {
+    left: 2px;
+}
+
+#view-momentum-score .mcs-rail-next {
+    right: 2px;
+}
+
+#view-momentum-score .mcs-rail-shell.can-left .mcs-rail-prev,
+#view-momentum-score .mcs-rail-shell.can-right .mcs-rail-next {
+    opacity: 0.92;
+    pointer-events: auto;
+}
+
+#view-momentum-score .mcs-rail-nav:hover {
+    background: var(--mcs-surface-hover);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--mcs-text);
+    opacity: 1 !important;
+}
+
+#view-momentum-score .mcs-accel-rail {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 1;
+    min-width: 0;
+    padding: 1px 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    overscroll-behavior-x: contain;
+    scroll-behavior: smooth;
+    cursor: grab;
+    user-select: none;
+}
+
+#view-momentum-score .mcs-accel-rail::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+#view-momentum-score .mcs-accel-rail.is-dragging,
+#view-momentum-score .mcs-sector-grid.is-dragging {
+    cursor: grabbing;
+    scroll-behavior: auto;
+}
+
+#view-momentum-score .mcs-accel-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    background: var(--mcs-surface-2);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 140ms ease, background 140ms ease;
+}
+
+#view-momentum-score .mcs-accel-card:hover,
+#view-momentum-score .mcs-accel-card.selected {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: var(--mcs-surface-hover);
+}
+
+#view-momentum-score .mcs-accel-sym {
+    font-family: var(--mcs-mono);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--mcs-text);
+}
+
+#view-momentum-score .mcs-accel-meta {
+    font-family: var(--mcs-mono);
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--mcs-text-secondary);
+}
+
+/* ── 4. Collapsible Sector Momentum Heatmap Bar ────────────────────────────── */
+#view-momentum-score .mcs-collapsible-panel {
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#view-momentum-score .mcs-collapsible-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    cursor: pointer;
+    user-select: none;
+}
+
+#view-momentum-score .mcs-collapsible-header:hover {
+    background: rgba(255, 255, 255, 0.015);
+}
+
+#view-momentum-score .mcs-collapsible-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--mcs-text);
+    letter-spacing: 0.01em;
+}
+
+#view-momentum-score .mcs-collapsible-summary {
+    font-size: 0.7rem;
+    color: var(--mcs-text-muted);
+    font-family: var(--mcs-mono);
+}
+
+#view-momentum-score .mcs-collapsible-body {
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--mcs-border);
+}
+
+#view-momentum-score .mcs-collapsible-body.collapsed {
+    display: none;
+}
+
+#view-momentum-score .mcs-sector-grid {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 1;
+    min-width: 0;
+    padding: 2px 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    overscroll-behavior-x: contain;
+    scroll-behavior: smooth;
+    cursor: grab;
+    user-select: none;
+}
+
+#view-momentum-score .mcs-sector-grid::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+#view-momentum-score .mcs-sector-card {
+    flex: 0 0 186px;
+    background: var(--mcs-surface-2);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease;
+}
+
+#view-momentum-score .mcs-sector-card:hover {
+    border-color: var(--mcs-border-strong);
+    background: var(--mcs-surface-hover);
+}
+
+#view-momentum-score .mcs-sector-card.active {
+    border-color: var(--mcs-accent);
+    background: rgba(56, 189, 248, 0.08);
+}
+
+#view-momentum-score .mcs-sector-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+#view-momentum-score .mcs-sector-name {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--mcs-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-momentum-score .mcs-sector-score {
+    font-family: var(--mcs-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-momentum-score .mcs-sector-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.66rem;
+    color: var(--mcs-text-muted);
+    font-family: var(--mcs-mono);
+    margin-bottom: 4px;
+}
+
+#view-momentum-score .mcs-sector-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.66rem;
+    color: var(--mcs-text-secondary);
+}
+
+/* ── 5. Custom Pillar Weight Lab ───────────────────────────────────────────── */
+#view-momentum-score .mcs-weight-lab {
+    background: var(--mcs-surface);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#view-momentum-score .mcs-weight-lab.hidden {
+    display: none;
+}
+
+#view-momentum-score .mcs-lab-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+#view-momentum-score .mcs-lab-presets {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+#view-momentum-score .mcs-lab-preset-btn {
+    padding: 4px 9px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    background: var(--mcs-surface-2);
+    border: 1px solid var(--mcs-border);
+    border-radius: 5px;
+    color: var(--mcs-text-secondary);
+    cursor: pointer;
+    transition: all 130ms ease;
+}
+
+#view-momentum-score .mcs-lab-preset-btn:hover {
+    color: var(--mcs-text);
+    border-color: var(--mcs-border-strong);
+}
+
+#view-momentum-score .mcs-lab-preset-btn.active {
+    background: var(--mcs-accent-soft);
+    color: var(--mcs-accent);
+    border-color: rgba(56, 189, 248, 0.4);
+}
+
+#view-momentum-score .mcs-sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+#view-momentum-score .mcs-slider-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    background: var(--mcs-bg);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    padding: 7px 10px;
+}
+
+#view-momentum-score .mcs-slider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.7rem;
+}
+
+#view-momentum-score .mcs-slider-name {
+    color: var(--mcs-text-secondary);
+    font-weight: 600;
+}
+
+#view-momentum-score .mcs-slider-pct {
+    font-family: var(--mcs-mono);
+    font-weight: 700;
+    color: var(--mcs-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-momentum-score .mcs-slider-input {
+    width: 100%;
+    accent-color: var(--mcs-accent);
+    cursor: pointer;
+    height: 4px;
+}
+
+/* ── 6. Main Split-Pane Workspace (Table Left + Docked Inspector Right) ─────── */
+#view-momentum-score .mcs-workspace-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    gap: 10px;
+    align-items: start;
+}
+
+#view-momentum-score .mcs-main-pane {
+    display: flex;
+    flex-direction: column;
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+/* Filter Rail */
+#view-momentum-score .mcs-filter-rail {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--mcs-border);
+    background: var(--mcs-surface-2);
+}
+
+#view-momentum-score .mcs-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--mcs-bg);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    min-width: 160px;
+    flex: 0 1 200px;
+}
+
+#view-momentum-score .mcs-search-wrap:focus-within {
+    border-color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-search-wrap input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--mcs-text);
+    font-size: 0.75rem;
+    width: 100%;
+    font-family: var(--mcs-sans);
+}
+
+#view-momentum-score .mcs-search-clear {
+    border: none;
+    background: transparent;
+    color: var(--mcs-text-muted);
+    cursor: pointer;
+    font-size: 0.72rem;
+    display: none;
+    padding: 0 2px;
+}
+
+#view-momentum-score .mcs-search-clear.visible {
+    display: inline-flex;
+}
+
+#view-momentum-score .mcs-kbd {
+    font-family: var(--mcs-mono);
+    font-size: 0.62rem;
+    color: var(--mcs-text-muted);
+    background: var(--mcs-surface-2);
+    border: 1px solid var(--mcs-border);
+    border-radius: 3px;
+    padding: 1px 4px;
+}
+
+#view-momentum-score .mcs-select {
+    background: var(--mcs-bg);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    color: var(--mcs-text-secondary);
+    font-size: 0.73rem;
+    font-weight: 500;
+    font-family: var(--mcs-sans);
+    padding: 5px 8px;
+    outline: none;
+    cursor: pointer;
+    height: 29px;
+}
+
+#view-momentum-score .mcs-select:focus,
+#view-momentum-score .mcs-select:hover {
+    border-color: var(--mcs-border-strong);
+    color: var(--mcs-text);
+}
+
+#view-momentum-score .mcs-vol-dropdown {
+    min-width: 196px;
+    top: calc(100% + 4px);
+    left: 0;
+    position: absolute;
+    z-index: 120;
+    background: var(--mcs-surface-2) !important;
+    border: 1px solid var(--mcs-border-strong) !important;
+    border-radius: 6px;
+    padding: 4px 0;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+#view-momentum-score .mcs-vol-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 0.74rem;
+    color: var(--mcs-text-secondary);
+    cursor: pointer;
+}
+
+#view-momentum-score .mcs-vol-item:hover {
+    background: var(--mcs-surface-hover);
+    color: var(--mcs-text);
+}
+
+#view-momentum-score .mcs-vol-item input {
+    pointer-events: none;
+    accent-color: var(--mcs-accent);
+}
+
+/* Results Meta Bar */
+#view-momentum-score .mcs-table-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--mcs-border);
+    font-size: 0.71rem;
+    color: var(--mcs-text-muted);
+    background: var(--mcs-surface);
+}
+
+#view-momentum-score .mcs-table-meta strong {
+    color: var(--mcs-text);
+    font-family: var(--mcs-mono);
+}
+
+/* Leaderboard Table */
+#view-momentum-score .mcs-table-wrap {
+    overflow: auto;
+    max-height: clamp(460px, calc(100vh - 265px), 780px);
+    min-height: 420px;
+    background: var(--mcs-surface);
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+#view-momentum-score #mcs-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.76rem;
+}
+
+#view-momentum-score #mcs-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--surface-sticky-header, #111722) !important;
+    color: var(--mcs-text-muted) !important;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 8px 8px;
+    border-bottom: 1px solid var(--mcs-border) !important;
+    white-space: nowrap;
+}
+
+#view-momentum-score #mcs-table thead th.sortable {
+    cursor: pointer;
+    user-select: none;
+}
+
+#view-momentum-score #mcs-table thead th.sortable:hover,
+#view-momentum-score #mcs-table thead th.sorted {
+    color: var(--mcs-text) !important;
+}
+
+#view-momentum-score #mcs-table tbody tr {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    transition: background 100ms ease;
+    cursor: pointer;
+}
+
+#view-momentum-score #mcs-table tbody tr:hover {
+    background: var(--mcs-surface-hover) !important;
+}
+
+#view-momentum-score #mcs-table tbody tr.mcs-row-selected {
+    background: rgba(56, 189, 248, 0.1) !important;
+}
+
+#view-momentum-score #mcs-table td {
+    padding: 7px 8px;
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Compare Checkbox */
+#view-momentum-score .mcs-cmp-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1px solid var(--mcs-border-strong);
+    background: var(--mcs-bg);
+    color: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-family: var(--mcs-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    transition: all 120ms ease;
+}
+
+#view-momentum-score .mcs-cmp-btn:hover {
+    border-color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-cmp-btn.pinned-a {
+    background: var(--mcs-accent);
+    border-color: var(--mcs-accent);
+    color: #0b0f16;
+}
+
+#view-momentum-score .mcs-cmp-btn.pinned-b {
+    background: var(--mcs-amber);
+    border-color: var(--mcs-amber);
+    color: #0b0f16;
+}
+
+/* Symbol Cell */
+#view-momentum-score .mcs-sym-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+#view-momentum-score .mcs-sym-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#view-momentum-score .mcs-sym-name {
+    font-family: var(--mcs-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--mcs-text);
+    letter-spacing: 0.01em;
+}
+
+#view-momentum-score .mcs-sym-name:hover {
+    color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-sym-sub {
+    font-size: 0.65rem;
+    color: var(--mcs-text-muted);
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-momentum-score .mcs-row-wl-btn {
+    background: transparent;
+    border: none;
+    color: var(--mcs-text-muted);
+    padding: 2px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 4px;
+}
+
+#view-momentum-score .mcs-row-wl-btn:hover,
+#view-momentum-score .mcs-row-wl-btn.saved {
+    color: var(--mcs-accent);
+}
+
+/* Score & Velocity */
+#view-momentum-score .mcs-score-val {
+    font-family: var(--mcs-mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+    min-width: 32px;
+    text-align: center;
+}
+
+#view-momentum-score .mcs-vel-tag {
+    font-family: var(--mcs-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+#view-momentum-score .mcs-vel-up { color: var(--mcs-green); }
+#view-momentum-score .mcs-vel-down { color: var(--mcs-red); }
+#view-momentum-score .mcs-vel-flat { color: var(--mcs-text-muted); }
+
+/* 5-Pillar Mini Equalizer Bars */
+#view-momentum-score .mcs-eq-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 22px;
+    padding: 2px 0;
+}
+
+#view-momentum-score .mcs-eq-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    width: 11px;
+}
+
+#view-momentum-score .mcs-eq-track {
+    width: 8px;
+    height: 18px;
+    background: rgba(148, 163, 184, 0.12);
+    border-radius: 2px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+}
+
+#view-momentum-score .mcs-eq-fill {
+    width: 100%;
+    border-radius: 1px;
+}
+
+/* Signal Tags (Zero Emoji, Hairline Matte) */
+#view-momentum-score .mcs-signals-wrap {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    max-width: 175px;
+}
+
+#view-momentum-score .mcs-sig {
+    font-family: var(--mcs-mono);
+    font-size: 0.61rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--mcs-border);
+    background: var(--mcs-bg);
+    color: var(--mcs-text-secondary);
+    text-transform: uppercase;
+}
+
+#view-momentum-score .mcs-sig-ep {
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.32);
+    background: rgba(245, 158, 11, 0.08);
+}
+
+#view-momentum-score .mcs-sig-bs {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.32);
+    background: rgba(56, 189, 248, 0.08);
+}
+
+#view-momentum-score .mcs-sig-lead {
+    color: #4ade80;
+    border-color: rgba(34, 197, 94, 0.3);
+    background: rgba(34, 197, 94, 0.08);
+}
+
+#view-momentum-score .mcs-sig-impr {
+    color: #60a5fa;
+    border-color: rgba(96, 165, 250, 0.3);
+    background: rgba(96, 165, 250, 0.08);
+}
+
+#view-momentum-score .mcs-sig-weak {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.25);
+    background: rgba(251, 191, 36, 0.06);
+}
+
+#view-momentum-score .mcs-sig-lag {
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.25);
+    background: rgba(248, 113, 113, 0.06);
+}
+
+#view-momentum-score .mcs-sig-news {
+    color: #c084fc;
+    border-color: rgba(192, 132, 252, 0.32);
+    background: rgba(168, 85, 247, 0.08);
+}
+
+#view-momentum-score .mcs-sig-rs {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.1);
+}
+
+#view-momentum-score .mcs-sig-dry-tier {
+    color: #fb923c;
+    border-color: rgba(251, 146, 60, 0.42);
+    background: rgba(251, 146, 60, 0.14);
+}
+
+#view-momentum-score .mcs-sig-dry {
+    color: #fdba74;
+    border-color: rgba(251, 146, 60, 0.28);
+    background: rgba(251, 146, 60, 0.07);
+}
+
+#view-momentum-score .mcs-sig-ppv {
+    color: #60a5fa;
+    border-color: rgba(96, 165, 250, 0.35);
+    background: rgba(59, 130, 246, 0.1);
+}
+
+#view-momentum-score .mcs-sig-surge {
+    color: #4ade80;
+    border-color: rgba(74, 222, 128, 0.35);
+    background: rgba(34, 197, 94, 0.1);
+}
+
+/* ── 7. Docked Right Split-Pane Stock Inspector ────────────────────────────── */
+#view-momentum-score .mcs-inspector-pane {
+    position: sticky;
+    top: 10px;
+    display: flex;
+    flex-direction: column;
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 8px;
+    height: calc(100vh - 185px);
+    min-height: 520px;
+    overflow: hidden;
+}
+
+#view-momentum-score .mcs-insp-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--mcs-border);
+    background: var(--mcs-surface-2);
+}
+
+#view-momentum-score .mcs-insp-sym-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#view-momentum-score .mcs-insp-symbol {
+    font-family: var(--mcs-mono);
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--mcs-text);
+    letter-spacing: -0.01em;
+}
+
+#view-momentum-score .mcs-insp-price {
+    font-family: var(--mcs-mono);
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--mcs-text);
+}
+
+#view-momentum-score .mcs-insp-chg {
+    font-family: var(--mcs-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+}
+
+#view-momentum-score .mcs-insp-meta {
+    font-size: 0.69rem;
+    color: var(--mcs-text-muted);
+    margin-top: 3px;
+}
+
+#view-momentum-score .mcs-insp-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--mcs-border);
+    background: var(--mcs-bg);
+}
+
+#view-momentum-score .mcs-insp-tab {
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--mcs-text-muted);
+    font-size: 0.71rem;
+    font-weight: 600;
+    padding: 8px 4px;
+    cursor: pointer;
+    transition: color 130ms ease, border-color 130ms ease;
+    white-space: nowrap;
+}
+
+#view-momentum-score .mcs-insp-tab:hover {
+    color: var(--mcs-text-secondary);
+}
+
+#view-momentum-score .mcs-insp-tab.active {
+    color: var(--mcs-text);
+    border-bottom-color: var(--mcs-accent);
+    background: var(--mcs-surface);
+}
+
+#view-momentum-score .mcs-insp-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+#view-momentum-score .mcs-insp-footer {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--mcs-border);
+    background: var(--mcs-surface-2);
+}
+
+#view-momentum-score .mcs-insp-footer .mcs-btn {
+    justify-content: center;
+    padding: 6px 6px;
+    font-size: 0.69rem;
+}
+
+/* Inspector Sub-Cards */
+#view-momentum-score .mcs-card {
+    background: var(--mcs-bg);
+    border: 1px solid var(--mcs-border);
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+#view-momentum-score .mcs-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+#view-momentum-score .mcs-card-title {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--mcs-text-muted);
+}
+
+/* Score Hero Summary inside Inspector */
+#view-momentum-score .mcs-hero-score {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+#view-momentum-score .mcs-score-donut {
+    width: 78px;
+    height: 78px;
+    flex-shrink: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#view-momentum-score .mcs-score-donut-inner {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+#view-momentum-score .mcs-score-donut-num {
+    font-family: var(--mcs-mono);
+    font-size: 1.45rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+#view-momentum-score .mcs-score-donut-lbl {
+    font-size: 0.56rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-top: 2px;
+}
+
+#view-momentum-score .mcs-hero-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    flex: 1;
+}
+
+#view-momentum-score .mcs-mini-stat {
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 5px;
+    padding: 5px 8px;
+}
+
+#view-momentum-score .mcs-mini-stat-k {
+    font-size: 0.6rem;
+    color: var(--mcs-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+#view-momentum-score .mcs-mini-stat-v {
+    font-family: var(--mcs-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-top: 1px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Pillar Accordion inside Inspector */
+#view-momentum-score .mcs-pillar-row {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    padding: 7px 0;
+}
+
+#view-momentum-score .mcs-pillar-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+#view-momentum-score .mcs-pillar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 0.74rem;
+    user-select: none;
+    margin-bottom: 4px;
+}
+
+#view-momentum-score .mcs-pillar-bar-bg {
+    height: 4px;
+    background: rgba(148, 163, 184, 0.14);
+    border-radius: 2px;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+#view-momentum-score .mcs-pillar-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 300ms ease;
+}
+
+#view-momentum-score .mcs-pillar-checks {
+    margin-top: 6px;
+    padding: 6px 8px;
+    background: var(--mcs-surface);
+    border: 1px solid var(--mcs-border);
+    border-radius: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.7rem;
+}
+
+/* News list inside Inspector */
+#view-momentum-score .mcs-news-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+#view-momentum-score .mcs-news-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+#view-momentum-score .mcs-news-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--mcs-text);
+    text-decoration: none;
+    line-height: 1.35;
+}
+
+#view-momentum-score .mcs-news-title:hover {
+    color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-news-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.65rem;
+    color: var(--mcs-text-muted);
+    font-family: var(--mcs-mono);
+}
+
+/* Side-by-Side Comparison Matrix */
+#view-momentum-score .mcs-cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.72rem;
+}
+
+#view-momentum-score .mcs-cmp-table th,
+#view-momentum-score .mcs-cmp-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-momentum-score .mcs-cmp-table th {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    color: var(--mcs-text-muted);
+    font-weight: 700;
+}
+
+#view-momentum-score .mcs-cmp-win {
+    color: var(--mcs-green);
+    font-weight: 700;
+}
+
+/* Mobile Inspector Backdrop */
+#view-momentum-score .mcs-mobile-close-btn {
+    display: none;
+}
+
+/* Skeleton Loader */
+@keyframes mcsShimmer {
+    0% { background-position: -500px 0; }
+    100% { background-position: 500px 0; }
+}
+
+#view-momentum-score .mcs-skeleton-cell {
+    height: 12px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(148,163,184,0.06) 25%, rgba(148,163,184,0.14) 50%, rgba(148,163,184,0.06) 75%);
+    background-size: 500px 100%;
+    animation: mcsShimmer 1.3s infinite linear;
+}
+
+@keyframes mcsSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+#view-momentum-score .mcs-spinning {
+    animation: mcsSpin 0.8s linear infinite;
+}
+
+/* ── Dark-Slate Custom Scrollbars (Table, Inspector, Fallback Drawer) ──────── */
+#view-momentum-score .mcs-table-wrap::-webkit-scrollbar,
+#view-momentum-score .mcs-insp-body::-webkit-scrollbar,
+#mcs-drawer::-webkit-scrollbar,
+#mcs-drawer *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+#view-momentum-score .mcs-table-wrap::-webkit-scrollbar-track,
+#view-momentum-score .mcs-insp-body::-webkit-scrollbar-track,
+#mcs-drawer::-webkit-scrollbar-track,
+#mcs-drawer *::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#view-momentum-score .mcs-table-wrap::-webkit-scrollbar-thumb,
+#view-momentum-score .mcs-insp-body::-webkit-scrollbar-thumb,
+#mcs-drawer::-webkit-scrollbar-thumb,
+#mcs-drawer *::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.18);
+    border-radius: 999px;
+}
+
+#view-momentum-score .mcs-table-wrap:hover::-webkit-scrollbar-thumb,
+#view-momentum-score .mcs-insp-body:hover::-webkit-scrollbar-thumb,
+#mcs-drawer:hover::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.30);
+}
+
+#view-momentum-score .mcs-table-wrap::-webkit-scrollbar-thumb:hover,
+#view-momentum-score .mcs-insp-body::-webkit-scrollbar-thumb:hover,
+#mcs-drawer::-webkit-scrollbar-thumb:hover,
+#mcs-drawer *::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.55);
+}
+
+#view-momentum-score .mcs-table-wrap::-webkit-scrollbar-corner,
+#view-momentum-score .mcs-insp-body::-webkit-scrollbar-corner,
+#mcs-drawer::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* Firefox fallback only (kept outside Blink so Chromium uses the 6px custom dark thumb) */
+@supports not selector(::-webkit-scrollbar) {
+    #view-momentum-score .mcs-table-wrap,
+    #view-momentum-score .mcs-insp-body,
+    #mcs-drawer {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+    }
+}
+
+/* ── Cross-Workspace Slide-Over Fallback Drawer (#mcs-drawer) ──────────────── */
+#mcs-drawer {
+    background: var(--surface-elevated, #0f141c) !important;
+    border-left: 1px solid var(--border-strong, rgba(148, 163, 184, 0.18)) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    font-family: var(--font-body, 'Geist', system-ui, sans-serif);
+    color: var(--text-institutional-primary);
+    color-scheme: inherit;
+}
+
+/* ── Responsive Breakpoints ────────────────────────────────────────────────── */
+@media (max-width: 1279px) {
+    #view-momentum-score .mcs-kpi-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    #view-momentum-score .mcs-kpi-cell {
+        border-bottom: 1px solid var(--mcs-border);
+    }
+    #view-momentum-score .mcs-sliders-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #view-momentum-score .mcs-workspace-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #view-momentum-score .mcs-inspector-pane {
+        position: fixed;
+        top: 0;
+        right: -460px;
+        width: 420px;
+        max-width: 94vw;
+        height: 100vh;
+        z-index: 9995;
+        border-radius: 0;
+        transition: right 240ms cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+    }
+    #view-momentum-score .mcs-inspector-pane.mobile-open {
+        right: 0;
+    }
+    #view-momentum-score .mcs-mobile-close-btn {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 768px) {
+    #view-momentum-score .mcs-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #view-momentum-score .mcs-sliders-grid {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1,0 +1,963 @@
+/* ==========================================================================
+   Dashboard Institutional Command Center Controller
+   Powers: Live Benchmark Tape, Multi-Engine Signal Convergence Radar,
+           Sector RRG + News Buzz Overlay, and 3-Tab Right Command Rail.
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  const LIVE_TICK_INTERVAL_MS = 5000;
+
+  const state = {
+    loading: false,
+    loaded: false,
+    liveTickLoading: false,
+    liveTickTimer: null,
+    lastPrices: {},
+    data: null,
+    convFilter: 'all', // 'all' | 'aplus' | 'multi' | 'earnings' | 'ep_bs' | 'news' | 'erisk' | 'watchlist'
+    convSort: 'score', // 'score' | 'change1d' | 'rs' | 'trust'
+    convSearch: '',
+    convExpanded: false,
+    railTab: 'news',   // 'news' | 'watchlist' | 'alerts'
+    lastFetchTs: 0,
+  };
+
+  window.dashboardSectorOverlay = window.dashboardSectorOverlay || {};
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtPrice(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return '--';
+    return n >= 1000
+      ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : n.toFixed(2);
+  }
+
+  function fmtPct(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '--';
+    return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+  }
+
+  function relTime(isoStr) {
+    const ms = new Date(isoStr).getTime();
+    if (!Number.isFinite(ms)) return '';
+    const diffMin = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (diffMin < 2) return 'Just now';
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.round(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.round(diffHr / 24);
+    return `${diffDay}d ago`;
+  }
+
+  function buildSparklineSvg(points, tone) {
+    if (!Array.isArray(points) || points.length < 2) return '';
+    const min = Math.min(...points);
+    const max = Math.max(...points);
+    const span = max - min || 1;
+    const w = 58;
+    const h = 22;
+    const coords = points.map((p, i) => {
+      const x = ((i / (points.length - 1)) * w).toFixed(1);
+      const y = (h - 2 - ((p - min) / span) * (h - 4)).toFixed(1);
+      return `${x},${y}`;
+    });
+    const color = tone === 'up' ? '#10b981' : tone === 'down' ? '#ef4444' : '#64748b';
+    return `<svg class="dc-bench-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+      <polyline fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" />
+    </svg>`;
+  }
+
+  /* ---------- 1. Render Benchmark Tape ---------- */
+  function renderBenchmarks(benchmarks) {
+    if (Array.isArray(benchmarks) && benchmarks.length > 0 && typeof window.updateAstryxRailPulse === 'function') {
+      window.updateAstryxRailPulse(benchmarks);
+    }
+    const container = document.getElementById('dc-benchmark-cells');
+    if (!container) return;
+    if (!Array.isArray(benchmarks) || benchmarks.length === 0) return;
+
+    benchmarks.forEach((b) => {
+      const cell = document.getElementById(`dc-bench-${b.key}`);
+      if (!cell) return;
+      const numPrice = Number(b.price);
+      const prevPrice = state.lastPrices[b.key];
+      const tickDir = (Number.isFinite(numPrice) && Number.isFinite(prevPrice) && numPrice !== prevPrice)
+        ? (numPrice > prevPrice ? 'up' : 'down')
+        : null;
+      if (Number.isFinite(numPrice) && numPrice > 0) {
+        state.lastPrices[b.key] = numPrice;
+      }
+
+      const chg = Number(b.changePct);
+      const isUp = Number.isFinite(chg) && chg > 0;
+      const isDown = Number.isFinite(chg) && chg < 0;
+      // For VIX, rising volatility is bearish/caution tone
+      const toneClass = b.isVix
+        ? (isUp ? 'is-down' : isDown ? 'is-up' : 'is-flat')
+        : (isUp ? 'is-up' : isDown ? 'is-down' : 'is-flat');
+      const sparkTone = toneClass === 'is-up' ? 'up' : toneClass === 'is-down' ? 'down' : 'flat';
+      const arrow = isUp ? '▲' : isDown ? '▼' : '';
+      const trendCls = b.trendTone === 'bull' ? 'tone-bull' : b.trendTone === 'bear' ? 'tone-bear' : b.trendTone === 'warn' ? 'tone-warn' : '';
+
+      // Initialize structure once so Odometer columns persist smoothly across 5s live ticks
+      if (!cell.dataset.dcBenchMounted) {
+        cell.innerHTML = `
+          <div class="dc-bench-left">
+            <span class="dc-bench-label"></span>
+            <div class="dc-bench-price-row">
+              <span class="dc-bench-price">--</span>
+              <span class="dc-bench-chg is-flat"><span class="dc-bench-arrow"></span><span class="dc-bench-chg-val">--%</span></span>
+            </div>
+            <span class="dc-bench-meta"></span>
+          </div>
+          <span class="dc-bench-spark-slot"></span>
+        `;
+        cell.dataset.dcBenchMounted = '1';
+      }
+
+      const labelEl = cell.querySelector('.dc-bench-label');
+      const priceEl = cell.querySelector('.dc-bench-price');
+      const chgEl = cell.querySelector('.dc-bench-chg');
+      const arrowEl = cell.querySelector('.dc-bench-arrow');
+      const chgValEl = cell.querySelector('.dc-bench-chg-val');
+      const metaEl = cell.querySelector('.dc-bench-meta');
+      const sparkSlot = cell.querySelector('.dc-bench-spark-slot');
+
+      if (labelEl) labelEl.textContent = b.label || '';
+      if (metaEl) {
+        metaEl.textContent = b.trendState || 'NSE Benchmark';
+        metaEl.className = `dc-bench-meta ${trendCls}`.trim();
+      }
+      if (chgEl) {
+        chgEl.className = `dc-bench-chg ${toneClass}`;
+      }
+      if (arrowEl) {
+        arrowEl.textContent = arrow ? `${arrow} ` : '';
+      }
+
+      if (priceEl) {
+        if (window.CommandOdometer && Number.isFinite(numPrice) && numPrice > 0) {
+          window.CommandOdometer.set(priceEl, numPrice, {
+            digits: numPrice >= 10000 ? 6 : numPrice >= 1000 ? 5 : 3,
+            decimals: 2,
+            group: numPrice >= 1000 ? 'indian' : false,
+            fallback: '--'
+          });
+        } else {
+          priceEl.textContent = fmtPrice(b.price);
+        }
+      }
+
+      if (chgValEl) {
+        if (window.CommandOdometer && Number.isFinite(chg)) {
+          window.CommandOdometer.set(chgValEl, chg, {
+            digits: Math.abs(chg) >= 10 ? 3 : 2,
+            decimals: 2,
+            group: false,
+            signed: true,
+            suffix: '%',
+            fallback: '--%'
+          });
+        } else {
+          chgValEl.textContent = fmtPct(b.changePct);
+        }
+      }
+
+      if (sparkSlot) {
+        sparkSlot.innerHTML = buildSparklineSvg(b.sparkline, sparkTone);
+      }
+
+      if (tickDir && priceEl) {
+        priceEl.style.transition = 'color 180ms ease';
+        priceEl.style.color = tickDir === 'up' ? '#34d399' : '#f87171';
+        setTimeout(() => {
+          if (priceEl.isConnected) priceEl.style.color = '';
+        }, 700);
+      }
+      cell.onclick = () => {
+        if (typeof window.openTradingView === 'function' && b.chartSymbol) {
+          window.openTradingView(b.chartSymbol, { forceInApp: true });
+        }
+      };
+    });
+  }
+
+  function isDashboardVisible() {
+    if (document.hidden) return false;
+    const view = document.getElementById('view-dashboard');
+    return Boolean(view && view.classList.contains('active'));
+  }
+
+  async function loadLiveBenchmarks(force = false) {
+    if (state.liveTickLoading) return;
+    if (!force && !isDashboardVisible()) return;
+    state.liveTickLoading = true;
+    try {
+      const url = `/api/dashboard/benchmarks-live${force ? '?refresh=1' : ''}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json && json.success && Array.isArray(json.benchmarks) && json.benchmarks.length > 0) {
+        if (state.data) state.data.benchmarks = json.benchmarks;
+        renderBenchmarks(json.benchmarks);
+      }
+    } catch (_) {
+      // Non-fatal; next 5s tick will retry automatically
+    } finally {
+      state.liveTickLoading = false;
+    }
+  }
+
+  function startLiveBenchmarkPolling() {
+    if (state.liveTickTimer) return;
+    state.liveTickTimer = setInterval(() => {
+      if (isDashboardVisible()) {
+        loadLiveBenchmarks(false);
+      }
+    }, LIVE_TICK_INTERVAL_MS);
+  }
+
+  /* ---------- 2. Render Multi-Engine Signal Convergence Radar v2 ---------- */
+  function getFilteredConvergenceItems() {
+    const items = state.data?.convergence?.items || [];
+    const q = (state.convSearch || '').trim().toUpperCase();
+    const list = items.filter((item) => {
+      if (state.convFilter === 'aplus' && !item.isAPlus) return false;
+      if (state.convFilter === 'multi' && (item.convergenceCount || 0) < 2) return false;
+      if (state.convFilter === 'earnings' && !item.engines?.earningsMomentum) return false;
+      if (state.convFilter === 'ep_bs' && !item.engines?.ep && !item.engines?.bullSnort) return false;
+      if (state.convFilter === 'news' && !item.engines?.newsCatalyst) return false;
+      if (state.convFilter === 'erisk' && !item.risks?.upcomingEarningsRisk7d) return false;
+      if (state.convFilter === 'watchlist' && !item.engines?.watchlist) return false;
+      if (q) {
+        const hay = `${item.symbol} ${item.name || ''} ${item.sector || ''} ${item.latestCatalyst || ''} ${item.thesis || ''}`.toUpperCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (state.convSort === 'change1d') {
+      list.sort((a, b) => (Number(b.change1d) || -999) - (Number(a.change1d) || -999));
+    } else if (state.convSort === 'rs') {
+      list.sort((a, b) => (Number(b.rsRating) || -1) - (Number(a.rsRating) || -1));
+    } else if (state.convSort === 'trust') {
+      list.sort((a, b) => (Number(b.trustScore) || -1) - (Number(a.trustScore) || -1));
+    } else if (state.convFilter === 'erisk') {
+      list.sort((a, b) => (a.risks?.upcomingEarningsDays ?? 99) - (b.risks?.upcomingEarningsDays ?? 99));
+    }
+    return list;
+  }
+
+  function renderConvergenceCounts() {
+    const c = state.data?.convergence?.counts || {};
+    const map = {
+      'dc-cnt-all': c.all ?? 0,
+      'dc-cnt-aplus': c.aPlus ?? 0,
+      'dc-cnt-multi': c.multiEngine ?? 0,
+      'dc-cnt-earnings': c.postEarnings ?? 0,
+      'dc-cnt-epbs': c.epBullSnort ?? 0,
+      'dc-cnt-news': c.newsCatalyst ?? 0,
+      'dc-cnt-erisk': c.earningsRisk ?? 0,
+      'dc-cnt-wl': c.watchlist ?? 0,
+    };
+    Object.entries(map).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (window.CommandOdometer) {
+        window.CommandOdometer.set(el, Number(val) || 0, {
+          digits: 4,
+          decimals: 0,
+          group: false,
+          introFromZero: true
+        });
+      } else {
+        el.textContent = String(val);
+      }
+    });
+  }
+
+  function renderConvergenceTable() {
+    const tbody = document.getElementById('dc-convergence-tbody');
+    const footInfo = document.getElementById('dc-conv-foot-info');
+    const toggleMoreBtn = document.getElementById('dc-conv-toggle-more');
+    const reviewQueueBtn = document.getElementById('dc-conv-review-queue');
+    const saveWlBtn = document.getElementById('dc-conv-save-watchlist');
+    if (!tbody) return;
+
+    const filtered = getFilteredConvergenceItems();
+    const limit = state.convExpanded ? 30 : 10;
+    const rows = filtered.slice(0, limit);
+
+    if (saveWlBtn) {
+      saveWlBtn.disabled = filtered.length === 0;
+      const span = saveWlBtn.querySelector('span');
+      if (span) {
+        span.textContent = filtered.length > 0 ? `Save to Watchlist (${filtered.length})` : 'Save to Watchlist';
+      }
+    }
+
+    if (reviewQueueBtn) {
+      reviewQueueBtn.disabled = filtered.length === 0;
+      const span = reviewQueueBtn.querySelector('span');
+      if (span) {
+        span.textContent = filtered.length > 0 ? `Review in Charts (${Math.min(40, filtered.length)})` : 'Review in Charts';
+      }
+    }
+
+    if (footInfo) {
+      footInfo.textContent = filtered.length > 0
+        ? `Showing ${rows.length} of ${filtered.length} converging NSE setups · Click any row to Inspect or open in Charts`
+        : 'No setups match the current filter';
+    }
+    if (toggleMoreBtn) {
+      if (filtered.length > 10) {
+        toggleMoreBtn.style.display = 'inline';
+        toggleMoreBtn.textContent = state.convExpanded ? 'Show Top 10' : `Show More (${Math.min(30, filtered.length)})`;
+      } else {
+        toggleMoreBtn.style.display = 'none';
+      }
+    }
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6">
+            <div class="dc-empty">
+              <span>No NSE stocks currently match this convergence filter.</span>
+              <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.setConvergenceFilter('all')">Reset Filter</button>
+            </div>
+          </td>
+        </tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map((item) => {
+      const sym = esc(item.symbol);
+      const chg = Number(item.change1d);
+      const chgCls = Number.isFinite(chg) ? (chg > 0 ? 'dc-sent-bull' : chg < 0 ? 'dc-sent-bear' : 'dc-sent-neut') : 'dc-sent-neut';
+      const w1 = Number(item.perf1w);
+      const w1Cls = Number.isFinite(w1) ? (w1 > 0 ? 'dc-sent-bull' : w1 < 0 ? 'dc-sent-bear' : 'dc-sent-neut') : 'dc-sent-neut';
+
+      const engineParts = [];
+      if (item.engines?.ep) {
+        const epTitle = item.epScore ? `Episodic Pivot · Score ${item.epScore}` : 'Episodic Pivot (EP)';
+        engineParts.push(`<span class="dc-eng-ep" data-tip-title="${esc(epTitle)}" data-tip-category="Signal Engine" data-tip-meaning="High-volume episodic pivot breakout driven by a fresh fundamental or earnings catalyst." data-tip-tone="bullish">EP${item.epScore ? ` ${item.epScore}` : ''}</span>`);
+      }
+      if (item.engines?.earningsMomentum) {
+        const rx = item.earningsReaction;
+        const rxStr = rx?.day1Rx != null ? ` ${rx.day1Rx >= 0 ? '+' : ''}${Number(rx.day1Rx).toFixed(1)}%` : '';
+        const rxMeaning = rx?.day1Rx != null
+          ? `Positive post-earnings momentum (${rx.day1Rx >= 0 ? '+' : ''}${Number(rx.day1Rx).toFixed(1)}% Day-1 reaction) within 45 days of quarterly results.`
+          : 'Strong YoY quarterly Sales & PAT momentum within 45 days of results.';
+        engineParts.push(`<span class="dc-eng-earn" data-tip-title="Post-Result Momentum" data-tip-category="Signal Engine" data-tip-meaning="${esc(rxMeaning)}" data-tip-tone="bullish">Post-Result${rxStr}</span>`);
+      }
+      if (item.engines?.bullSnort) {
+        engineParts.push(`<span class="dc-eng-bs" data-tip-title="Bull Snort Signal" data-tip-category="Signal Engine" data-tip-meaning="Institutional accumulation breakout triggered on strong volume around the 200-DMA structure." data-tip-tone="bullish">Bull Snort</span>`);
+      }
+      if (item.engines?.stage2Quality) {
+        engineParts.push(`<span class="dc-eng-stage" data-tip-title="Weinstein Stage 2 Uptrend" data-tip-category="Trend Structure" data-tip-meaning="Price is trading in a confirmed Stage 2 advancing trend above rising key moving averages." data-tip-tone="bullish">Stage 2</span>`);
+      }
+      if (item.engines?.fundamentalQuality) {
+        const isAccel = !!item.fundamentalFlags?.accelerating;
+        const fLbl = isAccel ? '4Q Accel' : '4Q Quality';
+        const fTitle = isAccel ? '4-Quarter Fundamental Acceleration' : '4-Quarter Fundamental Quality';
+        const fMeaning = isAccel
+          ? 'Latest quarterly Sales and PAT YoY growth is accelerating faster than the prior 3-quarter pace.'
+          : 'Consistent 4-quarter fundamental strength across YoY Sales, PAT growth, and operating margins.';
+        engineParts.push(`<span class="dc-eng-fund" data-tip-title="${fTitle}" data-tip-category="Fundamental Engine" data-tip-meaning="${fMeaning}" data-tip-tone="bullish">${fLbl}</span>`);
+      }
+      if (item.engines?.rrgLeading && item.rrgQuadrant) {
+        engineParts.push(`<span class="dc-eng-rrg" data-tip-title="RRG ${esc(item.rrgQuadrant)}" data-tip-category="Sector Rotation" data-tip-meaning="Parent sector is positioned in the ${esc(item.rrgQuadrant)} quadrant on the weekly Relative Rotation Graph vs Nifty 50." data-tip-tone="bullish">RRG ${esc(item.rrgQuadrant)}</span>`);
+      }
+      if (item.engines?.screener) {
+        engineParts.push(`<span data-tip-title="Momentum Screener Match" data-tip-category="Signal Engine" data-tip-meaning="Passes the core NSE momentum screener trend, liquidity, and relative strength filters.">Screener</span>`);
+      }
+      if (item.engines?.newsCatalyst && item.latestCatalyst) {
+        const sTag = item.newsSentiment === 'Bullish' ? '+' : '';
+        const newsMeaning = item.latestHeadline
+          ? `${item.latestHeadline}`
+          : `Recent high-impact ${item.newsSentiment ? item.newsSentiment.toLowerCase() : 'corporate'} news catalyst detected in Newsdesk.`;
+        engineParts.push(`<span class="dc-eng-news" data-tip-title="${esc(item.latestCatalyst)}${sTag ? ' (Bullish)' : ''}" data-tip-category="News Catalyst" data-tip-meaning="${esc(newsMeaning)}" data-tip-tone="${sTag ? 'bullish' : 'neutral'}">${esc(item.latestCatalyst)}${sTag ? ` (${sTag})` : ''}</span>`);
+      }
+      if (item.engines?.watchlist) {
+        engineParts.push(`<span class="dc-eng-wl" data-tip-title="In Your Watchlist" data-tip-category="Watchlist" data-tip-meaning="${sym} is currently tracked in one of your saved watchlists.">WL</span>`);
+      }
+
+      // Risk guardrail notices rendered clearly in amber/rose without clutter
+      const riskParts = [];
+      if (item.risks?.upcomingEarningsRisk7d) {
+        const d = item.risks.upcomingEarningsDays;
+        const whenStr = item.risks.upcomingEarningsDate ? `Scheduled for ${item.risks.upcomingEarningsDate}` : 'Scheduled within 7 days';
+        riskParts.push(`<span class="dc-eng-erisk" data-tip-title="Upcoming Earnings Risk" data-tip-category="Event Risk Guardrail" data-tip-meaning="${esc(whenStr)}. Holding new breakouts into results carries gap risk." data-tip-tone="warning">E in ${d === 0 ? 'Today' : `${d}d`}</span>`);
+      }
+      if (item.risks?.bearishNews) {
+        riskParts.push(`<span class="dc-eng-risk" data-tip-title="Bearish News Alert" data-tip-category="Risk Guardrail" data-tip-meaning="${esc(item.latestHeadline || 'High-impact bearish corporate news detected in Newsdesk.')}" data-tip-tone="warning">Bearish News</span>`);
+      }
+      if (item.risks?.surveillanceRisk) {
+        riskParts.push(`<span class="dc-eng-risk" data-tip-title="NSE Surveillance Caution" data-tip-category="Risk Guardrail" data-tip-meaning="Stock carries an active NSE ASM, GSM, ESM, or Trade-to-Trade surveillance flag." data-tip-tone="warning">ASM/Risk</span>`);
+      }
+      if (item.risks?.tightBand) {
+        riskParts.push(`<span class="dc-eng-risk" data-tip-title="5% Circuit Band" data-tip-category="Liquidity Guardrail" data-tip-meaning="Tight 5% daily price band increases gap-lock and execution slippage risk." data-tip-tone="caution">5% Band</span>`);
+      }
+
+      const engineStr = [...engineParts, ...riskParts].length > 0
+        ? [...engineParts, ...riskParts].join('<span class="dc-sep">·</span>')
+        : `<span class="dc-sent-neut">${esc(item.sector || 'NSE')}</span>`;
+
+      const totalEng = item.totalEngines || 8;
+      const scoreCls = item.isAPlus || item.convergenceCount >= 4 ? 'is-high' : item.convergenceCount >= 2 ? 'is-mid' : '';
+      const wlCls = item.engines?.watchlist ? 'is-active-wl' : '';
+      const wlLabel = item.engines?.watchlist ? 'Saved' : '+ WL';
+      const wlTipTitle = item.engines?.watchlist ? `${sym} Saved in Watchlist` : `Add ${sym} to Watchlist`;
+      const wlTipMeaning = item.engines?.watchlist
+        ? `${sym} is already in your watchlist. Click to open Smart Watchlist and organize or add to another list.`
+        : `Add ${sym} to your Smart Watchlist.`;
+
+      const rsStr = item.rsRating != null ? `RS ${item.rsRating}` : 'RS --';
+      const trustVal = item.trustScore != null ? Number(item.trustScore) : null;
+      const trustCls = trustVal != null ? (trustVal >= 75 ? 'dc-sent-bull' : trustVal < 55 ? 'dc-sent-bear' : 'dc-sent-neut') : 'dc-sent-neut';
+      const trustStr = trustVal != null ? `T ${trustVal}%` : 'T --';
+
+      const topTags = [];
+      if (item.isAPlus) {
+        topTags.push('<span class="dc-tag-aplus" data-tip-title="A+ Convergence Setup" data-tip-category="High Conviction" data-tip-meaning="3+ bullish engines aligned, Stage 2 uptrend, clean risk profile, and no quarterly results due within 5 days." data-tip-tone="bullish">A+</span>');
+      }
+      if (item.isNewToday) {
+        topTags.push('<span class="dc-tag-new" data-tip-title="Fresh Trigger Today" data-tip-category="Fresh Signal" data-tip-meaning="Newly triggered in today\'s session across EP, Bull Snort, or high-impact Newsdesk feeds." data-tip-tone="bullish">NEW</span>');
+      }
+
+      const thesisLine = item.thesis
+        ? `<span class="dc-sym-thesis" data-tip-title="${sym} Signal Thesis" data-tip-meaning="${esc(item.thesis)}">${esc(item.thesis)}</span>`
+        : `<span class="dc-sym-sub">${esc(item.sector || 'NSE Equity')}${item.rrgQuadrant && !item.engines?.rrgLeading ? ` · ${esc(item.rrgQuadrant)}` : ''}</span>`;
+
+      return `
+        <tr onclick="window.dashboardCommand.openInspector('${sym}')" data-tip-title="Inspect ${sym}" data-tip-meaning="Click row to open ${sym} in the Stock Inspector Drawer with chart, fundamentals, and trade plan.">
+          <td>
+            <div class="dc-sym-cell">
+              <div class="dc-sym-top">
+                <span class="dc-sym-ticker">${sym}</span>
+                ${topTags.join('')}
+                ${window.NseRisk ? window.NseRisk.renderInlineTags(sym, { maxTags: 1 }) : ''}
+              </div>
+              ${thesisLine}
+            </div>
+          </td>
+          <td>
+            <div class="dc-engine-meta">${engineStr}</div>
+          </td>
+          <td class="is-num">
+            <div class="dc-conv-score ${scoreCls}" data-tip-title="Engine Confluence (${item.convergenceCount || 0}/${totalEng})" data-tip-meaning="${item.convergenceCount || 0} of ${totalEng} independent bullish engines active · Weighted conviction score ${item.convergenceScore ?? '--'} pts.">${item.convergenceCount || 0}/${totalEng}</div>
+            <div class="dc-sub-mono">Pts ${item.convergenceScore ?? '--'}</div>
+          </td>
+          <td class="is-num">
+            <div class="dc-rs-val" data-tip-title="Relative Strength &amp; Trust" data-tip-meaning="${rsStr} percentile vs NSE universe · Data &amp; setup Trust ${trustVal != null ? `${trustVal}%` : 'not rated'}.">${rsStr}</div>
+            <div class="${trustCls} dc-sub-mono">${trustStr}</div>
+          </td>
+          <td class="is-num">
+            <div>${item.close != null ? `₹${fmtPrice(item.close)}` : '--'}</div>
+            <div class="${chgCls} dc-sub-mono">${fmtPct(item.change1d)} <span class="${w1Cls}" style="opacity:0.75;">(${fmtPct(item.perf1w)})</span></div>
+          </td>
+          <td class="is-num" onclick="event.stopPropagation()">
+            <div class="dc-row-actions">
+              <button type="button" class="dc-row-btn is-chart-btn" onclick="window.dashboardCommand.openConvergenceChart('${sym}')" data-tip-title="Open ${sym} Chart" data-tip-meaning="Launch ${sym} in MomentumCharts with the current filtered Radar queue loaded for J / K stepping.">Chart</button>
+              <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.openTickerNews('${sym}')" data-tip-title="${sym} Newsdesk Catalysts" data-tip-meaning="Open Newsdesk filtered to corporate announcements, earnings, and news catalysts for ${sym}.">News</button>
+              <button type="button" class="dc-row-btn ${wlCls}" onclick="window.dashboardCommand.addWatchlist('${sym}', event)" data-tip-title="${wlTipTitle}" data-tip-meaning="${wlTipMeaning}" data-tip-tone="${item.engines?.watchlist ? 'bullish' : 'neutral'}">${wlLabel}</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  /* ---------- 3. Right Command Rail: High-Impact News ---------- */
+  function renderHighImpactNews(newsList) {
+    const body = document.getElementById('dc-rail-news-body');
+    const countBadge = document.getElementById('dc-rail-news-count');
+    if (countBadge) countBadge.textContent = String(Array.isArray(newsList) ? newsList.length : 0);
+    if (!body) return;
+
+    if (!Array.isArray(newsList) || newsList.length === 0) {
+      body.innerHTML = `
+        <div class="dc-empty">
+          <span>No high-impact India catalysts cached yet.</span>
+          <button type="button" class="dc-row-btn" onclick="if(typeof switchWorkspace==='function') switchWorkspace('newsdesk')">Open Newsdesk</button>
+        </div>`;
+      return;
+    }
+
+    body.innerHTML = newsList.map((n) => {
+      const sentCls = n.sentiment === 'Bullish' ? 'dc-sent-bull' : n.sentiment === 'Bearish' ? 'dc-sent-bear' : 'dc-sent-neut';
+      const impCls = n.impactScore >= 72 ? 'is-high' : '';
+      const tickersHtml = (n.companies || []).map((sym) => {
+        const safe = esc(sym);
+        return `<button type="button" class="dc-ticker-link" onclick="event.stopPropagation(); window.dashboardCommand.openTradePlan('${safe}')" title="Open Trade Plan Drawer for ${safe}">${safe}</button>`;
+      }).join('<span style="opacity:0.35">·</span>');
+
+      const clusterStr = n.clusterCount > 1 ? `<span>+${n.clusterCount - 1} sources</span><span>·</span>` : '';
+
+      return `
+        <div class="dc-news-item" onclick="window.dashboardCommand.openNewsStory('${esc(n.id)}', '${esc(n.companies?.[0] || '')}')" title="Open in Newsdesk Terminal">
+          <div class="dc-news-meta">
+            <span class="dc-news-impact ${impCls}">Impact ${n.impactScore}</span>
+            <span>·</span>
+            <span>${esc(n.catalystType || 'Market')}</span>
+            <span>·</span>
+            <span class="${sentCls}">${esc(n.sentiment || 'Neutral')}</span>
+          </div>
+          <p class="dc-news-title">${esc(n.title)}</p>
+          <div class="dc-news-foot">
+            <div class="dc-news-tickers">${tickersHtml || `<span>${esc(n.sourceName || 'NSE Wire')}</span>`}</div>
+            <span>${clusterStr}${esc(relTime(n.pubDate))}</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  /* ---------- 4. Right Command Rail: Watchlist Pulse ---------- */
+  function renderWatchlistPulse(list) {
+    const body = document.getElementById('dc-rail-wl-body');
+    const countBadge = document.getElementById('dc-rail-wl-count');
+    if (countBadge) countBadge.textContent = String(Array.isArray(list) ? list.length : 0);
+    if (!body) return;
+
+    if (!Array.isArray(list) || list.length === 0) {
+      body.innerHTML = `
+        <div class="dc-empty">
+          <span>Your Watchlist is empty. Add stocks from Convergence Radar or Screener to track live catalysts and 1D moves here.</span>
+          <button type="button" class="dc-row-btn" onclick="if(typeof switchWorkspace==='function') switchWorkspace('watchlist')">Open Watchlist</button>
+        </div>`;
+      return;
+    }
+
+    body.innerHTML = list.slice(0, 20).map((w) => {
+      const sym = esc(w.symbol);
+      const chg = Number(w.change1d);
+      const chgCls = Number.isFinite(chg) ? (chg > 0 ? 'dc-sent-bull' : chg < 0 ? 'dc-sent-bear' : 'dc-sent-neut') : 'dc-sent-neut';
+      const tags = [];
+      if (w.isEp) tags.push('<span class="dc-eng-ep">EP</span>');
+      if (w.isBullSnort) tags.push('<span class="dc-eng-bs">Bull Snort</span>');
+      if (w.rrgQuadrant) tags.push(`<span>${esc(w.rrgQuadrant)}</span>`);
+      if (w.latestCatalyst && w.newsImpactScore >= 52) tags.push(`<span>${esc(w.latestCatalyst)}</span>`);
+      const metaStr = tags.length > 0 ? tags.join(' · ') : esc(w.sector || 'NSE Equity');
+
+      return `
+        <div class="dc-wl-row" onclick="window.dashboardCommand.openTradePlan('${sym}')" title="Open Trade Plan Drawer for ${sym}">
+          <div class="dc-wl-left">
+            <span class="dc-wl-sym">${sym}${window.NseRisk ? window.NseRisk.renderInlineTags(sym, { maxTags: 1, showMtf: false }) : ''}</span>
+            <span class="dc-wl-meta">${metaStr}</span>
+          </div>
+          <div class="dc-wl-right">
+            <span class="dc-wl-price">${w.close != null ? `₹${fmtPrice(w.close)}` : '--'}</span>
+            <span class="dc-wl-chg ${chgCls}">${fmtPct(w.change1d)}</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  /* ---------- 5. Sync Alert Count Badge & Rail Tabs ---------- */
+  function setRailTab(tab) {
+    if (!['news', 'watchlist', 'alerts'].includes(tab)) return;
+    state.railTab = tab;
+    document.querySelectorAll('.dc-rail-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.railTab === tab);
+      btn.setAttribute('aria-selected', btn.dataset.railTab === tab ? 'true' : 'false');
+    });
+    document.querySelectorAll('.dc-rail-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.id === `dc-rail-pane-${tab}`);
+    });
+  }
+
+  function syncAlertTabBadge() {
+    const src = document.getElementById('alert-log-count');
+    const dst = document.getElementById('dc-rail-alerts-count');
+    if (!src || !dst) return;
+    const count = parseInt(src.textContent || '0', 10) || 0;
+    dst.textContent = String(count);
+    dst.classList.toggle('has-alerts', count > 0);
+  }
+
+  /* ---------- 6. Data Fetching ---------- */
+  async function loadCommandCenter(force = false) {
+    if (state.loading) return;
+    if (!force && state.loaded && Date.now() - state.lastFetchTs < 30_000) return;
+    state.loading = true;
+
+    const refreshBtn = document.getElementById('dc-refresh-all-btn');
+    if (refreshBtn) refreshBtn.classList.add('is-loading');
+
+    try {
+      const url = `/api/dashboard/command-center${force ? '?refresh=1' : ''}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !data.success) throw new Error(data?.error || 'Invalid payload');
+
+      state.data = data;
+      state.loaded = true;
+      state.lastFetchTs = Date.now();
+
+      // Publish Sector RRG + News Buzz overlay globally for Sector Heatmap
+      window.dashboardSectorOverlay = data.sectorOverlay || {};
+
+      renderBenchmarks(data.benchmarks || []);
+      renderConvergenceCounts();
+      renderConvergenceTable();
+      renderHighImpactNews(data.highImpactNews || []);
+      renderWatchlistPulse(data.watchlistPulse || []);
+
+      // Re-render Sector Heatmap so RRG quadrants & news buzz immediately appear
+      if (typeof window.renderBreadthSectorHeatmap === 'function') {
+        window.renderBreadthSectorHeatmap();
+      }
+    } catch (err) {
+      console.warn('[Dashboard Command Center] Load notice:', err);
+      const tbody = document.getElementById('dc-convergence-tbody');
+      if (tbody && !state.loaded) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6">
+              <div class="dc-empty">
+                <span>Could not load signal convergence feed right now.</span>
+                <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.refresh(true)">Retry</button>
+              </div>
+            </td>
+          </tr>`;
+      }
+    } finally {
+      state.loading = false;
+      if (refreshBtn) refreshBtn.classList.remove('is-loading');
+    }
+  }
+
+  /* ---------- 7. Cross-Workspace Actions ---------- */
+  function openInspector(symbol) {
+    const clean = String(symbol || '').trim().toUpperCase();
+    if (!clean) return;
+    if (typeof window.closeTradeDrawer === 'function') {
+      window.closeTradeDrawer();
+    }
+    if (typeof window.openAstryxInspector === 'function') {
+      const items = state.data?.convergence?.items || [];
+      const hit = items.find((i) => i.symbol === clean) || null;
+      const snap = hit
+        ? {
+            ticker: hit.symbol,
+            symbol: hit.symbol,
+            name: hit.name,
+            sector: hit.sector,
+            close: hit.close,
+            change: hit.change1d,
+            perf_w: hit.perf1w,
+            ep_score: hit.epScore,
+          }
+        : { ticker: clean, symbol: clean };
+      window.openAstryxInspector(clean, snap);
+      return;
+    }
+    openTradePlan(clean);
+  }
+
+  function openTradePlan(symbol) {
+    const clean = String(symbol || '').trim().toUpperCase();
+    if (!clean) return;
+    if (typeof window.closeAstryxInspector === 'function') {
+      window.closeAstryxInspector(true);
+    }
+    if (typeof window.openTradeDrawerFromRRG === 'function') {
+      window.openTradeDrawerFromRRG(clean);
+      return;
+    }
+    if (typeof window.openTradingView === 'function') {
+      window.openTradingView(`${clean}.NS`, { forceInApp: true });
+    }
+  }
+
+  function openTickerNews(symbol) {
+    const clean = String(symbol || '').trim().toUpperCase();
+    if (!clean) return;
+    if (typeof window.switchWorkspace === 'function') {
+      window.switchWorkspace('newsdesk');
+    }
+    setTimeout(() => {
+      if (typeof window.onNewsdeskTickerClick === 'function') {
+        window.onNewsdeskTickerClick(clean);
+      } else if (window.newsdeskTerminal && typeof window.newsdeskTerminal.inspectStock === 'function') {
+        window.newsdeskTerminal.inspectStock(clean);
+      }
+    }, 180);
+  }
+
+  function openNewsStory(articleId, firstTicker) {
+    if (typeof window.switchWorkspace === 'function') {
+      window.switchWorkspace('newsdesk');
+    }
+    setTimeout(() => {
+      if (window.newsdeskTerminal && typeof window.newsdeskTerminal.selectArticle === 'function' && articleId) {
+        window.newsdeskTerminal.selectArticle(articleId);
+      } else if (firstTicker && typeof window.onNewsdeskTickerClick === 'function') {
+        window.onNewsdeskTickerClick(firstTicker);
+      }
+    }, 220);
+  }
+
+  function addWatchlist(symbol, ev) {
+    const clean = String(symbol || '').trim().toUpperCase();
+    if (!clean) return;
+    if (typeof window.addToWatchlist === 'function') {
+      window.addToWatchlist(clean, ev);
+    }
+    // Optimistically reflect saved state in UI
+    const items = state.data?.convergence?.items || [];
+    const hit = items.find((i) => i.symbol === clean);
+    if (hit && hit.engines) {
+      hit.engines.watchlist = true;
+      renderConvergenceTable();
+    }
+  }
+
+  function getRadarFilterMeta() {
+    const filterMap = {
+      all: { label: 'All Setups', defaultWl: 'Convergence Setups' },
+      aplus: { label: 'A+ Setups', defaultWl: 'A+ Convergence Setups' },
+      multi: { label: '2+ Engines', defaultWl: 'Multi-Engine Setups' },
+      earnings: { label: 'Post-Earnings', defaultWl: 'Post-Earnings Leaders' },
+      ep_bs: { label: 'EP & Bull Snort', defaultWl: 'EP & Bull Snort' },
+      news: { label: 'News Catalysts', defaultWl: 'News Catalysts' },
+      erisk: { label: 'Earnings Risk', defaultWl: 'Earnings Watch' },
+      watchlist: { label: 'Watchlist', defaultWl: 'Main Watchlist' },
+    };
+    const sortMap = {
+      score: 'Conviction',
+      change1d: '1D %',
+      rs: 'RS Rating',
+      trust: 'Trust %',
+    };
+    const meta = filterMap[state.convFilter] || filterMap.all;
+    const labels = [meta.label];
+    const search = (state.convSearch || '').trim();
+    if (search) labels.push(search);
+    return {
+      filterLabel: meta.label,
+      filterLabels: labels,
+      defaultWatchlistName: meta.defaultWl,
+      sortLabel: sortMap[state.convSort] || 'Conviction',
+    };
+  }
+
+  function saveConvergenceToWatchlist() {
+    const filtered = getFilteredConvergenceItems();
+    if (!filtered.length) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('No Signal Convergence setups match the current filter to save.', 'warning');
+      }
+      return;
+    }
+
+    const tickers = filtered.map((item) => item.symbol).filter(Boolean);
+    const meta = getRadarFilterMeta();
+
+    if (window.SmartWatchlist && typeof window.SmartWatchlist.open === 'function') {
+      window.SmartWatchlist.open({
+        viewId: 'view-dashboard',
+        tickers,
+        contextOverride: {
+          screenLabel: 'Signal Convergence Radar',
+          prefix: 'Radar',
+          defaultWatchlistName: meta.defaultWatchlistName,
+          filterLabels: meta.filterLabels,
+          fallbackSection: meta.filterLabel,
+          sortLabel: meta.sortLabel,
+          visibleTickers: tickers,
+        },
+        onSaved: (res) => {
+          const savedList = Array.isArray(res?.added_tickers) && res.added_tickers.length
+            ? res.added_tickers
+            : tickers.slice(0, 150);
+          const savedSet = new Set(savedList.map((s) => String(s || '').trim().toUpperCase()));
+          const allItems = state.data?.convergence?.items || [];
+          let wlCount = 0;
+          allItems.forEach((it) => {
+            if (it.engines && savedSet.has(String(it.symbol || '').toUpperCase())) {
+              it.engines.watchlist = true;
+            }
+            if (it.engines?.watchlist) wlCount += 1;
+          });
+          if (state.data?.convergence?.counts) {
+            state.data.convergence.counts.watchlist = wlCount;
+          }
+          renderConvergenceCounts();
+          renderConvergenceTable();
+        },
+      });
+      return;
+    }
+
+    if (typeof window.showToast === 'function') {
+      window.showToast('Smart Watchlist picker is still loading. Please try again in a moment.', 'info');
+    }
+  }
+
+  function openConvergenceChart(startSymbol) {
+    const filtered = getFilteredConvergenceItems().slice(0, 40);
+    const cleanStart = startSymbol ? String(startSymbol).trim().toUpperCase() : (filtered[0]?.symbol || '');
+    if (!cleanStart) return;
+    const queue = filtered.map((item) => ({
+      ticker: item.symbol,
+      close: Number(item.close || 0),
+      change_pct: Number(item.change1d || 0),
+      sector: item.sector || '',
+    }));
+    if (!queue.some((q) => q.ticker === cleanStart)) {
+      queue.unshift({ ticker: cleanStart, close: 0, change_pct: 0, sector: '' });
+    }
+    if (typeof window.loadMomentumChartQueue === 'function') {
+      window.loadMomentumChartQueue(queue, cleanStart);
+    } else if (typeof window.openMomentumChart === 'function') {
+      window.openMomentumChart(cleanStart, { sameTab: true });
+    } else if (typeof window.switchWorkspace === 'function') {
+      window.switchWorkspace('charts');
+    }
+  }
+
+  function setConvergenceFilter(filterKey) {
+    state.convFilter = filterKey || 'all';
+    state.convExpanded = false;
+    document.querySelectorAll('.dc-conv-filter-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.convFilter === state.convFilter);
+    });
+    renderConvergenceTable();
+  }
+
+  function bindEvents() {
+    const searchEl = document.getElementById('dc-conv-search');
+    if (searchEl) {
+      searchEl.addEventListener('input', (e) => {
+        state.convSearch = e.target.value || '';
+        renderConvergenceTable();
+      });
+    }
+
+    const sortEl = document.getElementById('dc-conv-sort');
+    if (sortEl) {
+      sortEl.addEventListener('change', (e) => {
+        state.convSort = e.target.value || 'score';
+        renderConvergenceTable();
+      });
+    }
+
+    const saveWlBtn = document.getElementById('dc-conv-save-watchlist');
+    if (saveWlBtn) {
+      saveWlBtn.addEventListener('click', () => {
+        saveConvergenceToWatchlist();
+      });
+    }
+
+    const reviewQueueBtn = document.getElementById('dc-conv-review-queue');
+    if (reviewQueueBtn) {
+      reviewQueueBtn.addEventListener('click', () => {
+        openConvergenceChart(null);
+      });
+    }
+
+    document.querySelectorAll('.dc-conv-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setConvergenceFilter(btn.dataset.convFilter || 'all');
+      });
+    });
+
+    const toggleMoreBtn = document.getElementById('dc-conv-toggle-more');
+    if (toggleMoreBtn) {
+      toggleMoreBtn.addEventListener('click', () => {
+        state.convExpanded = !state.convExpanded;
+        renderConvergenceTable();
+      });
+    }
+
+    document.querySelectorAll('.dc-rail-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setRailTab(btn.dataset.railTab || 'news');
+      });
+    });
+
+    const refreshBtn = document.getElementById('dc-refresh-all-btn');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', () => {
+        loadCommandCenter(true);
+        if (typeof window.fetchLiveBreadth === 'function') {
+          window.fetchLiveBreadth();
+        }
+      });
+    }
+
+    // Observe #alert-log-count so Alerts tab badge stays live
+    const alertCountEl = document.getElementById('alert-log-count');
+    if (alertCountEl && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(syncAlertTabBadge);
+      obs.observe(alertCountEl, { childList: true, characterData: true, subtree: true });
+      syncAlertTabBadge();
+    }
+  }
+
+  function init() {
+    bindEvents();
+    if (window.SmartWatchlist && typeof window.SmartWatchlist.registerContextProvider === 'function') {
+      window.SmartWatchlist.registerContextProvider('view-dashboard', () => {
+        const filtered = getFilteredConvergenceItems();
+        const meta = getRadarFilterMeta();
+        return {
+          screenLabel: 'Signal Convergence Radar',
+          prefix: 'Radar',
+          defaultWatchlistName: meta.defaultWatchlistName,
+          filterLabels: meta.filterLabels,
+          fallbackSection: meta.filterLabel,
+          sortLabel: meta.sortLabel,
+          visibleTickers: filtered.map((i) => i.symbol).filter(Boolean),
+        };
+      });
+    }
+    loadCommandCenter(false);
+    startLiveBenchmarkPolling();
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && isDashboardVisible()) {
+        loadLiveBenchmarks(false);
+      }
+    });
+  }
+
+  window.dashboardCommand = {
+    refresh: (force) => loadCommandCenter(Boolean(force)),
+    refreshBenchmarks: (force) => loadLiveBenchmarks(Boolean(force)),
+    setConvergenceFilter,
+    setRailTab,
+    openInspector,
+    openConvergenceChart,
+    saveConvergenceToWatchlist,
+    openTradePlan,
+    openTickerNews,
+    openNewsStory,
+    addWatchlist,
+  };
+  window.initDashboardCommandCenter = () => {
+    loadCommandCenter(false);
+    loadLiveBenchmarks(false);
+    startLiveBenchmarkPolling();
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

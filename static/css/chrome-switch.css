@@ -1,0 +1,345 @@
+/* ============================================================================
+   Skins UI — Chrome Switch (skinsui.dev/components/switch/chrome)
+   A polished turned-steel metal knob sliding in a brushed track that anodises
+   in the active theme's accent colour. Shadows stay crisp and neutral.
+   Sizes: xs (30×17px) | sm (36×20px) | md (44×24px)
+   ============================================================================ */
+
+/* ── 1. Reusable Chrome Switch (Checkbox, Button & Toolbar Toggle Variants) ── */
+.sk-chrome-switch,
+.sk-chrome-track {
+  --sk-sw-w: 36px;
+  --sk-sw-h: 20px;
+  --sk-sw-knob: 16px;
+  --sk-sw-travel: 16px;
+  --sk-sw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sk-sw-dur: 210ms;
+}
+
+.sk-chrome-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.sk-chrome-switch[data-switch-size="xs"],
+.sk-chrome-switch[data-switch-size="xs"] > .sk-chrome-track,
+.sk-chrome-track[data-switch-size="xs"] {
+  --sk-sw-w: 30px;
+  --sk-sw-h: 17px;
+  --sk-sw-knob: 13px;
+  --sk-sw-travel: 13px;
+}
+
+.sk-chrome-switch[data-switch-size="md"],
+.sk-chrome-switch[data-switch-size="md"] > .sk-chrome-track,
+.sk-chrome-track[data-switch-size="md"] {
+  --sk-sw-w: 44px;
+  --sk-sw-h: 24px;
+  --sk-sw-knob: 20px;
+  --sk-sw-travel: 20px;
+}
+
+.sk-chrome-switch-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+/* Brushed dark track (default) */
+.sk-chrome-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--sk-sw-w);
+  height: var(--sk-sw-h);
+  padding: 2px;
+  border-radius: 9999px;
+  border: 0;
+  cursor: pointer;
+  background-color: var(--surface-elevated, #1e2430);
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.08));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.70),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+  transition:
+    background-color var(--sk-sw-dur) var(--sk-sw-ease),
+    background-image var(--sk-sw-dur) var(--sk-sw-ease),
+    box-shadow var(--sk-sw-dur) var(--sk-sw-ease);
+}
+
+/* Brushed silver track in Light Mode */
+html[data-theme="light"] .sk-chrome-track,
+body[data-theme="light"] .sk-chrome-track {
+  background-color: #d8dee8;
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.04));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.30),
+    0 1px 0 rgba(255, 255, 255, 0.80);
+}
+
+/* Turned-steel metal knob with bright/dark specular bands */
+.sk-chrome-thumb {
+  display: block;
+  width: var(--sk-sw-knob);
+  height: var(--sk-sw-knob);
+  border-radius: 9999px;
+  background-color: #f3f4f6;
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #dbdee3 45%,
+    #b6bcc6 55%,
+    #ffffff 100%
+  );
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 1px rgba(0, 0, 0, 0.22),
+    0 2px 4px rgba(0, 0, 0, 0.30);
+  transform: translateX(0);
+  transition:
+    transform var(--sk-sw-dur) var(--sk-sw-ease),
+    box-shadow var(--sk-sw-dur) var(--sk-sw-ease);
+  will-change: transform;
+  pointer-events: none;
+}
+
+@supports (color: color-mix(in oklab, black 14%, white)) {
+  .sk-chrome-thumb {
+    background-image: linear-gradient(
+      180deg,
+      #ffffff,
+      color-mix(in oklab, black 14%, white) 45%,
+      color-mix(in oklab, black 28%, white) 55%,
+      #ffffff
+    );
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 0 0 1px color-mix(in oklab, black 22%, transparent),
+      0 2px 4px color-mix(in oklab, black 30%, transparent);
+  }
+}
+
+/* Checked / On state — track anodises in active theme accent colour */
+.sk-chrome-switch-input:checked + .sk-chrome-track,
+.sk-chrome-track[aria-checked="true"],
+.sk-chrome-track[data-checked="true"],
+.sk-chrome-btn-switch.active > .sk-chrome-track,
+.sk-chrome-btn-switch.active-guard > .sk-chrome-track,
+.sk-chrome-btn-switch.active-watch > .sk-chrome-track,
+.sk-chrome-btn-switch[aria-checked="true"] > .sk-chrome-track {
+  background-color: var(--accent-primary, #F59E0B);
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.10));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.38),
+    0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+/* Semantic accent anodising for guard (emerald) toggles */
+.sk-chrome-btn-switch.active-guard > .sk-chrome-track {
+  background-color: #10b981;
+}
+
+html[data-theme="light"] .sk-chrome-switch-input:checked + .sk-chrome-track,
+html[data-theme="light"] .sk-chrome-track[aria-checked="true"],
+html[data-theme="light"] .sk-chrome-track[data-checked="true"],
+html[data-theme="light"] .sk-chrome-btn-switch.active > .sk-chrome-track,
+html[data-theme="light"] .sk-chrome-btn-switch.active-watch > .sk-chrome-track,
+html[data-theme="light"] .sk-chrome-btn-switch[aria-checked="true"] > .sk-chrome-track,
+body[data-theme="light"] .sk-chrome-switch-input:checked + .sk-chrome-track,
+body[data-theme="light"] .sk-chrome-track[aria-checked="true"],
+body[data-theme="light"] .sk-chrome-track[data-checked="true"],
+body[data-theme="light"] .sk-chrome-btn-switch.active > .sk-chrome-track,
+body[data-theme="light"] .sk-chrome-btn-switch.active-watch > .sk-chrome-track,
+body[data-theme="light"] .sk-chrome-btn-switch[aria-checked="true"] > .sk-chrome-track {
+  background-color: var(--accent-primary, #2563EB);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+body[data-theme="light"] .sk-chrome-btn-switch.active-guard > .sk-chrome-track {
+  background-color: #059669;
+}
+
+.sk-chrome-switch-input:checked + .sk-chrome-track .sk-chrome-thumb,
+.sk-chrome-track[aria-checked="true"] .sk-chrome-thumb,
+.sk-chrome-track[data-checked="true"] .sk-chrome-thumb,
+.sk-chrome-btn-switch.active > .sk-chrome-track .sk-chrome-thumb,
+.sk-chrome-btn-switch.active-guard > .sk-chrome-track .sk-chrome-thumb,
+.sk-chrome-btn-switch.active-watch > .sk-chrome-track .sk-chrome-thumb,
+.sk-chrome-btn-switch[aria-checked="true"] > .sk-chrome-track .sk-chrome-thumb {
+  transform: translateX(var(--sk-sw-travel));
+}
+
+/* Focus ring */
+.sk-chrome-switch-input:focus-visible + .sk-chrome-track,
+.sk-chrome-track:focus-visible,
+.sk-chrome-btn-switch:focus-visible {
+  outline: 2px solid var(--accent-primary, #F59E0B);
+  outline-offset: 2px;
+}
+
+/* Disabled state */
+.sk-chrome-switch-input:disabled + .sk-chrome-track,
+.sk-chrome-track:disabled,
+.sk-chrome-btn-switch:disabled .sk-chrome-track {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Tactile press feedback on knob */
+.sk-chrome-track:active:not(:disabled) .sk-chrome-thumb,
+.sk-chrome-btn-switch:active:not(:disabled) .sk-chrome-thumb {
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 1px rgba(0, 0, 0, 0.28),
+    0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+/* Inline button-based Chrome Switch layout harmony */
+.sk-chrome-btn-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.sk-chrome-btn-switch > .sk-chrome-track {
+  pointer-events: none;
+}
+
+/* Column visibility menus: align chrome switch cleanly to the right or inline */
+.column-drag-item label,
+.ipo-col-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── 2. Seamless Upgrade of Legacy label.switch (.slider.round) ── */
+label.switch {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center;
+  width: 36px !important;
+  height: 20px !important;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+label.switch input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+label.switch .slider.round {
+  position: relative !important;
+  inset: auto !important;
+  display: inline-flex;
+  align-items: center;
+  width: 36px !important;
+  height: 20px !important;
+  padding: 2px;
+  border-radius: 9999px !important;
+  background-color: var(--surface-elevated, #1e2430) !important;
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.08)) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.70),
+    0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  transition: background-color 210ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 210ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html[data-theme="light"] label.switch .slider.round,
+body[data-theme="light"] label.switch .slider.round {
+  background-color: #d8dee8 !important;
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.04)) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.30),
+    0 1px 0 rgba(255, 255, 255, 0.80) !important;
+}
+
+label.switch .slider.round::before {
+  content: "" !important;
+  position: relative !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  top: 0 !important;
+  display: block;
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 9999px !important;
+  background-color: #f3f4f6 !important;
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #dbdee3 45%,
+    #b6bcc6 55%,
+    #ffffff 100%
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 1px rgba(0, 0, 0, 0.22),
+    0 2px 4px rgba(0, 0, 0, 0.30) !important;
+  transform: translateX(0) !important;
+  transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+label.switch input[type="checkbox"]:checked + .slider.round {
+  background-color: var(--accent-primary, #F59E0B) !important;
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.10)) !important;
+}
+
+html[data-theme="light"] label.switch input[type="checkbox"]:checked + .slider.round,
+body[data-theme="light"] label.switch input[type="checkbox"]:checked + .slider.round {
+  background-color: var(--accent-primary, #2563EB) !important;
+}
+
+label.switch input[type="checkbox"]:checked + .slider.round::before {
+  transform: translateX(16px) !important;
+}
+
+label.switch input[type="checkbox"]:focus-visible + .slider.round {
+  outline: 2px solid var(--accent-primary, #F59E0B);
+  outline-offset: 2px;
+}
+
+/* Popover inline Chrome Switch row alignment (SFX & Film Grain) */
+.pts-chrome-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pts-chrome-inline-label {
+  font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-institutional-muted, #94a3b8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-chrome-track,
+  .sk-chrome-thumb,
+  label.switch .slider.round,
+  label.switch .slider.round::before {
+    transition: none !important;
+  }
+}

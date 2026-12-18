@@ -1,0 +1,461 @@
+/* ============================================================================
+   Arc UI Dialog System (ported from uiarc.dev/components/dialog)
+   Faithful spring physics, 7px backdrop blur, 32px tactile close button,
+   and clean header / body / footer anatomy across dark & Daylight Slate themes.
+   ============================================================================ */
+
+:root {
+  --arc-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --arc-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --arc-ease-spring: linear(
+    0, 0.0213, 0.0739, 0.1443, 0.2235, 0.305, 0.3849, 0.4606, 0.5305, 0.594,
+    0.6508, 0.7011, 0.7452, 0.7836, 0.8168, 0.8454, 0.8699, 0.8907, 0.9084,
+    0.9234, 0.9361, 0.9467, 0.9557, 0.9632, 0.9694, 0.9747, 0.979, 0.9826,
+    0.9857, 0.9882, 0.9902, 0.992, 0.9934, 0.9946, 0.9955, 0.9963, 1
+  );
+  --arc-duration-instant: 100ms;
+  --arc-duration-fast: 150ms;
+  --arc-duration-standard: 200ms;
+  --arc-duration-spring: 440ms;
+  --arc-radius-surface: 16px;
+  --arc-radius-control: 10px;
+  --arc-overlay-bg: rgba(9, 11, 16, 0.56);
+  --arc-shadow-floating: 0 22px 55px rgba(0, 0, 0, 0.44), 0 4px 16px rgba(0, 0, 0, 0.24);
+  --arc-dialog-bg: var(--surface-elevated, #12161f);
+  --arc-dialog-border: var(--border-strong, rgba(255, 255, 255, 0.14));
+  --arc-dialog-divider: var(--border-hairline, rgba(255, 255, 255, 0.08));
+}
+
+body[data-theme="light"],
+html[data-theme="light"] {
+  --arc-overlay-bg: rgba(15, 23, 42, 0.38);
+  --arc-shadow-floating: 0 20px 48px rgba(15, 23, 42, 0.14), 0 3px 10px rgba(15, 23, 42, 0.06);
+  --arc-dialog-bg: #FFFFFF;
+  --arc-dialog-border: rgba(15, 23, 42, 0.14);
+  --arc-dialog-divider: rgba(15, 23, 42, 0.10);
+}
+
+/* ── 1. Global Arc Overlay Backdrop (all modals & dialogs) ── */
+.modal-overlay,
+.tv-modal-overlay {
+  background: var(--arc-overlay-bg) !important;
+  -webkit-backdrop-filter: blur(7px) !important;
+  backdrop-filter: blur(7px) !important;
+  padding: 1rem;
+}
+
+.modal-overlay:not(.hidden),
+.tv-modal-overlay:not(.hidden) {
+  animation: arc-overlay-in var(--arc-duration-standard) var(--arc-ease-enter) both;
+}
+
+.modal-overlay[data-state="closed"],
+.tv-modal-overlay[data-state="closed"] {
+  animation: arc-overlay-out var(--arc-duration-fast) var(--arc-ease-standard) both !important;
+  pointer-events: none !important;
+}
+
+/* ── 2. Global Arc Dialog Surface & Spring Entrance ── */
+.modal-overlay:not(.hidden) > .modal,
+.modal-overlay:not(.hidden) > .modal-container,
+.tv-modal-overlay:not(.hidden) > .tv-modal-dialog {
+  border-radius: var(--arc-radius-surface) !important;
+  border: 1px solid var(--arc-dialog-border) !important;
+  box-shadow: var(--arc-shadow-floating) !important;
+  overflow: hidden;
+  animation:
+    arc-content-fade-in var(--arc-duration-fast) var(--arc-ease-enter) both,
+    arc-content-rise-in var(--arc-duration-spring) var(--arc-ease-spring) both !important;
+}
+
+.modal-overlay[data-state="closed"] > .modal,
+.modal-overlay[data-state="closed"] > .modal-container,
+.tv-modal-overlay[data-state="closed"] > .tv-modal-dialog {
+  animation: arc-content-out var(--arc-duration-fast) var(--arc-ease-standard) both !important;
+  pointer-events: none !important;
+}
+
+.modal:focus,
+.modal-container:focus,
+.tv-modal-dialog:focus {
+  outline: none;
+}
+
+/* Prevent broken horizontal cramming on dialog bodies inside .modal */
+.modal > .modal-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 3. Arc UI Signature 32px Tactile Close Button ── */
+.modal-close-btn,
+.tv-modal-close,
+.arc-dialog-close {
+  flex: 0 0 auto;
+  display: grid !important;
+  place-items: center !important;
+  width: 2rem !important;
+  height: 2rem !important;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 !important;
+  border: 1px solid var(--arc-dialog-divider) !important;
+  border-radius: var(--arc-radius-control) !important;
+  background: var(--surface-soft, rgba(255, 255, 255, 0.04)) !important;
+  color: var(--text-institutional-secondary, #94a3b8) !important;
+  cursor: pointer;
+  transition:
+    background-color var(--arc-duration-fast) var(--arc-ease-standard),
+    border-color var(--arc-duration-fast) var(--arc-ease-standard),
+    color var(--arc-duration-fast) var(--arc-ease-standard),
+    transform var(--arc-duration-spring) var(--arc-ease-spring) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .modal-close-btn:hover,
+  .tv-modal-close:hover,
+  .arc-dialog-close:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.09)) !important;
+    border-color: var(--arc-dialog-border) !important;
+    color: var(--text-institutional-primary, #f8fafc) !important;
+  }
+}
+
+.modal-close-btn:active,
+.tv-modal-close:active,
+.arc-dialog-close:active {
+  transform: scale(0.96);
+  transition:
+    background-color var(--arc-duration-fast) var(--arc-ease-standard),
+    color var(--arc-duration-fast) var(--arc-ease-standard),
+    transform var(--arc-duration-instant) var(--arc-ease-standard) !important;
+}
+
+.modal-close-btn:focus-visible,
+.tv-modal-close:focus-visible,
+.arc-dialog-close:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .modal-close-btn,
+  .tv-modal-close,
+  .arc-dialog-close {
+    position: relative;
+  }
+  .modal-close-btn::after,
+  .tv-modal-close::after,
+  .arc-dialog-close::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+/* ── 4. Dedicated Arc Dialog Surface (AlertDialog, Confirm, Preset & Focused Forms) ── */
+.arc-dialog {
+  width: min(calc(100vw - 2rem), 440px);
+  max-width: 440px;
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--arc-dialog-bg) !important;
+  color: var(--text-institutional-primary) !important;
+  border-radius: var(--arc-radius-surface) !important;
+  border: 1px solid var(--arc-dialog-border) !important;
+  box-shadow: var(--arc-shadow-floating) !important;
+  overflow: hidden;
+}
+
+.arc-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--surface-card, var(--arc-dialog-bg)) !important;
+  border-bottom: 1px solid var(--arc-dialog-divider) !important;
+}
+
+.arc-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.arc-dialog-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: var(--arc-radius-control);
+  flex-shrink: 0;
+  margin-top: 1px;
+  border: 1px solid transparent;
+  transition: background-color var(--arc-duration-fast) var(--arc-ease-standard),
+              color var(--arc-duration-fast) var(--arc-ease-standard),
+              border-color var(--arc-duration-fast) var(--arc-ease-standard);
+}
+
+.arc-dialog[data-variant="destructive"] .arc-dialog-icon {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.24);
+  color: #f43f5e;
+}
+
+.arc-dialog[data-variant="primary"] .arc-dialog-icon {
+  background: var(--accent-primary-soft, rgba(59, 130, 246, 0.14));
+  border-color: rgba(59, 130, 246, 0.26);
+  color: var(--accent-primary, #3b82f6);
+}
+
+.arc-dialog[data-variant="warning"] .arc-dialog-icon {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: var(--accent-amber, #f59e0b);
+}
+
+body[data-theme="light"] .arc-dialog[data-variant="destructive"] .arc-dialog-icon {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #DC2626;
+}
+
+body[data-theme="light"] .arc-dialog[data-variant="primary"] .arc-dialog-icon {
+  background: #EFF6FF;
+  border-color: #BFDBFE;
+  color: #2563EB;
+}
+
+body[data-theme="light"] .arc-dialog[data-variant="warning"] .arc-dialog-icon {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #D97706;
+}
+
+.arc-dialog-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  padding-top: 0.2rem;
+}
+
+.arc-dialog-title {
+  margin: 0 !important;
+  font-family: var(--font-display, inherit);
+  font-size: 1.02rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em;
+  line-height: 1.35 !important;
+  color: var(--text-institutional-primary) !important;
+  overflow-wrap: anywhere;
+}
+
+.arc-dialog-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-institutional-muted);
+}
+
+.arc-dialog-body {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem !important;
+  background: var(--arc-dialog-bg) !important;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--text-institutional-secondary);
+}
+
+.arc-dialog-message {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.58;
+  color: var(--text-institutional-secondary);
+  overflow-wrap: anywhere;
+}
+
+.arc-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0.95rem 1.5rem 1.25rem;
+  background: var(--arc-dialog-bg);
+  border-top: 1px solid var(--arc-dialog-divider);
+}
+
+/* ── 5. Arc Dialog Buttons (Crisp tactile controls, single-line) ── */
+.arc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: var(--arc-radius-control);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    background-color var(--arc-duration-fast) var(--arc-ease-standard),
+    border-color var(--arc-duration-fast) var(--arc-ease-standard),
+    color var(--arc-duration-fast) var(--arc-ease-standard),
+    box-shadow var(--arc-duration-fast) var(--arc-ease-standard),
+    transform var(--arc-duration-spring) var(--arc-ease-spring);
+}
+
+.arc-btn:active {
+  transform: scale(0.97);
+  transition:
+    background-color var(--arc-duration-fast) var(--arc-ease-standard),
+    transform var(--arc-duration-instant) var(--arc-ease-standard);
+}
+
+.arc-btn:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 2px;
+}
+
+.arc-btn-secondary {
+  background: var(--surface-soft, rgba(255, 255, 255, 0.05));
+  border-color: var(--arc-dialog-border);
+  color: var(--text-institutional-primary);
+}
+
+.arc-btn-secondary:hover {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.09));
+}
+
+body[data-theme="light"] .arc-btn-secondary {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-theme="light"] .arc-btn-secondary:hover {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.24);
+}
+
+.arc-btn-primary {
+  background: var(--accent-primary, #2563eb);
+  border-color: var(--accent-primary, #2563eb);
+  color: var(--on-accent, #ffffff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.arc-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.arc-btn-destructive {
+  background: #E11D48;
+  border-color: #E11D48;
+  color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(225, 29, 72, 0.28);
+}
+
+.arc-btn-destructive:hover {
+  background: #BE123C;
+  border-color: #BE123C;
+}
+
+.arc-dialog[data-variant="primary"] .arc-btn-confirm {
+  background: var(--accent-primary, #2563eb);
+  border-color: var(--accent-primary, #2563eb);
+  color: var(--on-accent, #ffffff);
+}
+
+.arc-dialog[data-variant="primary"] .arc-btn-confirm:hover {
+  filter: brightness(1.06);
+}
+
+.arc-dialog[data-variant="warning"] .arc-btn-confirm {
+  background: #D97706;
+  border-color: #D97706;
+  color: #FFFFFF;
+}
+
+.arc-dialog[data-variant="warning"] .arc-btn-confirm:hover {
+  background: #B45309;
+  border-color: #B45309;
+}
+
+/* ── 6. Exact Arc UI Keyframes ── */
+@keyframes arc-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes arc-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes arc-content-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes arc-content-rise-in {
+  from { transform: translateY(8px) scale(0.96); }
+  to { transform: translateY(0) scale(1); }
+}
+
+@keyframes arc-content-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(4px) scale(0.98); }
+}
+
+@keyframes arc-content-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ── 7. Reduced Motion Accessibility ── */
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay:not(.hidden),
+  .tv-modal-overlay:not(.hidden),
+  .modal-overlay:not(.hidden) > .modal,
+  .modal-overlay:not(.hidden) > .modal-container,
+  .tv-modal-overlay:not(.hidden) > .tv-modal-dialog {
+    animation: arc-overlay-in var(--arc-duration-instant) var(--arc-ease-standard) both !important;
+  }
+
+  .modal-overlay[data-state="closed"],
+  .tv-modal-overlay[data-state="closed"],
+  .modal-overlay[data-state="closed"] > .modal,
+  .modal-overlay[data-state="closed"] > .modal-container,
+  .tv-modal-overlay[data-state="closed"] > .tv-modal-dialog {
+    animation: arc-content-fade-out var(--arc-duration-instant) var(--arc-ease-standard) both !important;
+  }
+
+  .modal-close-btn,
+  .tv-modal-close,
+  .arc-dialog-close,
+  .arc-btn {
+    transition: none !important;
+  }
+
+  .modal-close-btn:active,
+  .tv-modal-close:active,
+  .arc-dialog-close:active,
+  .arc-btn:active {
+    transform: none !important;
+  }
+}

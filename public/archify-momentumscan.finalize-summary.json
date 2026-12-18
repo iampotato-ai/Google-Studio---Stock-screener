@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/app/applet/docs/momentumscan.architecture.json",
+    "sha256": "e5c5a2f4f238d107fb2f0eb5173dbc2d8bdcc29c694e4816f544e9faafbc3c53",
+    "bytes": 10328
+  },
+  "artifact": {
+    "path": "/app/applet/public/archify-momentumscan.html",
+    "sha256": "5f624731aab8827d87b641fa3003504330254e89d1b5b37697c54c092a33f1f1",
+    "bytes": 885438
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/app/applet/public/archify-momentumscan.finalize.json",
+    "summaryReceipt": "/app/applet/public/archify-momentumscan.finalize-summary.json",
+    "browserCheckReceipt": "/app/applet/public/archify-momentumscan.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-10T07:49:50.554Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 9991,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 9,
+      "routesOverSuggestedBends": 9
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "charts-to-api",
+            "from": "ui_charts",
+            "to": "express_api",
+            "label": "OHLCV (09:15-15:30)",
+            "collectionIndex": 2,
+            "artifactIndex": 3
+          },
+          "right": {
+            "id": "watchlist-to-api",
+            "from": "ui_watchlist",
+            "to": "express_api",
+            "label": "Watchlist &amp; Deals",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "point": [
+            319,
+            375.5
+          ],
+          "sharedNode": "express_api"
+        },
+        {
+          "left": {
+            "id": "api-to-bull",
+            "from": "express_api",
+            "to": "bull_snort_svc",
+            "label": "200-DMA picks",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "cron-to-ep",
+            "from": "cron_scheduler",
+            "to": "ep_engine",
+            "label": "daily backfill",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            589.7666666666689,
+            292
+          ]
+        },
+        {
+          "left": {
+            "id": "api-to-ipo",
+            "from": "express_api",
+            "to": "ipo_deals_svc",
+            "label": "IPO &amp; Block Deals",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "cron-to-ep",
+            "from": "cron_scheduler",
+            "to": "ep_engine",
+            "label": "daily backfill",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            556.8499999999999,
+            428.0000000000001
+          ]
+        },
+        {
+          "left": {
+            "id": "api-to-ipo",
+            "from": "express_api",
+            "to": "ipo_deals_svc",
+            "label": "IPO &amp; Block Deals",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "cron-to-bull",
+            "from": "cron_scheduler",
+            "to": "bull_snort_svc",
+            "label": "EOD tracker sync",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "point": [
+            556.8499999999998,
+            500
+          ]
+        },
+        {
+          "left": {
+            "id": "screener-to-sql",
+            "from": "screener_svc",
+            "to": "cloud_sql",
+            "label": "Breadth &amp; MCS",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "right": {
+            "id": "ep-to-nse",
+            "from": "ep_engine",
+            "to": "nse_archives",
+            "label": "Bhavcopy CSV",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "point": [
+            861.2272727272727,
+            260
+          ]
+        },
+        {
+          "left": {
+            "id": "screener-to-sql",
+            "from": "screener_svc",
+            "to": "cloud_sql",
+            "label": "Breadth &amp; MCS",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "right": {
+            "id": "ep-to-ai",
+            "from": "ep_engine",
+            "to": "ai_news",
+            "label": "NLP catalyst",
+            "collectionIndex": 16,
+            "artifactIndex": 17
+          },
+          "point": [
+            860.5,
+            220
+          ]
+        },
+        {
+          "left": {
+            "id": "ep-to-sql",
+            "from": "ep_engine",
+            "to": "cloud_sql",
+            "label": "DailyBar &amp; EpFeature",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "right": {
+            "id": "bull-to-sql",
+            "from": "bull_snort_svc",
+            "to": "cloud_sql",
+            "label": "260d DailyBar",
+            "collectionIndex": 17,
+            "artifactIndex": 18
+          },
+          "point": [
+            860.5,
+            336
+          ],
+          "sharedNode": "cloud_sql"
+        },
+        {
+          "left": {
+            "id": "ep-to-json",
+            "from": "ep_engine",
+            "to": "json_stores",
+            "label": "ep_leaders JSON",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "right": {
+            "id": "bull-to-sql",
+            "from": "bull_snort_svc",
+            "to": "cloud_sql",
+            "label": "260d DailyBar",
+            "collectionIndex": 17,
+            "artifactIndex": 18
+          },
+          "point": [
+            860.5000000000001,
+            403.0000000000001
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "watchlist-to-api",
+            "from": "ui_watchlist",
+            "to": "express_api",
+            "label": "Watchlist &amp; Deals",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "bends": 4,
+          "stretch": 1.297
+        },
+        {
+          "relationship": {
+            "id": "api-to-ep",
+            "from": "express_api",
+            "to": "ep_engine",
+            "label": "EP query &amp; scan",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "bends": 3,
+          "stretch": 1.206
+        },
+        {
+          "relationship": {
+            "id": "api-to-ipo",
+            "from": "express_api",
+            "to": "ipo_deals_svc",
+            "label": "IPO &amp; Block Deals",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "bends": 4,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "cron-to-bull",
+            "from": "cron_scheduler",
+            "to": "bull_snort_svc",
+            "label": "EOD tracker sync",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "bends": 3,
+          "stretch": 1.198
+        },
+        {
+          "relationship": {
+            "id": "ep-to-sql",
+            "from": "ep_engine",
+            "to": "cloud_sql",
+            "label": "DailyBar &amp; EpFeature",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "bends": 3,
+          "stretch": 1.188
+        },
+        {
+          "relationship": {
+            "id": "ep-to-json",
+            "from": "ep_engine",
+            "to": "json_stores",
+            "label": "ep_leaders JSON",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "bends": 3,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "ep-to-nse",
+            "from": "ep_engine",
+            "to": "nse_archives",
+            "label": "Bhavcopy CSV",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "bends": 4,
+          "stretch": 1.094,
+          "directCorridorBlockers": [
+            {
+              "id": "cloud_sql",
+              "label": "Cloud SQL DB",
+              "box": [
+                929,
+                244,
+                162,
+                68
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "ep-to-ai",
+            "from": "ep_engine",
+            "to": "ai_news",
+            "label": "NLP catalyst",
+            "collectionIndex": 16,
+            "artifactIndex": 17
+          },
+          "bends": 3,
+          "stretch": 1.068
+        }
+      ],
+      "truncated": true
+    },
+    "hints": [
+      "ep_engine has 4 relationships facing its right side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of ep_engine.",
+      "ui_charts → express_api and ui_watchlist → express_api cross next to express_api: move node ui_charts or ui_watchlist so the two reach express_api from different sides (for example one level with it, one directly above or below it).",
+      "express_api → bull_snort_svc crosses cron_scheduler → ep_engine: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "express_api → ipo_deals_svc crosses cron_scheduler → ep_engine: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "express_api → ipo_deals_svc crosses cron_scheduler → bull_snort_svc: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "screener_svc → cloud_sql crosses ep_engine → nse_archives: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "screener_svc → cloud_sql crosses ep_engine → ai_news: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "ep_engine → cloud_sql and bull_snort_svc → cloud_sql cross next to cloud_sql: move node ep_engine or bull_snort_svc so the two reach cloud_sql from different sides (for example one level with it, one directly above or below it)."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/app/applet/docs/momentumscan.architecture.json",
+    "sha256": "cea35819533e08d9e1072582d546271cd7af9ef2ed7c79e5e114232aea8b8bd9",
+    "bytes": 9635
+  },
+  "artifact": {
+    "path": "/app/applet/public/archify-momentumscan.html",
+    "sha256": "5f624731aab8827d87b641fa3003504330254e89d1b5b37697c54c092a33f1f1",
+    "bytes": 885438
+  },
+  "gates": {
+    "validate": "fail",
+    "deliver": "not-run",
+    "check": "not-run",
+    "browser-check": "not-run"
+  },
+  "failedStage": "validate",
+  "diagnostics": [
+    {
+      "code": "layout/boundary-encloses-non-member",
+      "severity": "error",
+      "message": "Component \"alert_channels\" is not wrapped by boundary \"MomentumScan Application Runtime (Express + Python ML + Cloud SQL)\" but sits inside its frame — move it outside the frame, place the wrapped members in one compact axis-aligned cluster (no empty bay for a non-member), or add it to wraps only when it truly belongs there.",
+      "subject": {
+        "diagramType": "architecture",
+        "boundary": {
+          "kind": "region",
+          "label": "MomentumScan Application Runtime (Express + Python ML + Cloud SQL)",
+          "wraps": [
+            "screener_svc",
+            "ep_engine",
+            "bull_snort_svc",
+            "ipo_deals_svc",
+            "cloud_sql",
+            "json_stores",
+            "express_api"
+          ]
+        },
+        "component": "alert_channels"
+      },
+      "evidence": {
+        "bounds": {
+          "x": 323,
+          "y": 36,
+          "width": 826,
+          "height": 660
+        },
+        "component": {
+          "id": "alert_channels",
+          "type": "external",
+          "label": "WhatsApp & Telegram",
+          "x": 656,
+          "y": 602,
+          "width": 162,
+          "height": 74,
+          "row": 3,
+          "col": 2
+        }
+      },
+      "supportedFixes": [
+        "move \"alert_channels\" outside the boundary frame",
+        "reposition the wrapped members into one compact axis-aligned cluster (no empty bay) that leaves non-members outside"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/app/applet/public/review-2/archify-momentumscan.finalize.json",
+    "summaryReceipt": "/app/applet/public/review-2/archify-momentumscan.finalize-summary.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-10T07:49:50.554Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 905,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "nextAction": {
+    "action": "edit-in-place",
+    "candidate": "/app/applet/docs/momentumscan.architecture.json",
+    "constraint": "Preserve unaffected semantics and geometry; apply each diagnostic's supportedFixes, or the fix its message names, and do not replace the whole candidate.",
+    "then": "finalize-once"
+  }
+}

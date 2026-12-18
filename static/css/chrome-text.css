@@ -1,0 +1,292 @@
+/* ============================================================================
+   Theme-Harmonized Satin Metallic Text (Adapted from Skins UI Chrome Text)
+   Replaces harsh cold-silver horizontal zebra bands with a refined, smooth
+   satin-metallic finish tailored to each 60-30-10 surface theme:
+   - Obsidian Amber  → Warm Champagne Platinum + Burnished Amber
+   - Midnight Cobalt → Brushed Ice Titanium + Electric Sky
+   - Carbon Emerald  → Satin Mist Platinum + Anodised Emerald
+   - Volcanic Copper → Warm Rose-Pewter + Brushed Copper
+   - OLED Indigo     → Pearl Slate + Luminous Indigo
+   - Daylight Slate  → Deep Satin Obsidian Ink + Royal Cobalt
+   ============================================================================ */
+
+@keyframes sk-chrome-glint {
+  0% {
+    background-position: 115% 0, 0 0;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  /* Quiet 2.8s satin light pass out of 9.2s cycle (6.4s calm rest) */
+  30.4% {
+    background-position: -15% 0, 0 0;
+  }
+  100% {
+    background-position: -15% 0, 0 0;
+  }
+}
+
+/* ── Default / Obsidian Amber (Warm Champagne-Ivory Satin + Burnished Amber) ── */
+:root,
+html[data-astryx-theme="obsidian"],
+body[data-astryx-theme="obsidian"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #fffdf9 0%,
+    #f3ede1 54%,
+    #cbbda6 100%
+  );
+  --sk-chrome-band: rgba(255, 245, 224, 0.34);
+  --sk-chrome-edge: rgba(0, 0, 0, 0.55);
+  --sk-chrome-drop: rgba(0, 0, 0, 0.28);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #fde68a 0%,
+    #f59e0b 58%,
+    #d97706 100%
+  );
+  --sk-chrome-accent-band: rgba(255, 251, 235, 0.42);
+}
+
+/* ── Midnight Cobalt (Brushed Ice-Titanium + Sky Cobalt) ── */
+html[data-astryx-theme="cobalt"],
+body[data-astryx-theme="cobalt"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #f8fbff 0%,
+    #dfe9f7 54%,
+    #9db7d8 100%
+  );
+  --sk-chrome-band: rgba(224, 242, 254, 0.34);
+  --sk-chrome-edge: rgba(4, 9, 20, 0.6);
+  --sk-chrome-drop: rgba(4, 9, 20, 0.3);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #bae6fd 0%,
+    #38bdf8 58%,
+    #0284c7 100%
+  );
+  --sk-chrome-accent-band: rgba(240, 249, 255, 0.44);
+}
+
+/* ── Carbon Emerald (Satin Mint-Platinum + Anodised Emerald) ── */
+html[data-astryx-theme="emerald"],
+body[data-astryx-theme="emerald"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #f6fdf9 0%,
+    #dceee6 54%,
+    #9bbdb0 100%
+  );
+  --sk-chrome-band: rgba(209, 250, 229, 0.32);
+  --sk-chrome-edge: rgba(3, 12, 8, 0.6);
+  --sk-chrome-drop: rgba(3, 12, 8, 0.3);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #a7f3d0 0%,
+    #10b981 58%,
+    #059669 100%
+  );
+  --sk-chrome-accent-band: rgba(236, 253, 245, 0.44);
+}
+
+/* ── Volcanic Copper (Warm Satin Pewter + Brushed Copper) ── */
+html[data-astryx-theme="copper"],
+body[data-astryx-theme="copper"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #fffaf7 0%,
+    #efe1d7 54%,
+    #c5a896 100%
+  );
+  --sk-chrome-band: rgba(255, 237, 213, 0.34);
+  --sk-chrome-edge: rgba(16, 10, 8, 0.6);
+  --sk-chrome-drop: rgba(16, 10, 8, 0.3);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #fed7aa 0%,
+    #ea7b52 58%,
+    #c2522d 100%
+  );
+  --sk-chrome-accent-band: rgba(255, 247, 237, 0.44);
+}
+
+/* ── OLED Indigo (Pearl Slate + Luminous Indigo) ── */
+html[data-astryx-theme="indigo"],
+body[data-astryx-theme="indigo"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #fbfaff 0%,
+    #e2e1f8 54%,
+    #aba9d6 100%
+  );
+  --sk-chrome-band: rgba(224, 231, 255, 0.34);
+  --sk-chrome-edge: rgba(5, 5, 12, 0.65);
+  --sk-chrome-drop: rgba(5, 5, 12, 0.32);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #c7d2fe 0%,
+    #818cf8 58%,
+    #4f46e5 100%
+  );
+  --sk-chrome-accent-band: rgba(238, 242, 255, 0.44);
+}
+
+/* ── Daylight Slate (Light Mode — Deep Satin Obsidian Ink + Royal Blue) ── */
+html[data-theme="light"],
+body[data-theme="light"],
+html[data-astryx-theme="daylight"],
+body[data-astryx-theme="daylight"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #0f172a 0%,
+    #1e293b 58%,
+    #334155 100%
+  );
+  --sk-chrome-band: rgba(255, 255, 255, 0.28);
+  --sk-chrome-edge: rgba(255, 255, 255, 0.72);
+  --sk-chrome-drop: rgba(15, 23, 42, 0.08);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #1d4ed8 0%,
+    #2563eb 56%,
+    #1e40af 100%
+  );
+  --sk-chrome-accent-band: rgba(255, 255, 255, 0.34);
+}
+
+/* ── Heading Wrapper Defaults ── */
+.sk-chrome-text {
+  font-family: var(--font-display, 'Cabinet Grotesk', sans-serif);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.sk-chrome-text--hero {
+  --sk-chrome-drop-y: 4px;
+  --sk-chrome-drop-blur: 10px;
+}
+
+.sk-chrome-text--section {
+  --sk-chrome-drop-y: 3px;
+  --sk-chrome-drop-blur: 7px;
+}
+
+.sk-chrome-text--title {
+  --sk-chrome-drop-y: 1px;
+  --sk-chrome-drop-blur: 3px;
+}
+
+.sk-chrome-text--brand {
+  --sk-chrome-drop-y: 1px;
+  --sk-chrome-drop-blur: 2px;
+}
+
+/* ── Core Inline Satin-Metallic Ink Material ── */
+.sk-chrome-ink {
+  display: inline;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-image:
+    linear-gradient(108deg, transparent 40%, var(--sk-chrome-band) 50%, transparent 60%),
+    var(--sk-chrome-metal);
+  background-size: 240% 100%, 100% 100%;
+  background-position: 115% 0, 0 0;
+  background-repeat: no-repeat;
+  filter:
+    drop-shadow(0 1px 0 var(--sk-chrome-edge))
+    drop-shadow(0 var(--sk-chrome-drop-y, 2px) var(--sk-chrome-drop-blur, 4px) var(--sk-chrome-drop));
+  animation: sk-chrome-glint 9.2s var(--sk-chrome-delay, 0s) infinite;
+}
+
+/* Anodized Accent Satin Ink (harmonizes with active 60-30-10 theme accent) */
+.sk-chrome-ink--accent {
+  background-image:
+    linear-gradient(108deg, transparent 40%, var(--sk-chrome-accent-band) 50%, transparent 60%),
+    var(--sk-chrome-accent-metal);
+}
+
+/* ── Scoped Application Across Pure-Text Terminal & Landing Titles ── */
+.astryx-rail-brand-title,
+.logo-wordmark,
+.footer-brand h4 {
+  --sk-chrome-drop-y: 1px;
+  --sk-chrome-drop-blur: 2px;
+}
+
+.dc-session-title,
+#view-intraday .idp-title,
+.nd-heading,
+#view-ipo .ipo-title,
+#view-bull-snort .bs2-title,
+#view-momentum-score .mcs-title,
+#view-myb .myb2-title,
+#view-watchlist .journal-title-group h2,
+.drawer-title#drawer-ticker,
+#bs-modal-symbol,
+.rrg-term-title > span,
+.ep-header-title > span:first-of-type {
+  --sk-chrome-drop-y: 1px;
+  --sk-chrome-drop-blur: 3px;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-image:
+    linear-gradient(108deg, transparent 40%, var(--sk-chrome-band) 50%, transparent 60%),
+    var(--sk-chrome-metal);
+  background-size: 240% 100%, 100% 100%;
+  background-position: 115% 0, 0 0;
+  background-repeat: no-repeat;
+  filter:
+    drop-shadow(0 1px 0 var(--sk-chrome-edge))
+    drop-shadow(0 var(--sk-chrome-drop-y, 1px) var(--sk-chrome-drop-blur, 3px) var(--sk-chrome-drop));
+  animation: sk-chrome-glint 9.2s var(--sk-chrome-delay, 0s) infinite;
+}
+
+/* Keep light-mode rail brand title clipped cleanly to satin obsidian ink */
+body[data-theme="light"] .astryx-rail-brand-title .sk-chrome-ink {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Gentle stagger so adjacent titles glide organically */
+.dc-session-title { --sk-chrome-delay: 0.4s; }
+#view-intraday .idp-title { --sk-chrome-delay: 0.2s; }
+.nd-heading { --sk-chrome-delay: 0.3s; }
+#view-ipo .ipo-title { --sk-chrome-delay: 0.25s; }
+#view-bull-snort .bs2-title { --sk-chrome-delay: 0.15s; }
+#view-momentum-score .mcs-title { --sk-chrome-delay: 0.35s; }
+#view-myb .myb2-title { --sk-chrome-delay: 0.2s; }
+.sk-chrome-ink--accent { --sk-chrome-delay: 0.45s; }
+
+/* Respect Reduced Motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .sk-chrome-ink,
+  .dc-session-title,
+  #view-intraday .idp-title,
+  .nd-heading,
+  #view-ipo .ipo-title,
+  #view-bull-snort .bs2-title,
+  #view-momentum-score .mcs-title,
+  #view-myb .myb2-title,
+  #view-watchlist .journal-title-group h2,
+  .drawer-title#drawer-ticker,
+  #bs-modal-symbol,
+  .rrg-term-title > span,
+  .ep-header-title > span:first-of-type {
+    animation: none !important;
+    background-position: 50% 0, 0 0;
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with display name, email, and preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "createdAt", "updatedAt"]
+    },
+    "UserWatchlist": {
+      "title": "UserWatchlist",
+      "description": "User custom watchlist symbol item with notes and tags",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "symbol": { "type": "string", "maxLength": 32 },
+        "exchange": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 1024 },
+        "targetPrice": { "type": "number" },
+        "stopLoss": { "type": "number" },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "symbol", "addedAt", "updatedAt"]
+    },
+    "UserWatchlistCollection": {
+      "title": "UserWatchlistCollection",
+      "description": "Complete user watchlist with sections, ordered ticker symbols, favorite/flag state, and sync metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "listId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isFavorite": { "type": "boolean" },
+        "isFlagged": { "type": "boolean" },
+        "flagColor": { "type": "string", "maxLength": 32 },
+        "position": { "type": "number" },
+        "symbolCount": { "type": "number" },
+        "symbols": { "type": "array", "description": "Unique uppercase NSE ticker symbols in this watchlist (max 150)" },
+        "sections": { "type": "array", "description": "Ordered section objects with id, name, position, and tickers list (max 50 sections)" },
+        "contentHash": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["userId", "listId", "name", "isFavorite", "isFlagged", "position", "symbolCount", "symbols", "sections", "createdAt", "updatedAt"]
+    },
+    "UserTradeNote": {
+      "title": "UserTradeNote",
+      "description": "User trade journal note with catalyst and rationale",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "symbol": { "type": "string", "maxLength": 32 },
+        "side": { "type": "string", "enum": ["BUY", "SELL"] },
+        "entryPrice": { "type": "number" },
+        "exitPrice": { "type": "number" },
+        "quantity": { "type": "number" },
+        "thesis": { "type": "string", "maxLength": 2048 },
+        "tags": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "symbol", "side", "createdAt", "updatedAt"]
+    },
+    "ChartDrawing": {
+      "title": "ChartDrawing",
+      "description": "User chart drawing vector object (trendline, ray, vertical, rectangle, text)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "symbol": { "type": "string", "maxLength": 32 },
+        "timeframe": { "type": "string", "maxLength": 16 },
+        "type": { "type": "string", "enum": ["trendLine", "horizontalRay", "verticalLine", "rectangle", "text"] },
+        "points": { "type": "string", "maxLength": 4096 },
+        "style": { "type": "string", "maxLength": 2048 },
+        "text": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "symbol", "type", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles collection"
+    },
+    "/users/{userId}/watchlists/{listId}": {
+      "schema": "UserWatchlistCollection",
+      "description": "Full user watchlists with sections, ordered symbols, favorites, and flags"
+    },
+    "/users/{userId}/watchlist/{watchlistId}": {
+      "schema": "UserWatchlist",
+      "description": "Legacy single-symbol user watchlist items subcollection"
+    },
+    "/users/{userId}/tradeNotes/{noteId}": {
+      "schema": "UserTradeNote",
+      "description": "User trade journal notes subcollection"
+    },
+    "/users/{userId}/chartDrawings/{drawingId}": {
+      "schema": "ChartDrawing",
+      "description": "User chart drawings subcollection"
+    }
+  }
+}

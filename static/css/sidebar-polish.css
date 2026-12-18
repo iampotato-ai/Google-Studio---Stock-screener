@@ -1,0 +1,623 @@
+/* ============================================================================
+   MomentumScan Sidebar Institutional Redesign (All 6 Visual Upgrades)
+   1. Unified monochrome stroke icon language (color reserved for active state)
+   2. Crisp low-elevation active state with detached vertical bar (zero curved bleed)
+   3. Tighter 34px vertical rhythm, subtle group dividers & tabular right counters
+   4. Top Quick-Search / Command Palette (⌘K) launcher
+   5. Clean brand header with borderless ghost collapse toggle
+   6. Streamlined footer with live NIFTY 50 pulse, quiet System Map & ? shortcuts
+   ============================================================================ */
+
+.astryx-side-rail {
+  width: 236px;
+  background: var(--surface-elevated, #0d1117);
+  border-right: 1px solid rgba(148, 163, 184, 0.13) !important;
+  box-shadow: none !important;
+}
+
+.astryx-main-shell {
+  margin-left: 236px;
+}
+
+body.astryx-rail-collapsed .astryx-side-rail {
+  width: 64px;
+}
+
+body.astryx-rail-collapsed .astryx-main-shell {
+  margin-left: 64px;
+}
+
+/* ── 5. Brand Header & Borderless Ghost Collapse Toggle ── */
+.astryx-rail-header {
+  height: 54px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.09) !important;
+  gap: 6px;
+}
+
+.astryx-rail-brand {
+  gap: 9px;
+}
+
+.astryx-rail-brand img {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.astryx-rail-brand-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.astryx-rail-brand-sub {
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  opacity: 0.58;
+  margin-top: 1px;
+}
+
+.astryx-rail-collapse-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-institutional-muted, #64748b);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.astryx-rail-collapse-btn:hover {
+  background: rgba(148, 163, 184, 0.12) !important;
+  color: var(--text-institutional-primary, #f8fafc);
+  border-color: transparent !important;
+}
+
+/* ── 4. Top Quick-Search / Command Palette Trigger (⌘K) ── */
+.astryx-rail-search-wrap {
+  padding: 10px 10px 4px;
+  flex-shrink: 0;
+}
+
+.astryx-rail-search-btn {
+  width: 100%;
+  height: 33px;
+  padding: 0 9px 0 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(148, 163, 184, 0.055);
+  color: var(--text-institutional-muted, #94a3b8);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-body, system-ui, sans-serif);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.astryx-rail-search-btn:hover {
+  background: rgba(148, 163, 184, 0.11);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: var(--text-institutional-primary, #f1f5f9);
+}
+
+.astryx-rail-search-btn svg {
+  width: 13.5px !important;
+  height: 13.5px !important;
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.astryx-rail-search-placeholder {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astryx-rail-search-kbd {
+  font-family: var(--font-tabular, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-institutional-muted, #94a3b8);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+body.astryx-rail-collapsed .astryx-rail-search-wrap {
+  padding: 10px 10px 4px;
+}
+
+body.astryx-rail-collapsed .astryx-rail-search-btn {
+  justify-content: center;
+  padding: 0;
+  width: 40px;
+  height: 34px;
+  margin: 0 auto;
+}
+
+body.astryx-rail-collapsed .astryx-rail-search-placeholder,
+body.astryx-rail-collapsed .astryx-rail-search-kbd {
+  display: none;
+}
+
+/* ── 3. Tighter Vertical Rhythm, Section Hierarchy & Dividers ── */
+.astryx-rail-nav {
+  padding: 8px 10px 12px !important;
+  gap: 6px !important;
+}
+
+.astryx-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px !important;
+}
+
+.astryx-rail-group + .astryx-rail-group {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.085);
+}
+
+body.astryx-rail-collapsed .astryx-rail-group + .astryx-rail-group {
+  margin-top: 4px;
+  padding-top: 8px;
+}
+
+.astryx-rail-group-label {
+  font-size: 0.625rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.075em !important;
+  color: var(--text-institutional-muted, #64748b) !important;
+  opacity: 0.68;
+  padding: 2px 10px 5px !important;
+}
+
+body.astryx-rail-collapsed .astryx-rail-group-label {
+  display: none !important;
+}
+
+/* ── 1 & 2. Unified Monochrome Icons + Refined Active State (Zero Curved Bleed) ── */
+.astryx-side-rail .workspace-tab {
+  min-height: 34px;
+  padding: 6px 10px !important;
+  border-radius: 7px !important;
+  gap: 10px !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  color: rgba(203, 213, 225, 0.8) !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+}
+
+/* Eliminate all legacy per-tab rainbow icon fills (yellow star, purple MCS, cyan MYB, duotone fills) */
+.astryx-side-rail .workspace-tab svg,
+.astryx-side-rail .workspace-tab.tab-bull-snort svg,
+.astryx-side-rail .workspace-tab.tab-mcs svg,
+.astryx-side-rail .workspace-tab.tab-myb svg,
+.astryx-side-rail .workspace-tab.tab-newsdesk svg {
+  width: 15.5px !important;
+  height: 15.5px !important;
+  color: rgba(148, 163, 184, 0.72) !important;
+  stroke: currentColor !important;
+  fill: none !important;
+  stroke-width: 1.75 !important;
+  opacity: 0.9 !important;
+  flex-shrink: 0;
+  transition: color 0.14s ease, opacity 0.14s ease !important;
+}
+
+.astryx-side-rail .workspace-tab svg .rune-duo-fill {
+  fill: none !important;
+  opacity: 0 !important;
+}
+
+.astryx-side-rail .workspace-tab svg path,
+.astryx-side-rail .workspace-tab svg polygon,
+.astryx-side-rail .workspace-tab svg rect,
+.astryx-side-rail .workspace-tab svg circle {
+  fill: none !important;
+}
+
+.astryx-side-rail .workspace-tab:hover {
+  background: rgba(148, 163, 184, 0.08) !important;
+  color: var(--text-institutional-primary, #f8fafc) !important;
+}
+
+.astryx-side-rail .workspace-tab:hover svg {
+  color: rgba(226, 232, 240, 0.95) !important;
+  opacity: 1 !important;
+}
+
+/* Refined Gliding Indicator: clean subtle surface + detached straight 2.5px vertical bar (never bends around radius) */
+.mt-tab-indicator[data-mt-variant="rail"] {
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, 0.065) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: none !important;
+}
+
+.mt-tab-indicator[data-mt-variant="rail"]::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 16px;
+  border-radius: 99px;
+  background: var(--accent-primary, #f59e0b);
+}
+
+/* Active tab text & icon contrast (works both with and without gliding indicator) */
+.astryx-side-rail .workspace-tab.active {
+  color: #f8fafc !important;
+  font-weight: 600 !important;
+  background: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: none !important;
+}
+
+.astryx-side-rail .mt-tab-select[data-mt-variant="rail"] .workspace-tab.active {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.astryx-side-rail:not(:has(.mt-tab-indicator)) .workspace-tab.active::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 16px;
+  border-radius: 99px;
+  background: var(--accent-primary, #f59e0b);
+}
+
+.astryx-side-rail .workspace-tab.active svg,
+.astryx-side-rail .workspace-tab.active.tab-bull-snort svg,
+.astryx-side-rail .workspace-tab.active.tab-mcs svg,
+.astryx-side-rail .workspace-tab.active.tab-myb svg,
+.astryx-side-rail .workspace-tab.active.tab-newsdesk svg {
+  color: var(--accent-primary, #f59e0b) !important;
+  opacity: 1 !important;
+}
+
+/* Quiet unboxed tabular right-side counters (zero candy pill badges) */
+.astryx-side-rail .workspace-tab .nav-micro-badge {
+  margin-left: auto;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-family: var(--font-tabular, 'JetBrains Mono', ui-monospace, monospace) !important;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+  color: rgba(148, 163, 184, 0.72) !important;
+  letter-spacing: 0.01em;
+}
+
+.astryx-side-rail .workspace-tab.active .nav-micro-badge {
+  color: var(--accent-primary, #f59e0b) !important;
+}
+
+body.astryx-rail-collapsed .astryx-side-rail .workspace-tab {
+  justify-content: center;
+  padding: 8px 0 !important;
+}
+
+/* ── 6. Streamlined Footer: Live NIFTY 50 Pulse + Quiet Utility Row + Shortcuts Popover ── */
+.astryx-rail-footer {
+  padding: 8px 10px 10px !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.09) !important;
+  background: transparent !important;
+  display: flex;
+  flex-direction: column;
+  gap: 6px !important;
+  position: relative;
+}
+
+.astryx-rail-pulse-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.11);
+  background: rgba(148, 163, 184, 0.045);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+  font-family: var(--font-tabular, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.astryx-rail-pulse-btn:hover {
+  background: rgba(148, 163, 184, 0.09);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.astryx-rail-pulse-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.astryx-rail-pulse-label {
+  font-family: var(--font-body, system-ui, sans-serif);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-institutional-muted, #94a3b8);
+}
+
+.astryx-rail-pulse-price {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-institutional-primary, #f1f5f9);
+}
+
+.astryx-rail-pulse-chg {
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-institutional-muted, #94a3b8);
+}
+
+.astryx-rail-pulse-chg.is-up { color: #10b981; }
+.astryx-rail-pulse-chg.is-down { color: #f43f5e; }
+
+.astryx-rail-utility-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.astryx-rail-footer-link {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px !important;
+  border-radius: 6px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-institutional-muted, #94a3b8) !important;
+  font-size: 0.74rem !important;
+  font-weight: 500 !important;
+  gap: 8px !important;
+}
+
+.astryx-rail-footer-link svg {
+  color: rgba(148, 163, 184, 0.72) !important;
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.astryx-rail-footer-link:hover {
+  background: rgba(148, 163, 184, 0.08) !important;
+  border-color: transparent !important;
+  color: var(--text-institutional-primary, #f1f5f9) !important;
+}
+
+.astryx-rail-footer-link:hover svg {
+  color: var(--text-institutional-primary, #f1f5f9) !important;
+}
+
+.astryx-rail-help-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-institutional-muted, #94a3b8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.astryx-rail-help-btn:hover,
+.astryx-rail-help-btn[aria-expanded="true"] {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text-institutional-primary, #f8fafc);
+}
+
+/* Shortcuts Popover */
+.astryx-rail-shortcuts-pop {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(100% + 6px);
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface-card, #111827);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  z-index: 1250;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.astryx-rail-shortcuts-pop.hidden {
+  display: none !important;
+}
+
+.astryx-rail-shortcuts-pop-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-institutional-primary, #f1f5f9);
+  margin-bottom: 2px;
+}
+
+.astryx-rail-sc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-institutional-secondary, #cbd5e1);
+}
+
+body.astryx-rail-collapsed .astryx-rail-pulse-btn,
+body.astryx-rail-collapsed .astryx-rail-shortcuts-pop {
+  display: none !important;
+}
+
+body.astryx-rail-collapsed .astryx-rail-utility-row {
+  flex-direction: column;
+  align-items: center;
+}
+
+body.astryx-rail-collapsed .astryx-rail-footer-link {
+  width: 36px;
+  height: 32px;
+  justify-content: center;
+  padding: 0 !important;
+}
+
+/* ── Daylight Slate (Light Mode) Complete Surface & Contrast Pairing ── */
+body[data-theme="light"] .astryx-side-rail,
+body[data-astryx-theme="daylight"] .astryx-side-rail {
+  background: #f8fafc !important;
+  border-right: 1px solid rgba(15, 23, 42, 0.09) !important;
+}
+
+body[data-theme="light"] .astryx-rail-header,
+body[data-astryx-theme="daylight"] .astryx-rail-header {
+  border-bottom-color: rgba(15, 23, 42, 0.07) !important;
+}
+
+body[data-theme="light"] .astryx-rail-footer,
+body[data-astryx-theme="daylight"] .astryx-rail-footer {
+  border-top-color: rgba(15, 23, 42, 0.07) !important;
+}
+
+body[data-theme="light"] .astryx-rail-group + .astryx-rail-group,
+body[data-astryx-theme="daylight"] .astryx-rail-group + .astryx-rail-group {
+  border-top-color: rgba(15, 23, 42, 0.07);
+}
+
+body[data-theme="light"] .astryx-rail-search-btn,
+body[data-astryx-theme="daylight"] .astryx-rail-search-btn {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #64748b;
+}
+
+body[data-theme="light"] .astryx-rail-search-btn:hover,
+body[data-astryx-theme="daylight"] .astryx-rail-search-btn:hover {
+  border-color: rgba(15, 23, 42, 0.2);
+  color: #0f172a;
+}
+
+body[data-theme="light"] .astryx-rail-search-kbd,
+body[data-astryx-theme="daylight"] .astryx-rail-search-kbd {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #475569;
+}
+
+body[data-theme="light"] .astryx-side-rail .workspace-tab,
+body[data-astryx-theme="daylight"] .astryx-side-rail .workspace-tab {
+  color: #475569 !important;
+}
+
+body[data-theme="light"] .astryx-side-rail .workspace-tab svg,
+body[data-astryx-theme="daylight"] .astryx-side-rail .workspace-tab svg,
+body[data-theme="light"] .astryx-side-rail .workspace-tab.tab-bull-snort svg,
+body[data-theme="light"] .astryx-side-rail .workspace-tab.tab-mcs svg,
+body[data-theme="light"] .astryx-side-rail .workspace-tab.tab-myb svg {
+  color: #64748b !important;
+}
+
+body[data-theme="light"] .astryx-side-rail .workspace-tab:hover,
+body[data-astryx-theme="daylight"] .astryx-side-rail .workspace-tab:hover {
+  background: rgba(15, 23, 42, 0.05) !important;
+  color: #0f172a !important;
+}
+
+body[data-theme="light"] .astryx-side-rail .workspace-tab:hover svg,
+body[data-astryx-theme="daylight"] .astryx-side-rail .workspace-tab:hover svg {
+  color: #0f172a !important;
+}
+
+body[data-theme="light"] .mt-tab-indicator[data-mt-variant="rail"],
+body[data-astryx-theme="daylight"] .mt-tab-indicator[data-mt-variant="rail"] {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+body[data-theme="light"] .astryx-side-rail .workspace-tab.active,
+body[data-astryx-theme="daylight"] .astryx-side-rail .workspace-tab.active {
+  color: #0f172a !important;
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+body[data-theme="light"] .astryx-side-rail .mt-tab-select[data-mt-variant="rail"] .workspace-tab.active,
+body[data-astryx-theme="daylight"] .astryx-side-rail .mt-tab-select[data-mt-variant="rail"] .workspace-tab.active {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+body[data-theme="light"] .astryx-side-rail .workspace-tab.active svg,
+body[data-astryx-theme="daylight"] .astryx-side-rail .workspace-tab.active svg {
+  color: var(--accent-primary, #d97706) !important;
+}
+
+body[data-theme="light"] .astryx-rail-pulse-btn,
+body[data-astryx-theme="daylight"] .astryx-rail-pulse-btn {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+body[data-theme="light"] .astryx-rail-pulse-price,
+body[data-astryx-theme="daylight"] .astryx-rail-pulse-price {
+  color: #0f172a;
+}
+
+body[data-theme="light"] .astryx-rail-shortcuts-pop,
+body[data-astryx-theme="daylight"] .astryx-rail-shortcuts-pop {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.12);
+}
+
+body[data-theme="light"] .astryx-rail-shortcuts-pop-title,
+body[data-astryx-theme="daylight"] .astryx-rail-shortcuts-pop-title {
+  color: #0f172a;
+}
+
+body[data-theme="light"] .astryx-rail-sc-row,
+body[data-astryx-theme="daylight"] .astryx-rail-sc-row {
+  color: #334155;
+}
+
+@media (max-width: 1024px) {
+  .astryx-main-shell {
+    margin-left: 0 !important;
+  }
+}

@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Odometer — Spring-Driven Rolling Digit Columns
+   Exact spring tokens & cylindrical drum optics matched to MomentumScan
+   institutional typography, colors, and dark/light theme system.
+   ========================================================================== */
+
+:root {
+  /* Shared spring tokens ("stiffness damping") preserved from Motion Studies */
+  --spring-settle: 280 22;     /* landing on a value: one crisp subtle overshoot */
+  --count-width: 380 22;       /* leading columns growing in & folding away */
+  --count-stagger: 70;         /* ms each higher column waits so carries ripple left */
+  --count-blur: 1;             /* vertical motion blur multiplier, 0 = off */
+}
+
+.odo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 1.32em;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  line-height: 1;
+  vertical-align: middle;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: -0.02em;
+  -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+}
+
+.odo .col {
+  position: relative;
+  display: block;
+  height: 1em;
+  flex: none;
+  will-change: transform, width;
+}
+
+.odo .dg {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 1em;
+  line-height: 1;
+  will-change: transform, opacity;
+  white-space: pre;
+}
+
+.odo .sep,
+.odo .pre,
+.odo .suf {
+  display: block;
+  flex: none;
+  line-height: 1;
+  text-align: center;
+  overflow: hidden;
+}
+
+.odo .pre {
+  color: inherit;
+  opacity: 0.78;
+  margin-right: 0.03em;
+}
+
+.odo .suf {
+  color: inherit;
+  margin-left: 0.02em;
+}
+
+.odo .sep.odo-dec {
+  width: auto;
+  padding: 0 0.01em;
+}
+
+.odo .probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  line-height: 1;
+}
+
+/* Alignment inside NSE Command Center benchmark tape & breadth strip */
+#view-dashboard .dc-bench-price-row {
+  align-items: center;
+}
+
+#view-dashboard .dc-bench-price.odo {
+  height: 1.32em;
+}
+
+#view-dashboard .dc-metric-val {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+#view-dashboard .dc-metric-val .odo {
+  height: 1.28em;
+}
+
+#view-dashboard .market-pulse-score.odo {
+  height: 1.28em;
+}
+
+#view-dashboard .dc-metric-tag .odo,
+#view-dashboard .dc-metric-sub .odo,
+#view-dashboard .dc-conv-tab .odo {
+  height: 1.24em;
+}
+
+#view-dashboard .odo:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm, 6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .odo {
+    -webkit-mask-image: none;
+    mask-image: none;
+    height: 1.15em;
+  }
+}

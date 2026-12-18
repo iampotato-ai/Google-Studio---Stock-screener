@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "MomentumScan — NSE Quantitative Screener & Catalyst Architecture",
+    "locale": "en",
+    "output": "public/archify-momentumscan.html",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "ep_pipeline",
+        "label": "EP & ML Backfill Pipeline",
+        "focus": ["nse_archives", "ai_news", "ep_engine", "cloud_sql", "json_stores", "express_api", "ui_ep_bull"],
+        "note": "Traces Episodic Pivot detection from NSE Bhavcopy CSV ingestion and Python XGBoost scoring to Cloud SQL and UI."
+      },
+      {
+        "id": "bull_snort_flow",
+        "label": "Bull Snort 200-DMA Tracker",
+        "focus": ["cron_scheduler", "bull_snort_svc", "cloud_sql", "json_stores", "express_api", "ui_ep_bull"],
+        "note": "Daily 3x volume breakout scanner above the 200-DMA with multi-month forward return tracking."
+      },
+      {
+        "id": "live_screening",
+        "label": "Live Screener & Market-Hours Charting",
+        "focus": ["tv_yahoo", "screener_svc", "ipo_deals_svc", "cloud_sql", "express_api", "ui_screeners", "ui_charts", "ui_watchlist"],
+        "note": "Real-time NSE screening and conditional chart routing (In-App MomentumChart during 09:15–15:30 IST, TradingView after hours)."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [50, 80],
+    "cols": 5,
+    "gapX": 135,
+    "gapY": 96,
+    "cellW": 168,
+    "cellH": 78
+  },
+  "components": [
+    {
+      "id": "tv_yahoo",
+      "type": "external",
+      "label": "TradingView & Yahoo",
+      "sublabel": "Live Quotes & OHLCV",
+      "tag": "Scanner API",
+      "row": 0,
+      "col": 0,
+      "size": [158, 74]
+    },
+    {
+      "id": "nse_archives",
+      "type": "external",
+      "label": "NSE Live & Archives",
+      "sublabel": "Bhavcopy CSV & Deals",
+      "tag": "nsearchives",
+      "row": 1,
+      "col": 0,
+      "size": [158, 74]
+    },
+    {
+      "id": "ai_news",
+      "type": "cloud",
+      "label": "NIM / Gemini & RSS",
+      "sublabel": "NLP Catalyst & Thesis",
+      "tag": "LLM Inference",
+      "row": 2,
+      "col": 0,
+      "size": [158, 74]
+    },
+    {
+      "id": "alert_channels",
+      "type": "external",
+      "label": "WhatsApp & Telegram",
+      "sublabel": "Breakout Dispatch",
+      "tag": "Cloud Alerts",
+      "row": 3,
+      "col": 0,
+      "size": [158, 74]
+    },
+    {
+      "id": "screener_svc",
+      "type": "backend",
+      "label": "MCS & Breadth",
+      "sublabel": "RS, VCP & RRG",
+      "tag": "mcs_scoring.ts",
+      "row": 0,
+      "col": 1,
+      "size": [158, 74]
+    },
+    {
+      "id": "ep_engine",
+      "type": "backend",
+      "label": "EP & ML Bridge",
+      "sublabel": "XGBoost & Backfill",
+      "tag": "predict_ep.py",
+      "row": 1,
+      "col": 1,
+      "size": [158, 74]
+    },
+    {
+      "id": "bull_snort_svc",
+      "type": "backend",
+      "label": "Bull Snort Tracker",
+      "sublabel": "3x Vol > 200-DMA",
+      "tag": "bullSnortTracker.ts",
+      "row": 2,
+      "col": 1,
+      "size": [158, 74]
+    },
+    {
+      "id": "ipo_deals_svc",
+      "type": "backend",
+      "label": "IPO & Deals Engine",
+      "sublabel": "Lifecycle & Block Deals",
+      "tag": "ipo_service.ts",
+      "row": 3,
+      "col": 1,
+      "size": [158, 74]
+    },
+    {
+      "id": "cloud_sql",
+      "type": "database",
+      "label": "Cloud SQL DB",
+      "sublabel": "PostgreSQL + Prisma",
+      "tag": "schema.prisma",
+      "brand": "postgresql",
+      "row": 1,
+      "col": 2,
+      "size": [162, 76]
+    },
+    {
+      "id": "json_stores",
+      "type": "database",
+      "label": "JSON Cache Store",
+      "sublabel": "Trackers & Reports",
+      "tag": "data/*.json",
+      "row": 2,
+      "col": 2,
+      "size": [162, 76]
+    },
+    {
+      "id": "cron_scheduler",
+      "type": "messagebus",
+      "label": "Cron & Task Runner",
+      "sublabel": "IST Market Jobs",
+      "tag": "run_scheduled_tasks.ts",
+      "row": 3,
+      "col": 2,
+      "size": [162, 74]
+    },
+    {
+      "id": "express_api",
+      "type": "backend",
+      "label": "Express API Server",
+      "sublabel": "REST /api/v1 :3000",
+      "tag": "server.ts",
+      "row": 1,
+      "col": 3,
+      "size": [160, 78]
+    },
+    {
+      "id": "ui_screeners",
+      "type": "frontend",
+      "label": "Screener & RRG UI",
+      "sublabel": "Swing & Intraday",
+      "tag": "static/js/app.js",
+      "row": 0,
+      "col": 4,
+      "size": [158, 74]
+    },
+    {
+      "id": "ui_ep_bull",
+      "type": "frontend",
+      "label": "EP & Bull Snort UI",
+      "sublabel": "Catalyst & 200-DMA",
+      "tag": "templates/index.html",
+      "row": 1,
+      "col": 4,
+      "size": [158, 74]
+    },
+    {
+      "id": "ui_charts",
+      "type": "frontend",
+      "label": "Chart Router",
+      "sublabel": "IST Market-Hours Gate",
+      "tag": "momentum-charts.js",
+      "row": 2,
+      "col": 4,
+      "size": [158, 74]
+    },
+    {
+      "id": "ui_watchlist",
+      "type": "frontend",
+      "label": "Watchlist & IPO UI",
+      "sublabel": "Kronos & Bulk Deals",
+      "tag": "static/js/app.js",
+      "row": 3,
+      "col": 4,
+      "size": [158, 74]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "MomentumScan Application Runtime (Express + Python ML + Cloud SQL)",
+      "wraps": [
+        "screener_svc",
+        "ep_engine",
+        "bull_snort_svc",
+        "ipo_deals_svc",
+        "cloud_sql",
+        "json_stores",
+        "cron_scheduler",
+        "express_api"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "Quantitative & ML Service Layer",
+      "wraps": [
+        "screener_svc",
+        "ep_engine",
+        "bull_snort_svc",
+        "ipo_deals_svc"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "tv-to-screener",
+      "from": "tv_yahoo",
+      "to": "screener_svc",
+      "label": "live quotes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "nse-to-ep",
+      "from": "nse_archives",
+      "to": "ep_engine",
+      "label": "Bhavcopy CSV",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ai-to-ep",
+      "from": "ai_news",
+      "to": "ep_engine",
+      "label": "NLP catalyst"
+    },
+    {
+      "id": "cron-to-bull",
+      "from": "cron_scheduler",
+      "to": "bull_snort_svc",
+      "label": "200-DMA scan",
+      "variant": "dashed"
+    },
+    {
+      "id": "cron-to-ipo",
+      "from": "cron_scheduler",
+      "to": "ipo_deals_svc",
+      "label": "NSE deal sync",
+      "variant": "dashed"
+    },
+    {
+      "id": "screener-to-sql",
+      "from": "screener_svc",
+      "to": "cloud_sql",
+      "label": "Breadth & MCS",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ep-to-sql",
+      "from": "ep_engine",
+      "to": "cloud_sql",
+      "label": "Bars & EpFeature",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ep-to-json",
+      "from": "ep_engine",
+      "to": "json_stores",
+      "label": "ep_leaders JSON",
+      "variant": "dashed"
+    },
+    {
+      "id": "bull-to-json",
+      "from": "bull_snort_svc",
+      "to": "json_stores",
+      "label": "tracker JSON",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ipo-to-sql",
+      "from": "ipo_deals_svc",
+      "to": "cloud_sql",
+      "label": "safeDbQuery"
+    },
+    {
+      "id": "ipo-to-alerts",
+      "from": "ipo_deals_svc",
+      "to": "alert_channels",
+      "label": "breakout alerts",
+      "variant": "dashed"
+    },
+    {
+      "id": "sql-to-api",
+      "from": "cloud_sql",
+      "to": "express_api",
+      "label": "Prisma ORM",
+      "variant": "emphasis"
+    },
+    {
+      "id": "json-to-api",
+      "from": "json_stores",
+      "to": "express_api",
+      "label": "snapshot cache"
+    },
+    {
+      "id": "api-to-screeners",
+      "from": "express_api",
+      "to": "ui_screeners",
+      "label": "Screener & RRG",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-ep-ui",
+      "from": "express_api",
+      "to": "ui_ep_bull",
+      "label": "EP & Tracker API",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-charts",
+      "from": "express_api",
+      "to": "ui_charts",
+      "label": "OHLCV (09:15-15:30)"
+    },
+    {
+      "id": "api-to-watchlist",
+      "from": "express_api",
+      "to": "ui_watchlist",
+      "label": "Watchlist & Deals"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Workspace & Market-Hours Charting",
+      "items": [
+        "Unified SPA workspaces for Swing/Intraday Screeners, EP Catalyst Scanner, Bull Snort 200-DMA Tracker, IPO Radar, and Sector RRG",
+        "Market-hours conditional chart gate opens In-App MomentumChart during live NSE hours (09:15–15:30 IST, Mon–Fri) and routes to TradingView when closed"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Quantitative & ML Engines",
+      "items": [
+        "EP Engine ingests nsearchives.nseindia.com Bhavcopy CSVs, computes gap/volume/ADR metrics, and runs Python XGBoost inference (predict_ep.py)",
+        "Bull Snort Engine evaluates 260-day DailyBar history for 3x volume breakouts above the 200-DMA and tracks forward returns",
+        "MCS Engine combines Relative Strength, VCP tightness, and volume surge into composite momentum rankings"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Resilient Persistence & External Feeds",
+      "items": [
+        "Cloud SQL PostgreSQL via Prisma stores 1.13M+ DailyBar rows, 3,560+ EpFeature records, EpWatchlist, MarketEvent, and BreadthHistory",
+        "safeDbQuery wrappers and JSON snapshot caches (bull_snort_tracker.json, ep_leaders_report.json) protect runtime stability during cold starts"
+      ]
+    }
+  ]
+}

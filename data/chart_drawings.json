@@ -1,0 +1,130 @@
+{
+  "__scoped": true,
+  "scopes": {
+    "default": {
+      "SAMBHV": [
+        {
+          "type": "horizontalRay",
+          "points": [
+            {
+              "time": "2025-07-21",
+              "price": 135.83
+            }
+          ],
+          "style": {
+            "color": "#f59e0b",
+            "lineWidth": 2,
+            "lineStyle": "solid"
+          },
+          "id": "drw_1789996504748_k8wpr0",
+          "createdAt": 1789996504748,
+          "updatedAt": 1789996504748
+        }
+      ],
+      "LOTUSDEV": [
+        {
+          "type": "horizontalRay",
+          "points": [
+            {
+              "time": "2025-08-11",
+              "price": 210.94
+            }
+          ],
+          "style": {
+            "color": "#f59e0b",
+            "lineWidth": 2,
+            "lineStyle": "solid"
+          },
+          "id": "drw_1790954126423_i04pyy",
+          "createdAt": 1790954126423,
+          "updatedAt": 1790954126423
+        }
+      ],
+      "RPEL": [
+        {
+          "type": "horizontalRay",
+          "points": [
+            {
+              "time": "2026-08-18",
+              "price": 1912.01
+            }
+          ],
+          "style": {
+            "color": "#f59e0b",
+            "lineWidth": 2,
+            "lineStyle": "solid"
+          },
+          "id": "drw_1794286743465_zlzgkt",
+          "createdAt": 1794286743465,
+          "updatedAt": 1794286743465
+        }
+      ]
+    },
+    "sc:sc_audittest_scope_alpha_123456": {},
+    "sc:qa-temp-verify-scope": {
+      "RELIANCE": []
+    },
+    "sc:sc_a924dabcbfda47fdab65080eb7a8ae04": {
+      "RPEL": [
+        {
+          "type": "horizontalRay",
+          "points": [
+            {
+              "time": "2026-08-18",
+              "price": 1912.01
+            }
+          ],
+          "style": {
+            "color": "#f59e0b",
+            "lineWidth": 2,
+            "lineStyle": "solid"
+          },
+          "id": "drw_1794286743465_zlzgkt",
+          "createdAt": 1794286743465,
+          "updatedAt": 1794286743465
+        }
+      ],
+      "GABRIEL": [
+        {
+          "type": "horizontalRay",
+          "points": [
+            {
+              "time": "2026-07-16",
+              "price": 1611.88
+            }
+          ],
+          "style": {
+            "color": "#f59e0b",
+            "lineWidth": 2,
+            "lineStyle": "solid"
+          },
+          "id": "drw_1795850441201_ecdmdd",
+          "createdAt": 1795850441201,
+          "updatedAt": 1795850441201
+        },
+        {
+          "type": "measure",
+          "points": [
+            {
+              "time": "2026-11-25",
+              "price": 1460.01
+            },
+            {
+              "time": "2026-11-25",
+              "price": 1683.6
+            }
+          ],
+          "style": {
+            "color": "#38bdf8",
+            "lineWidth": 1.5,
+            "lineStyle": "dashed"
+          },
+          "id": "drw_1797004629494_9f0wh1",
+          "createdAt": 1797004629494,
+          "updatedAt": 1797004629494
+        }
+      ],
+      "JYOTHYLAB": []
+    }
+  }
+}

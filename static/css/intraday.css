@@ -1,0 +1,1568 @@
+/* ==========================================================================
+   Intraday Pro Cockpit — Institutional Dark-Slate NSE Live Execution Terminal
+   Matches Dashboard Command Center, RRG, Newsdesk, MCS, and IPO Momentum
+   ========================================================================== */
+
+#view-intraday {
+    --idp-bg: var(--surface-canvas, #0b0f16);
+    --idp-surface: var(--surface-elevated, #0f141c);
+    --idp-surface-2: var(--surface-card, #131922);
+    --idp-surface-hover: var(--surface-hover, #18202c);
+    --idp-border: var(--border-hairline, rgba(148, 163, 184, 0.14));
+    --idp-border-strong: var(--border-strong, rgba(148, 163, 184, 0.24));
+    --idp-text: var(--text-institutional-primary, #f1f5f9);
+    --idp-text-secondary: var(--text-institutional-secondary, #94a3b8);
+    --idp-text-muted: var(--text-institutional-muted, #64748b);
+    --idp-accent: var(--accent-primary, #3b82f6);
+    --idp-accent-soft: var(--accent-primary-soft, rgba(59, 130, 246, 0.12));
+    --idp-green: var(--accent-green, #22c55e);
+    --idp-green-soft: rgba(34, 197, 94, 0.12);
+    --idp-amber: var(--accent-amber, #f59e0b);
+    --idp-amber-soft: rgba(245, 158, 11, 0.12);
+    --idp-red: var(--accent-red, #ef4444);
+    --idp-red-soft: rgba(239, 68, 68, 0.12);
+    --idp-violet: var(--accent-purple, #a855f7);
+    --idp-violet-soft: rgba(168, 85, 247, 0.12);
+    --idp-mono: var(--font-tabular, 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace);
+    --idp-sans: var(--font-body, 'Geist', system-ui, -apple-system, sans-serif);
+    color-scheme: inherit;
+}
+
+#view-intraday .idp-terminal {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 18px;
+    background: var(--idp-bg);
+    color: var(--idp-text);
+    font-family: var(--idp-sans);
+    min-height: calc(100vh - 68px);
+    box-sizing: border-box;
+}
+
+/* ── 1. Compact Command Header ────────────────────────────────────────────── */
+#view-intraday .idp-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+}
+
+#view-intraday .idp-brand-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 240px;
+}
+
+#view-intraday .idp-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-title-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--idp-amber);
+    flex-shrink: 0;
+}
+
+#view-intraday .idp-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-session-meta {
+    font-family: var(--idp-mono);
+    font-size: 0.67rem;
+    font-weight: 600;
+    color: var(--idp-text-secondary);
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#view-intraday .idp-subtitle {
+    font-size: 0.72rem;
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-session-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(56, 189, 248, 0.08);
+    color: #7dd3fc;
+    font-family: var(--idp-mono);
+    font-size: 0.64rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+#view-intraday .idp-session-hint:hover {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #e0f2fe;
+}
+
+#view-intraday .idp-session-hint:empty {
+    display: none;
+}
+
+#view-intraday .idp-index-pulse {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-family: var(--idp-mono);
+    font-size: 0.69rem;
+    color: var(--idp-text-secondary);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+}
+
+#view-intraday .idp-idx-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+#view-intraday .idp-idx-lbl {
+    color: var(--idp-text-muted);
+    font-weight: 600;
+    font-size: 0.64rem;
+    letter-spacing: 0.02em;
+}
+
+#view-intraday .idp-idx-px {
+    color: var(--idp-text);
+    font-weight: 700;
+}
+
+#view-intraday .idp-playbook-toggles {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-pb-btn.active-guard {
+    background: var(--idp-green-soft);
+    border-color: rgba(34, 197, 94, 0.42);
+    color: #4ade80;
+}
+
+#view-intraday .idp-pb-btn.active-watch {
+    background: var(--idp-amber-soft);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fbbf24;
+}
+
+#view-intraday .idp-header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* Segmented Controls */
+#view-intraday .idp-segmented {
+    display: inline-flex;
+    align-items: center;
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+}
+
+#view-intraday .idp-seg-btn {
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: var(--idp-sans);
+    color: var(--idp-text-secondary);
+    background: transparent;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+}
+
+#view-intraday .idp-seg-btn:hover {
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-seg-btn.active {
+    background: var(--idp-surface-2);
+    color: var(--idp-text);
+    border-color: var(--idp-border-strong);
+}
+
+#view-intraday .idp-seg-btn.active-long {
+    background: var(--idp-green-soft);
+    color: #4ade80;
+    border-color: rgba(34, 197, 94, 0.35);
+}
+
+#view-intraday .idp-seg-btn.active-short {
+    background: var(--idp-red-soft);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+/* Buttons */
+#view-intraday .idp-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: var(--idp-sans);
+    background: var(--idp-surface-2);
+    border: 1px solid var(--idp-border);
+    color: var(--idp-text-secondary);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+}
+
+#view-intraday .idp-btn:hover {
+    background: var(--idp-surface-hover);
+    color: var(--idp-text);
+    border-color: var(--idp-border-strong);
+}
+
+#view-intraday .idp-btn-primary {
+    background: #1d4ed8;
+    border-color: #2563eb;
+    color: #f8fafc;
+}
+
+#view-intraday .idp-btn-primary:hover {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+#view-intraday .idp-btn-active {
+    background: var(--idp-accent-soft);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: var(--idp-accent);
+}
+
+#view-intraday .idp-btn-armed {
+    background: var(--idp-amber-soft);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fbbf24;
+}
+
+#view-intraday .idp-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+/* ── 2. Unified Single-Row 8-Cell Intraday Breadth & KPI Filter Strip ─────── */
+#view-intraday .idp-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#view-intraday .idp-kpi-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 12px;
+    background: transparent;
+    border: none;
+    border-right: 1px solid var(--idp-border);
+    border-bottom: 2px solid transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease;
+    min-width: 0;
+}
+
+#view-intraday .idp-kpi-cell:last-child {
+    border-right: none;
+}
+
+#view-intraday .idp-kpi-cell.idp-kpi-static {
+    cursor: default;
+}
+
+#view-intraday .idp-kpi-cell:not(.idp-kpi-static):hover {
+    background: var(--idp-surface-2);
+}
+
+#view-intraday .idp-kpi-cell.active {
+    background: var(--idp-surface-2);
+    border-bottom-color: var(--idp-accent);
+}
+
+#view-intraday .idp-kpi-label {
+    font-size: 0.63rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--idp-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-intraday .idp-kpi-val-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+#view-intraday .idp-kpi-value {
+    font-family: var(--idp-mono);
+    font-size: 1.02rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--idp-text);
+    line-height: 1.15;
+}
+
+#view-intraday .idp-kpi-sub {
+    font-family: var(--idp-mono);
+    font-size: 0.65rem;
+    color: var(--idp-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── 3. Zero-Scrollbar Live Intraday Tape Stream ──────────────────────────── */
+#view-intraday .idp-tape-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 8px;
+    padding: 7px 12px;
+    overflow: hidden;
+}
+
+#view-intraday .idp-tape-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+    padding-right: 10px;
+    border-right: 1px solid var(--idp-border);
+}
+
+#view-intraday .idp-tape-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--idp-text);
+    white-space: nowrap;
+}
+
+#view-intraday .idp-rail-tabs {
+    display: inline-flex;
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    border-radius: 5px;
+    padding: 2px;
+    gap: 2px;
+}
+
+#view-intraday .idp-rail-tab {
+    border: none;
+    background: transparent;
+    color: var(--idp-text-muted);
+    font-size: 0.67rem;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+#view-intraday .idp-rail-tab:hover {
+    color: var(--idp-text-secondary);
+}
+
+#view-intraday .idp-rail-tab.active {
+    background: var(--idp-surface-2);
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-tape-icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border: 1px solid var(--idp-border);
+    background: var(--idp-bg);
+    color: var(--idp-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
+}
+
+#view-intraday .idp-tape-icon-btn:hover,
+#view-intraday .idp-tape-icon-btn.active {
+    color: var(--idp-accent);
+    border-color: rgba(56, 189, 248, 0.4);
+    background: var(--idp-accent-soft);
+}
+
+/* Precision Horizontal Rail Shell (Zero Scrollbar) */
+#view-intraday .idp-rail-shell {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+#view-intraday .idp-rail-shell::before,
+#view-intraday .idp-rail-shell::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 34px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+
+#view-intraday .idp-rail-shell::before {
+    left: 0;
+    background: linear-gradient(to right, var(--idp-surface) 22%, rgba(15, 20, 28, 0));
+}
+
+#view-intraday .idp-rail-shell::after {
+    right: 0;
+    background: linear-gradient(to left, var(--idp-surface) 22%, rgba(15, 20, 28, 0));
+}
+
+#view-intraday .idp-rail-shell.can-left::before { opacity: 1; }
+#view-intraday .idp-rail-shell.can-right::after { opacity: 1; }
+
+#view-intraday .idp-rail-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border: 1px solid var(--idp-border-strong);
+    background: var(--surface-sticky-header, rgba(15, 20, 28, 0.94));
+    color: var(--idp-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease, background 130ms ease, color 130ms ease, border-color 130ms ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+#view-intraday .idp-rail-prev { left: 2px; }
+#view-intraday .idp-rail-next { right: 2px; }
+
+#view-intraday .idp-rail-shell.can-left .idp-rail-prev,
+#view-intraday .idp-rail-shell.can-right .idp-rail-next {
+    opacity: 0.92;
+    pointer-events: auto;
+}
+
+#view-intraday .idp-rail-nav:hover {
+    background: var(--idp-surface-hover);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--idp-text);
+    opacity: 1 !important;
+}
+
+#view-intraday .idp-rail-track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 1;
+    min-width: 0;
+    padding: 1px 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    overscroll-behavior-x: contain;
+    scroll-behavior: smooth;
+    cursor: grab;
+    user-select: none;
+}
+
+#view-intraday .idp-rail-track::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+#view-intraday .idp-rail-track.is-dragging {
+    cursor: grabbing;
+    scroll-behavior: auto;
+}
+
+#view-intraday .idp-tape-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    background: var(--idp-surface-2);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 140ms ease, background 140ms ease;
+}
+
+#view-intraday .idp-tape-chip:hover,
+#view-intraday .idp-tape-chip.selected {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: var(--idp-surface-hover);
+}
+
+#view-intraday .idp-chip-sym {
+    font-family: var(--idp-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-chip-meta {
+    font-family: var(--idp-mono);
+    font-size: 0.66rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--idp-text-secondary);
+}
+
+/* ── 4. Collapsible Intraday Sector Money Flow & Breadth Radar ────────────── */
+#view-intraday .idp-sector-panel {
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#view-intraday .idp-sector-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    cursor: pointer;
+    user-select: none;
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-sector-header:hover {
+    background: rgba(255, 255, 255, 0.015);
+}
+
+#view-intraday .idp-sector-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-sector-summary {
+    font-family: var(--idp-mono);
+    font-size: 0.69rem;
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-sector-body {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--idp-border);
+}
+
+#view-intraday .idp-sector-body.collapsed {
+    display: none;
+}
+
+#view-intraday .idp-sector-tile {
+    flex: 0 0 186px;
+    background: var(--idp-surface-2);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 130ms ease, background 130ms ease;
+}
+
+#view-intraday .idp-sector-tile:hover,
+#view-intraday .idp-sector-tile.active {
+    border-color: var(--idp-accent);
+    background: var(--idp-surface-hover);
+}
+
+#view-intraday .idp-adv-bar {
+    height: 3px;
+    width: 100%;
+    border-radius: 2px;
+    background: rgba(239, 68, 68, 0.35);
+    overflow: hidden;
+}
+
+#view-intraday .idp-adv-fill {
+    height: 100%;
+    background: #22c55e;
+}
+
+/* ── 5. Main Split-Pane Workspace (Left Scanners + Right Docked Desk) ─────── */
+#view-intraday .idp-workspace-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    gap: 10px;
+    align-items: start;
+}
+
+#view-intraday .idp-main-pane {
+    display: flex;
+    flex-direction: column;
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+/* Playbook Presets Row */
+#view-intraday .idp-playbooks-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--idp-border);
+    background: var(--idp-surface);
+}
+
+#view-intraday .idp-playbook-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-pb-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 5px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    font-family: var(--idp-sans);
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    color: var(--idp-text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 130ms ease;
+}
+
+#view-intraday .idp-pb-btn:hover {
+    color: var(--idp-text);
+    border-color: var(--idp-border-strong);
+}
+
+#view-intraday .idp-pb-btn.active {
+    background: var(--idp-accent-soft);
+    border-color: rgba(56, 189, 248, 0.38);
+    color: var(--idp-accent);
+}
+
+#view-intraday .idp-pb-btn.active-short {
+    background: var(--idp-red-soft);
+    border-color: rgba(239, 68, 68, 0.38);
+    color: #f87171;
+}
+
+#view-intraday .idp-pb-cnt {
+    font-family: var(--idp-mono);
+    font-size: 0.65rem;
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Filter & Institutional Liquidity Gate Rail */
+#view-intraday .idp-filter-rail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--idp-border);
+    background: var(--idp-surface-2);
+}
+
+#view-intraday .idp-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    min-width: 155px;
+    flex: 0 1 185px;
+}
+
+#view-intraday .idp-search-wrap:focus-within {
+    border-color: var(--idp-accent);
+}
+
+#view-intraday .idp-search-wrap input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--idp-text);
+    font-size: 0.74rem;
+    width: 100%;
+    font-family: var(--idp-sans);
+}
+
+#view-intraday .idp-kbd {
+    font-family: var(--idp-mono);
+    font-size: 0.61rem;
+    color: var(--idp-text-muted);
+    background: var(--idp-surface-2);
+    border: 1px solid var(--idp-border);
+    border-radius: 3px;
+    padding: 1px 4px;
+}
+
+#view-intraday .idp-select {
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    color: var(--idp-text-secondary);
+    font-size: 0.72rem;
+    font-weight: 500;
+    font-family: var(--idp-sans);
+    padding: 4px 8px;
+    outline: none;
+    cursor: pointer;
+    height: 28px;
+}
+
+#view-intraday .idp-select:hover,
+#view-intraday .idp-select:focus {
+    border-color: var(--idp-border-strong);
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-gate-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    padding: 2px 7px;
+    height: 28px;
+    box-sizing: border-box;
+    font-size: 0.68rem;
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-gate-input {
+    width: 44px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+    outline: none;
+    color: var(--idp-text);
+    font-family: var(--idp-mono);
+    font-size: 0.71rem;
+    text-align: right;
+    padding: 0 2px;
+}
+
+#view-intraday .idp-gate-input:focus {
+    border-bottom-color: var(--idp-accent);
+}
+
+/* Meta Status Bar */
+#view-intraday .idp-table-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--idp-border);
+    font-size: 0.7rem;
+    color: var(--idp-text-muted);
+    background: var(--idp-surface);
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-table-meta strong {
+    color: var(--idp-text);
+    font-family: var(--idp-mono);
+}
+
+/* ── View Mode A: Unified High-Density Execution Table ────────────────────── */
+#view-intraday .idp-table-wrap {
+    overflow: auto;
+    max-height: clamp(460px, calc(100vh - 300px), 780px);
+    min-height: 420px;
+    background: var(--idp-surface);
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+#view-intraday #idp-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.75rem;
+}
+
+#view-intraday #idp-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--surface-sticky-header, #111722);
+    color: var(--idp-text-muted);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 8px 8px;
+    border-bottom: 1px solid var(--idp-border);
+    white-space: nowrap;
+    user-select: none;
+    cursor: pointer;
+}
+
+#view-intraday #idp-table thead th:hover,
+#view-intraday #idp-table thead th.sorted {
+    color: var(--idp-text);
+}
+
+#view-intraday #idp-table tbody tr {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    transition: background 100ms ease;
+    cursor: pointer;
+}
+
+#view-intraday #idp-table tbody tr:hover {
+    background: var(--idp-surface-hover);
+}
+
+#view-intraday #idp-table tbody tr.idp-row-selected {
+    background: rgba(56, 189, 248, 0.10);
+}
+
+#view-intraday #idp-table td {
+    padding: 7px 8px;
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Tick Flash Micro-Feedback */
+@keyframes idpFlashUp {
+    0% { background: rgba(34, 197, 94, 0.24); }
+    100% { background: transparent; }
+}
+@keyframes idpFlashDown {
+    0% { background: rgba(239, 68, 68, 0.24); }
+    100% { background: transparent; }
+}
+#view-intraday .idp-tick-up { animation: idpFlashUp 650ms ease-out; }
+#view-intraday .idp-tick-down { animation: idpFlashDown 650ms ease-out; }
+
+/* Day Range Position Bar (LOD → HOD) */
+#view-intraday .idp-range-bar-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 78px;
+}
+
+#view-intraday .idp-range-track {
+    position: relative;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(148, 163, 184, 0.16);
+}
+
+#view-intraday .idp-range-fill {
+    height: 100%;
+    border-radius: 2px;
+}
+
+#view-intraday .idp-range-dot {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f8fafc;
+}
+
+/* ── View Mode B: Balanced 2x2 Multi-Scanner Grid ─────────────────────────── */
+#view-intraday .idp-scanners-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px;
+    background: var(--idp-bg);
+    max-height: clamp(480px, calc(100vh - 300px), 800px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#view-intraday .idp-scanner-deck {
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 7px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 250px;
+    max-height: 360px;
+}
+
+#view-intraday .idp-deck-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background: var(--idp-surface-2);
+    border-bottom: 1px solid var(--idp-border);
+}
+
+#view-intraday .idp-deck-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-deck-count {
+    font-family: var(--idp-mono);
+    font-size: 0.68rem;
+    color: var(--idp-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-intraday .idp-deck-list {
+    overflow-y: auto;
+    flex: 1;
+    overscroll-behavior: contain;
+}
+
+#view-intraday .idp-deck-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px 72px;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.07);
+    cursor: pointer;
+    transition: background 100ms ease;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-intraday .idp-deck-row:hover {
+    background: var(--idp-surface-hover);
+}
+
+#view-intraday .idp-deck-row.selected {
+    background: rgba(56, 189, 248, 0.11);
+}
+
+/* Symbol & Clean Inline Signal Tags */
+#view-intraday .idp-sym-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+#view-intraday .idp-sym-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#view-intraday .idp-sym-ticker {
+    font-family: var(--idp-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--idp-text);
+}
+
+#view-intraday .idp-sym-sub {
+    font-size: 0.64rem;
+    color: var(--idp-text-muted);
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-intraday .idp-sig-text {
+    font-family: var(--idp-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+/* ── 6. Docked Right Split-Pane Execution Desk ────────────────────────────── */
+#view-intraday .idp-inspector-pane {
+    position: sticky;
+    top: 10px;
+    display: flex;
+    flex-direction: column;
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 8px;
+    height: calc(100vh - 185px);
+    min-height: 550px;
+    overflow: hidden;
+}
+
+#view-intraday .idp-insp-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--idp-border);
+    background: var(--idp-surface-2);
+}
+
+#view-intraday .idp-insp-sym-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#view-intraday .idp-insp-symbol {
+    font-family: var(--idp-mono);
+    font-size: 1.06rem;
+    font-weight: 800;
+    color: var(--idp-text);
+    letter-spacing: -0.01em;
+}
+
+#view-intraday .idp-insp-price {
+    font-family: var(--idp-mono);
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--idp-text);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-intraday .idp-insp-chg {
+    font-family: var(--idp-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-intraday .idp-insp-meta {
+    font-size: 0.69rem;
+    color: var(--idp-text-muted);
+    margin-top: 3px;
+}
+
+#view-intraday .idp-insp-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--idp-border);
+    background: var(--idp-bg);
+}
+
+#view-intraday .idp-insp-tab {
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--idp-text-muted);
+    font-size: 0.71rem;
+    font-weight: 600;
+    padding: 8px 4px;
+    cursor: pointer;
+    transition: color 130ms ease, border-color 130ms ease;
+    white-space: nowrap;
+}
+
+#view-intraday .idp-insp-tab:hover {
+    color: var(--idp-text-secondary);
+}
+
+#view-intraday .idp-insp-tab.active {
+    color: var(--idp-text);
+    border-bottom-color: var(--idp-accent);
+    background: var(--idp-surface);
+}
+
+#view-intraday .idp-insp-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+#view-intraday .idp-insp-footer {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--idp-border);
+    background: var(--idp-surface-2);
+}
+
+#view-intraday .idp-insp-footer .idp-btn {
+    justify-content: center;
+    padding: 6px 5px;
+    font-size: 0.68rem;
+}
+
+/* Inspector Sections (Single Elevation, Hairline Dividers) */
+#view-intraday .idp-card {
+    background: var(--idp-bg);
+    border: 1px solid var(--idp-border);
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+#view-intraday .idp-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+#view-intraday .idp-card-title {
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: var(--idp-text-secondary);
+}
+
+#view-intraday .idp-levels-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+
+#view-intraday .idp-level-box {
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 5px;
+    padding: 7px 9px;
+}
+
+#view-intraday .idp-level-lbl {
+    font-size: 0.62rem;
+    color: var(--idp-text-muted);
+    font-weight: 600;
+}
+
+#view-intraday .idp-level-val {
+    font-family: var(--idp-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 1px;
+}
+
+#view-intraday .idp-level-sub {
+    font-family: var(--idp-mono);
+    font-size: 0.63rem;
+    color: var(--idp-text-muted);
+    margin-top: 1px;
+}
+
+/* 1R Intraday Sizer */
+#view-intraday .idp-sizer-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.85fr 1.15fr;
+    gap: 7px;
+    margin-bottom: 9px;
+}
+
+#view-intraday .idp-sizer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#view-intraday .idp-sizer-field label {
+    font-size: 0.62rem;
+    color: var(--idp-text-muted);
+    font-weight: 600;
+}
+
+#view-intraday .idp-sizer-field input,
+#view-intraday .idp-sizer-field select {
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 5px;
+    color: var(--idp-text);
+    font-family: var(--idp-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 5px 7px;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#view-intraday .idp-sizer-field input:focus,
+#view-intraday .idp-sizer-field select:focus {
+    border-color: var(--idp-accent);
+}
+
+#view-intraday .idp-sizer-outputs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--idp-border);
+}
+
+#view-intraday .idp-sizer-out-lbl {
+    font-size: 0.59rem;
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-sizer-out-val {
+    font-family: var(--idp-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-intraday .idp-sizer-custom-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin-bottom: 9px;
+}
+
+#view-intraday .idp-sizer-guard {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-family: var(--idp-mono);
+    font-size: 0.64rem;
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-risk-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    line-height: 1.4;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-left: 3px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.08);
+    color: #fde68a;
+}
+
+#view-intraday .idp-risk-banner.idp-risk-danger {
+    border-color: rgba(239, 68, 68, 0.4);
+    border-left-color: #ef4444;
+    background: rgba(239, 68, 68, 0.10);
+    color: #fecaca;
+}
+
+body[data-theme="light"] #view-intraday .idp-risk-banner {
+    background: #fffbeb;
+    border-color: rgba(217, 119, 6, 0.35);
+    border-left-color: #d97706;
+    color: #92400e;
+}
+
+body[data-theme="light"] #view-intraday .idp-risk-banner.idp-risk-danger {
+    background: #fef2f2;
+    border-color: rgba(220, 38, 38, 0.35);
+    border-left-color: #dc2626;
+    color: #991b1b;
+}
+
+#view-intraday .idp-ss-metric {
+    background: var(--surface-soft, rgba(15, 23, 42, 0.55));
+    border: 1px solid var(--idp-border, rgba(148, 163, 184, 0.14));
+    border-radius: 6px;
+    padding: 5px 6px;
+}
+
+body[data-theme="light"] #view-intraday .idp-ss-metric {
+    background: #f8fafc;
+    border-color: rgba(15, 23, 42, 0.12);
+}
+
+#view-intraday .idp-ss-lod-btn {
+    padding: 2px 7px;
+    font-size: 0.63rem;
+    color: #4ade80;
+    border-color: rgba(16, 185, 129, 0.4);
+}
+
+body[data-theme="light"] #view-intraday .idp-ss-lod-btn {
+    color: #047857;
+    background: rgba(5, 150, 105, 0.08);
+    border-color: rgba(5, 150, 105, 0.38);
+}
+
+body[data-theme="light"] #view-intraday .idp-ss-lod-btn:hover {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+}
+
+#view-intraday .idp-tag-inline {
+    font-family: var(--idp-mono);
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 0 3px;
+    border-radius: 3px;
+    line-height: 1.4;
+}
+
+#view-intraday .idp-stat-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+
+#view-intraday .idp-stat-cell {
+    background: var(--idp-surface);
+    border: 1px solid var(--idp-border);
+    border-radius: 5px;
+    padding: 6px 9px;
+}
+
+#view-intraday .idp-stat-k {
+    font-size: 0.62rem;
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-stat-v {
+    font-family: var(--idp-mono);
+    font-size: 0.79rem;
+    font-weight: 700;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* News Rows */
+#view-intraday .idp-news-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+#view-intraday .idp-news-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+#view-intraday .idp-news-link {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--idp-text);
+    text-decoration: none;
+    line-height: 1.35;
+}
+
+#view-intraday .idp-news-link:hover {
+    color: var(--idp-accent);
+}
+
+#view-intraday .idp-news-meta {
+    font-size: 0.64rem;
+    font-family: var(--idp-mono);
+    color: var(--idp-text-muted);
+}
+
+#view-intraday .idp-mobile-close-btn {
+    display: none;
+}
+
+/* Skeleton & Spin */
+@keyframes idpShimmer {
+    0% { background-position: -500px 0; }
+    100% { background-position: 500px 0; }
+}
+#view-intraday .idp-skeleton-cell {
+    height: 12px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(148,163,184,0.06) 25%, rgba(148,163,184,0.14) 50%, rgba(148,163,184,0.06) 75%);
+    background-size: 500px 100%;
+    animation: idpShimmer 1.3s infinite linear;
+}
+@keyframes idpSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+#view-intraday .idp-spinning {
+    animation: idpSpin 0.8s linear infinite;
+}
+
+/* ── Dark-Slate 6px Custom Scrollbars (Never Bright Native OS) ────────────── */
+#view-intraday .idp-table-wrap::-webkit-scrollbar,
+#view-intraday .idp-scanners-grid::-webkit-scrollbar,
+#view-intraday .idp-deck-list::-webkit-scrollbar,
+#view-intraday .idp-insp-body::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+#view-intraday .idp-table-wrap::-webkit-scrollbar-track,
+#view-intraday .idp-scanners-grid::-webkit-scrollbar-track,
+#view-intraday .idp-deck-list::-webkit-scrollbar-track,
+#view-intraday .idp-insp-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#view-intraday .idp-table-wrap::-webkit-scrollbar-thumb,
+#view-intraday .idp-scanners-grid::-webkit-scrollbar-thumb,
+#view-intraday .idp-deck-list::-webkit-scrollbar-thumb,
+#view-intraday .idp-insp-body::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.18);
+    border-radius: 999px;
+}
+
+#view-intraday .idp-table-wrap:hover::-webkit-scrollbar-thumb,
+#view-intraday .idp-scanners-grid:hover::-webkit-scrollbar-thumb,
+#view-intraday .idp-deck-list:hover::-webkit-scrollbar-thumb,
+#view-intraday .idp-insp-body:hover::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.32);
+}
+
+#view-intraday .idp-table-wrap::-webkit-scrollbar-thumb:hover,
+#view-intraday .idp-scanners-grid::-webkit-scrollbar-thumb:hover,
+#view-intraday .idp-deck-list::-webkit-scrollbar-thumb:hover,
+#view-intraday .idp-insp-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.55);
+}
+
+#view-intraday .idp-table-wrap::-webkit-scrollbar-corner,
+#view-intraday .idp-insp-body::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    #view-intraday .idp-table-wrap,
+    #view-intraday .idp-scanners-grid,
+    #view-intraday .idp-deck-list,
+    #view-intraday .idp-insp-body {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+    }
+}
+
+/* ── Responsive Breakpoints ────────────────────────────────────────────────── */
+@media (max-width: 1279px) {
+    #view-intraday .idp-kpi-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    #view-intraday .idp-kpi-cell {
+        border-bottom: 1px solid var(--idp-border);
+    }
+    #view-intraday .idp-workspace-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #view-intraday .idp-inspector-pane {
+        position: fixed;
+        top: 0;
+        right: -460px;
+        width: 420px;
+        max-width: 94vw;
+        height: 100vh;
+        z-index: 9995;
+        border-radius: 0;
+        transition: right 220ms cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+    }
+    #view-intraday .idp-inspector-pane.mobile-open {
+        right: 0;
+    }
+    #view-intraday .idp-mobile-close-btn {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 820px) {
+    #view-intraday .idp-scanners-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #view-intraday .idp-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

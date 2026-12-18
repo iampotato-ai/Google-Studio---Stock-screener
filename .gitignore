@@ -1,0 +1,50 @@
+# Node Dependencies & Build Output
+node_modules/
+dist/
+static/js/firebase-auth.bundle.js
+
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ipynb_checkpoints/
+.cache/
+
+# Local Databases & Runtime Data Caches
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+scan_history.db
+stocks.db
+scan_result.txt
+data/*cache*.json
+data/bull_snort_tracker.json*
+data/news-archive.json
+ep_last_run_metadata.json
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# AI Studio Internal & Uploaded Chat Debug Assets
+.aistudio/
+public/assets/aistudio/
+
+# Scratch, Logs & Test Artifacts
+scratch/
+logs/
+test-results/
+.idea/
+.vscode/
+.DS_Store
+*.log
+.worktrees/
+.env
+.env.*
+!.env.example
+*.zip

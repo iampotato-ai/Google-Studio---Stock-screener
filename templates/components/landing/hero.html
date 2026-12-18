@@ -1,0 +1,196 @@
+<section class="hero-section hero-shader-section">
+  <canvas id="hero-shader-canvas" class="hero-shader-canvas" aria-hidden="true"></canvas>
+  <div class="hero-grid-backdrop" aria-hidden="true"></div>
+  <div class="hero-shader-scrim" aria-hidden="true"></div>
+
+  <div class="container hero-layout">
+    <!-- Left Column: Crisp Editorial Proposition + Single Primary CTA -->
+    <div class="hero-text-area">
+      <div class="hero-kicker mono">NSE Equity Terminal &middot; Real-Time Momentum</div>
+      <h1 class="hero-title sk-chrome-text sk-chrome-text--hero"><span class="sk-chrome-ink">Spot Institutional Breakouts</span> <span class="text-accent sk-chrome-ink sk-chrome-ink--accent">Before They Extend</span></h1>
+      <p class="hero-desc">
+        Monitor live Episodic Pivots, Bull Snort 200-DMA volume surges, market breadth regimes, and RRG sector rotation inside one keyboard-first NSE workspace.
+      </p>
+
+      <div class="hero-ctas">
+        <a href="/dashboard" class="btn btn-primary hero-primary-btn">
+          <span>Open Terminal</span>
+          <i data-lucide="arrow-right" style="width: 15px; height: 15px;"></i>
+        </a>
+        <a href="#scan-gallery-section" class="hero-secondary-link">
+          <span>Explore 5 Scan Engines</span>
+          <i data-lucide="chevron-down" style="width: 14px; height: 14px;"></i>
+        </a>
+      </div>
+
+      <!-- Unboxed Live Coverage Line -->
+      <div class="hero-mini-metrics mono" id="hero-coverage-strip">
+        <span><strong id="hero-universe-count">&mdash;</strong> NSE Equities</span>
+        <span class="metrics-separator" aria-hidden="true">&middot;</span>
+        <span><strong>5</strong> Quantitative Engines</span>
+        <span class="metrics-separator" aria-hidden="true">&middot;</span>
+        <span id="hero-session-state">Syncing NSE Feed...</span>
+      </div>
+    </div>
+
+    <!-- Right Column: Interactive Obsidian Terminal Preview Window -->
+    <div class="hero-visual-wrapper">
+      <div class="terminal-window">
+
+        <!-- Workstation Chrome Bar -->
+        <div class="terminal-chrome">
+          <div class="terminal-chrome-left">
+            <div class="terminal-traffic-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <span class="terminal-chrome-title mono">momentumscan.nse</span>
+            <span class="terminal-chrome-sep" aria-hidden="true">/</span>
+            <span class="terminal-chrome-sub mono" id="hero-feed-meta">Connecting to live engines...</span>
+          </div>
+
+          <!-- 5 Dark 60-30-10 Surface Theme Switcher -->
+          <div class="landing-theme-wrap" id="landing-theme-wrap">
+            <button type="button" id="landing-theme-btn" class="landing-theme-trigger" aria-haspopup="true" aria-expanded="false" title="Switch Dark 60-30-10 Surface Theme">
+              <span class="landing-theme-dot" id="landing-active-theme-dot" style="background: #F59E0B;"></span>
+              <span id="landing-active-theme-label">Obsidian Amber</span>
+              <i data-lucide="chevron-down" style="width: 12px; height: 12px; opacity: 0.7;"></i>
+            </button>
+            <div class="landing-theme-popover hidden" id="landing-theme-popover" role="menu" aria-label="Dark 60-30-10 Surface Themes">
+              <div class="landing-theme-popover-title">Dark Themes (60 · 30 · 10)</div>
+              <button type="button" class="landing-theme-option active" data-theme-preset="obsidian">
+                <span class="landing-theme-option-left">
+                  <span class="landing-theme-swatch" style="background: linear-gradient(90deg, #0B0D11 0% 60%, #151922 60% 90%, #F59E0B 90% 100%);"></span>
+                  <span>Obsidian Amber</span>
+                </span>
+                <span class="landing-theme-posture">AMBER</span>
+              </button>
+              <button type="button" class="landing-theme-option" data-theme-preset="cobalt">
+                <span class="landing-theme-option-left">
+                  <span class="landing-theme-swatch" style="background: linear-gradient(90deg, #080C14 0% 60%, #111827 60% 90%, #38BDF8 90% 100%);"></span>
+                  <span>Midnight Cobalt</span>
+                </span>
+                <span class="landing-theme-posture">COBALT</span>
+              </button>
+              <button type="button" class="landing-theme-option" data-theme-preset="emerald">
+                <span class="landing-theme-option-left">
+                  <span class="landing-theme-swatch" style="background: linear-gradient(90deg, #0A0F0D 0% 60%, #131C18 60% 90%, #10B981 90% 100%);"></span>
+                  <span>Carbon Emerald</span>
+                </span>
+                <span class="landing-theme-posture">EMERALD</span>
+              </button>
+              <button type="button" class="landing-theme-option" data-theme-preset="copper">
+                <span class="landing-theme-option-left">
+                  <span class="landing-theme-swatch" style="background: linear-gradient(90deg, #100E0D 0% 60%, #1B1816 60% 90%, #EA7B52 90% 100%);"></span>
+                  <span>Volcanic Copper</span>
+                </span>
+                <span class="landing-theme-posture">COPPER</span>
+              </button>
+              <button type="button" class="landing-theme-option" data-theme-preset="indigo">
+                <span class="landing-theme-option-left">
+                  <span class="landing-theme-swatch" style="background: linear-gradient(90deg, #050508 0% 60%, #111119 60% 90%, #818CF8 90% 100%);"></span>
+                  <span>OLED Indigo</span>
+                </span>
+                <span class="landing-theme-posture">OLED</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workspace Feed Selector Toolbar -->
+        <div class="terminal-subbar">
+          <div class="preview-segmented" role="tablist" aria-label="Hero Setup Source">
+            <button type="button" class="preview-seg-btn active" data-hero-feed="ep" role="tab" aria-selected="true">EP Surges</button>
+            <button type="button" class="preview-seg-btn" data-hero-feed="bull-snort" role="tab" aria-selected="false">Bull Snort</button>
+            <button type="button" class="preview-seg-btn" data-hero-feed="screener" role="tab" aria-selected="false">Stage 2 Leaders</button>
+          </div>
+          <span class="terminal-subbar-hint mono">Hover or click row to inspect</span>
+        </div>
+
+        <!-- High-Precision Setup Table with Live 20-Bar Sparklines -->
+        <div class="terminal-table-wrapper">
+          <table class="terminal-table hero-terminal-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th class="text-right">LTP (&#8377;)</th>
+                <th class="text-right">Chg %</th>
+                <th class="text-center">20-Bar Trend</th>
+                <th class="text-right">RVOL</th>
+                <th class="text-right">Score</th>
+              </tr>
+            </thead>
+            <tbody id="terminal-stocks-body">
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Live Interactive Setup Inspector Strip -->
+        <div class="terminal-inspector-strip" id="hero-inspector-strip">
+          <div class="insp-identity">
+            <span class="insp-ticker mono" id="hero-insp-ticker">&mdash;</span>
+            <span class="insp-context" id="hero-insp-context">Select a row above to inspect trajectory</span>
+          </div>
+          <div class="insp-spark-wrap" id="hero-insp-spark" aria-hidden="true"></div>
+          <div class="insp-metrics mono">
+            <span class="insp-kv"><span class="insp-k">RVOL</span> <strong id="hero-insp-rvol">&mdash;</strong></span>
+            <span class="insp-kv"><span class="insp-k">Score</span> <strong id="hero-insp-score">&mdash;</strong></span>
+          </div>
+          <a href="/dashboard?view=ep" id="hero-insp-link" class="preview-panel-link">
+            <span>Inspect</span>
+            <i data-lucide="arrow-up-right" style="width: 13px; height: 13px;"></i>
+          </a>
+        </div>
+
+        <!-- Window Status Bar -->
+        <div class="preview-panel-foot">
+          <span class="mono" id="hero-index-strip">NIFTY 50 &mdash;</span>
+          <a href="/dashboard?view=ep" id="hero-open-workspace-link" class="preview-panel-link">
+            <span>Inspect All in EP Screener</span>
+            <i data-lucide="arrow-up-right" style="width: 13px; height: 13px;"></i>
+          </a>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/app/applet/docs/momentumscan.architecture.json",
+    "sha256": "71a0e49391ce4cb21ac962dcc9325fb3d579019c8159ee2f884264f86d49d5c6",
+    "bytes": 9661
+  },
+  "artifact": {
+    "path": "/app/applet/public/archify-momentumscan.html",
+    "sha256": "3ea46b81bf66e31a90fe68fbb4ea56cdd37ddfc1bbe8cabef58386c97c549273",
+    "bytes": 878113
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/app/applet/public/review-3/archify-momentumscan.finalize.json",
+    "summaryReceipt": "/app/applet/public/review-3/archify-momentumscan.finalize-summary.json",
+    "browserCheckReceipt": "/app/applet/public/review-3/archify-momentumscan.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-10T07:49:50.554Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 7230,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 2,
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "ep-to-json",
+            "from": "ep_engine",
+            "to": "json_stores",
+            "label": "ep_leaders JSON",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "ipo-to-sql",
+            "from": "ipo_deals_svc",
+            "to": "cloud_sql",
+            "label": "safeDbQuery",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "point": [
+            632,
+            354
+          ]
+        },
+        {
+          "left": {
+            "id": "api-to-ep-ui",
+            "from": "express_api",
+            "to": "ui_ep_bull",
+            "label": "EP &amp; Tracker API",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "right": {
+            "id": "api-to-charts",
+            "from": "express_api",
+            "to": "ui_charts",
+            "label": "OHLCV (09:15-15:30)",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "point": [
+            1230,
+            356
+          ],
+          "sharedNode": "express_api"
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "ipo-to-sql",
+            "from": "ipo_deals_svc",
+            "to": "cloud_sql",
+            "label": "safeDbQuery",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "bends": 3,
+          "stretch": 1.071
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "ep_engine → json_stores crosses ipo_deals_svc → cloud_sql: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "express_api → ui_ep_bull and express_api → ui_charts cross next to express_api: move node ui_ep_bull or ui_charts so the two reach express_api from different sides (for example one level with it, one directly above or below it).",
+      "ipo_deals_svc → cloud_sql needs 3 bends: move node ipo_deals_svc or cloud_sql so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

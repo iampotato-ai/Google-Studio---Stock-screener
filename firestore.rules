@@ -1,0 +1,276 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Catch-all Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt']) &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.email is string &&
+             data.email.size() > 0 &&
+             data.email.size() <= 256 &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 128)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512));
+    }
+
+    function isValidWatchlistCollection(data, userId, listId) {
+      return data.keys().hasAll([
+               'userId', 'listId', 'name', 'isFavorite', 'isFlagged',
+               'position', 'symbolCount', 'symbols', 'sections', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'listId', 'name', 'isFavorite', 'isFlagged', 'flagColor',
+               'position', 'symbolCount', 'symbols', 'sections', 'contentHash', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.listId is string &&
+             data.listId == listId &&
+             isValidId(data.listId) &&
+             data.name is string &&
+             data.name.size() > 0 &&
+             data.name.size() <= 128 &&
+             data.isFavorite is bool &&
+             data.isFlagged is bool &&
+             (!('flagColor' in data) || (data.flagColor is string && data.flagColor.size() <= 32)) &&
+             data.position is number &&
+             data.position >= 0 &&
+             data.position <= 10000 &&
+             data.symbolCount is number &&
+             data.symbolCount >= 0 &&
+             data.symbolCount <= 150 &&
+             data.symbols is list &&
+             data.symbols.size() <= 150 &&
+             (data.symbols.size() == 0 || data.symbols[0] is string) &&
+             data.sections is list &&
+             data.sections.size() <= 50 &&
+             (data.sections.size() == 0 || data.sections[0] is map) &&
+             (!('contentHash' in data) || (data.contentHash is string && data.contentHash.size() <= 64)) &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64;
+    }
+
+    function isValidWatchlist(data, userId) {
+      return data.keys().hasAll(['userId', 'symbol', 'addedAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'symbol', 'exchange', 'notes', 'targetPrice', 'stopLoss', 'addedAt', 'updatedAt']) &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.symbol is string &&
+             data.symbol.size() > 0 &&
+             data.symbol.size() <= 32 &&
+             data.addedAt is string &&
+             data.addedAt.size() > 0 &&
+             data.addedAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64 &&
+             (!('exchange' in data) || (data.exchange is string && data.exchange.size() <= 16)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1024)) &&
+             (!('targetPrice' in data) || (data.targetPrice is number)) &&
+             (!('stopLoss' in data) || (data.stopLoss is number));
+    }
+
+    function isValidTradeNote(data, userId) {
+      return data.keys().hasAll(['userId', 'symbol', 'side', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'symbol', 'side', 'entryPrice', 'exitPrice', 'quantity', 'thesis', 'tags', 'createdAt', 'updatedAt']) &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.symbol is string &&
+             data.symbol.size() > 0 &&
+             data.symbol.size() <= 32 &&
+             data.side is string &&
+             (data.side == 'BUY' || data.side == 'SELL') &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64 &&
+             (!('entryPrice' in data) || (data.entryPrice is number)) &&
+             (!('exitPrice' in data) || (data.exitPrice is number)) &&
+             (!('quantity' in data) || (data.quantity is number)) &&
+             (!('thesis' in data) || (data.thesis is string && data.thesis.size() <= 2048)) &&
+             (!('tags' in data) || (data.tags is string && data.tags.size() <= 256));
+    }
+
+    function isValidChartDrawing(data, userId) {
+      return data.keys().hasAll(['userId', 'symbol', 'type', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'symbol', 'timeframe', 'type', 'points', 'style', 'text', 'createdAt', 'updatedAt']) &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.symbol is string &&
+             data.symbol.size() > 0 &&
+             data.symbol.size() <= 32 &&
+             data.type is string &&
+             (data.type == 'trendLine' || data.type == 'horizontalRay' || data.type == 'verticalLine' || data.type == 'rectangle' || data.type == 'text') &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64 &&
+             (!('timeframe' in data) || (data.timeframe is string && data.timeframe.size() <= 16)) &&
+             (!('points' in data) || (data.points is string && data.points.size() <= 4096)) &&
+             (!('style' in data) || (data.style is string && data.style.size() <= 2048)) &&
+             (!('text' in data) || (data.text is string && data.text.size() <= 512));
+    }
+
+    // User Profile Document
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false; // PII Isolation: No blanket listing of user profiles
+      allow create: if isOwner(userId) &&
+                       isVerifiedUser() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isVerifiedUser() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId);
+
+      // Full Multi-Watchlist Collection (sections, symbols, ordering, flags)
+      match /watchlists/{listId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(listId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(listId) &&
+                         isValidWatchlistCollection(incoming(), userId, listId);
+        allow update: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(listId) &&
+                         isValidWatchlistCollection(incoming(), userId, listId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().listId == existing().listId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'isFavorite', 'isFlagged', 'flagColor',
+                           'position', 'symbolCount', 'symbols', 'sections', 'contentHash', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId) && isValidId(listId);
+      }
+
+      // Legacy Single-Symbol Watchlist Subcollection
+      match /watchlist/{watchlistId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(watchlistId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(watchlistId) &&
+                         isValidWatchlist(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(watchlistId) &&
+                         isValidWatchlist(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().addedAt == existing().addedAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['symbol', 'exchange', 'notes', 'targetPrice', 'stopLoss', 'updatedAt']);
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId) && isValidId(watchlistId);
+      }
+
+      // User Trade Journal Notes Subcollection
+      match /tradeNotes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(noteId) &&
+                         isValidTradeNote(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(noteId) &&
+                         isValidTradeNote(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['symbol', 'side', 'entryPrice', 'exitPrice', 'quantity', 'thesis', 'tags', 'updatedAt']);
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId) && isValidId(noteId);
+      }
+
+      // User Chart Drawings Subcollection
+      match /chartDrawings/{drawingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(drawingId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(drawingId) &&
+                         isValidChartDrawing(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(drawingId) &&
+                         isValidChartDrawing(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['symbol', 'timeframe', 'type', 'points', 'style', 'text', 'updatedAt']);
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId) && isValidId(drawingId);
+      }
+    }
+  }
+}

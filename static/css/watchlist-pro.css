@@ -1,0 +1,1114 @@
+/* ============================================================================
+   Watchlist Pro Enhancements:
+   1. Section-Level Live Breadth & Heat Header
+   2. Actionable Bottom Setup Inspector (Technicals · Trade & Alert · Notes)
+   4. Section-Level Triage Actions (Charts · Sort · Copy TV)
+   5. Watchlist Health & Pruning Alerts
+   ============================================================================ */
+
+/* --------------------------------------------------------------------------
+   Item 5: Watchlist Health & Prune Bar (top of watchlist list)
+   -------------------------------------------------------------------------- */
+.wl-health-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 10px;
+    background: var(--surface-soft, rgba(255, 255, 255, 0.025));
+    border-bottom: 1px solid var(--border-hairline, #2a2e39);
+    font-size: 0.7rem;
+    flex-shrink: 0;
+    user-select: none;
+}
+
+.wl-health-bar.hidden {
+    display: none !important;
+}
+
+.wl-health-filters {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+}
+
+.wl-health-tab {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-institutional-secondary, #94a3b8);
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-family: var(--font-body, inherit);
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.wl-health-tab:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.06));
+    color: var(--text-institutional-primary, #f0f3fa);
+}
+
+.wl-health-tab.active {
+    background: var(--surface-elevated, rgba(255, 255, 255, 0.09));
+    border-color: var(--border-strong, rgba(255, 255, 255, 0.14));
+    color: var(--text-institutional-primary, #f8fafc);
+}
+
+.wl-health-tab.is-pivot.active {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.35);
+    color: #10b981;
+}
+
+.wl-health-tab.is-weak.active {
+    background: rgba(239, 68, 68, 0.13);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #f87171;
+}
+
+.wl-health-count {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.65rem;
+    opacity: 0.85;
+}
+
+.wl-prune-trigger {
+    background: transparent;
+    border: 1px solid rgba(239, 68, 68, 0.32);
+    color: #f87171;
+    font-size: 0.67rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.wl-prune-trigger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fca5a5;
+}
+
+.wl-prune-trigger:disabled {
+    opacity: 0.38;
+    border-color: var(--border-hairline, rgba(255, 255, 255, 0.12));
+    color: var(--text-institutional-muted, #64748b);
+    cursor: default;
+}
+
+/* --------------------------------------------------------------------------
+   Item 1 & Item 4: Section-Level Breadth/Heat Header + Triage Bar
+   -------------------------------------------------------------------------- */
+.watchlist-section-card .section-header.wl-pro-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 6px 9px 5px;
+    transition: background 0.15s ease;
+}
+
+.watchlist-section-card .section-header.wl-pro-header[data-heat="hot"] {
+    background: rgba(16, 185, 129, 0.085);
+}
+
+.watchlist-section-card .section-header.wl-pro-header[data-heat="warm"] {
+    background: rgba(16, 185, 129, 0.04);
+}
+
+.watchlist-section-card .section-header.wl-pro-header[data-heat="cool"] {
+    background: rgba(239, 68, 68, 0.04);
+}
+
+.watchlist-section-card .section-header.wl-pro-header[data-heat="cold"] {
+    background: rgba(239, 68, 68, 0.085);
+}
+
+.wl-sec-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.wl-sec-top-row .section-title-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 5px;
+}
+
+.wl-sec-top-row .section-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+.wl-sec-top-row .section-count {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.67rem;
+    background: transparent;
+    padding: 0;
+    color: var(--text-institutional-muted, #64748b);
+    flex-shrink: 0;
+}
+
+/* Inline Live Breadth & Heat Readout (Zero-Pill, Tabular) */
+.wl-sec-breadth {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: var(--text-institutional-secondary, #94a3b8);
+}
+
+.wl-sec-adv {
+    color: var(--accent-green, #10b981);
+}
+
+.wl-sec-dec {
+    color: var(--accent-red, #ef4444);
+}
+
+.wl-sec-sep {
+    color: var(--text-institutional-muted, #64748b);
+    opacity: 0.6;
+}
+
+.wl-sec-avg {
+    font-weight: 700;
+    min-width: 44px;
+    text-align: right;
+}
+
+.wl-sec-avg.is-up {
+    color: var(--accent-green, #10b981);
+}
+
+.wl-sec-avg.is-down {
+    color: var(--accent-red, #ef4444);
+}
+
+/* Line 2: Section Triage Bar (always 1-click reachable) */
+.wl-sec-triage-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+}
+
+.wl-sec-triage-left {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.wl-triage-btn {
+    background: transparent;
+    border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+    color: var(--text-institutional-secondary, #94a3b8);
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    line-height: 1.3;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.wl-triage-btn:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+    border-color: var(--border-strong, rgba(255, 255, 255, 0.16));
+    color: var(--text-institutional-primary, #f8fafc);
+}
+
+.wl-triage-btn.is-active {
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.09);
+}
+
+.wl-triage-btn svg,
+.wl-triage-btn i {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+}
+
+.wl-sec-triage-row .section-actions {
+    opacity: 0.78;
+    gap: 1px;
+    flex-shrink: 0;
+}
+
+.watchlist-section-card:hover .wl-sec-triage-row .section-actions {
+    opacity: 1;
+}
+
+.wl-sec-triage-row .section-act-btn {
+    padding: 2px 3px;
+}
+
+.wl-sec-triage-row .section-act-btn svg,
+.wl-sec-triage-row .section-act-btn i {
+    width: 12px !important;
+    height: 12px !important;
+}
+
+/* Floating Sort Popover Menu for Section Triage */
+.wl-sort-popover {
+    position: fixed;
+    z-index: 1200;
+    min-width: 164px;
+    background: var(--surface-elevated, #181b24);
+    border: 1px solid var(--border-strong, #2f3545);
+    border-radius: 6px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.wl-sort-option {
+    background: transparent;
+    border: none;
+    color: var(--text-institutional-primary, #e2e8f0);
+    font-size: 0.73rem;
+    font-weight: 500;
+    padding: 6px 8px;
+    border-radius: 4px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.wl-sort-option:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+}
+
+.wl-sort-option.active {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.1);
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   Item 5: Row-Level Subtle Structural Health & Note Markers (Zero-Pill)
+   -------------------------------------------------------------------------- */
+.wl-row-flag {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-size: 0.6rem;
+    font-weight: 700;
+    margin-left: 5px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.wl-row-flag.is-weak {
+    color: #f87171;
+}
+
+.wl-row-flag.is-pivot {
+    color: #10b981;
+}
+
+.wl-row-note-mark {
+    font-size: 0.65rem;
+    color: #f59e0b;
+    margin-left: 4px;
+    opacity: 0.85;
+    flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Item 2: Bottom Stock Detail Card → Actionable Setup Inspector
+   -------------------------------------------------------------------------- */
+.tv-stock-detail-card.wl-inspector-card {
+    padding: 10px 12px;
+    gap: 7px;
+    max-height: 46%;
+    overflow-y: auto;
+}
+
+.wl-insp-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.wl-insp-company-line {
+    font-size: 0.71rem;
+    color: var(--text-institutional-secondary, #94a3b8);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wl-insp-company-line > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wl-insp-price-bar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.wl-insp-price-bar .tv-detail-price-row {
+    margin-top: 0;
+    gap: 6px;
+}
+
+.wl-insp-price-bar .tv-detail-price-large {
+    font-size: 1.15rem;
+}
+
+.wl-insp-price-bar .tv-detail-chg-pill {
+    font-size: 0.74rem;
+}
+
+.wl-insp-price-bar .tv-detail-market-status {
+    font-size: 0.64rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* 3-Tab Segmented Switcher */
+.wl-insp-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 2px;
+    background: var(--surface-card, rgba(0, 0, 0, 0.24));
+    border: 1px solid var(--border-hairline, #2a2e39);
+    border-radius: 6px;
+    margin-top: 2px;
+}
+
+.wl-insp-tab {
+    background: transparent;
+    border: none;
+    color: var(--text-institutional-secondary, #94a3b8);
+    font-size: 0.69rem;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease, color 0.14s ease;
+    text-align: center;
+}
+
+.wl-insp-tab:hover {
+    color: var(--text-institutional-primary, #f8fafc);
+}
+
+.wl-insp-tab.active {
+    background: var(--surface-elevated, #242938);
+    color: var(--text-institutional-primary, #ffffff);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.wl-insp-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.wl-insp-pane.hidden {
+    display: none !important;
+}
+
+/* Tab 1: Day Range Bar */
+.wl-range-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.wl-range-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.66rem;
+    color: var(--text-institutional-secondary, #94a3b8);
+}
+
+.wl-range-cloc {
+    font-weight: 600;
+    color: var(--text-institutional-primary, #e2e8f0);
+}
+
+.wl-range-track {
+    position: relative;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--surface-soft, rgba(255, 255, 255, 0.08));
+    overflow: visible;
+}
+
+.wl-range-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #64748b 0%, #10b981 100%);
+    transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wl-range-marker {
+    position: absolute;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f8fafc;
+    border: 1.5px solid #10b981;
+    transform: translate(-50%, -50%);
+    transition: left 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Tab 1: 3x2 Technical Metrics Grid (flat hairline dividers, no nested cards) */
+.wl-tech-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+    border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+}
+
+.wl-tech-cell {
+    padding: 5px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    border-right: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+    border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+}
+
+.wl-tech-cell:nth-child(3n) {
+    border-right: none;
+}
+
+.wl-tech-cell:nth-last-child(-n+3) {
+    border-bottom: none;
+}
+
+.wl-tech-lbl {
+    font-size: 0.62rem;
+    color: var(--text-institutional-muted, #64748b);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.wl-tech-val {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-institutional-primary, #f0f3fa);
+    white-space: nowrap;
+}
+
+.wl-tech-val.is-up { color: var(--accent-green, #10b981); }
+.wl-tech-val.is-down { color: var(--accent-red, #ef4444); }
+.wl-tech-val.is-warn { color: var(--accent-amber, #f59e0b); }
+
+/* Tab 1: Cross-Engine Signals Line (Zero-Pill inline text) */
+.wl-signals-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    font-size: 0.69rem;
+    line-height: 1.35;
+    color: var(--text-institutional-secondary, #94a3b8);
+}
+
+.wl-sig-label {
+    color: var(--text-institutional-muted, #64748b);
+    font-weight: 600;
+}
+
+.wl-sig-hit {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-weight: 700;
+    color: var(--text-institutional-primary, #e2e8f0);
+}
+
+.wl-sig-hit.is-bull { color: #10b981; }
+.wl-sig-hit.is-amber { color: #f59e0b; }
+.wl-sig-hit.is-blue { color: #38bdf8; }
+.wl-sig-hit.is-danger { color: #f87171; }
+
+/* Tab 2: Quick Trade & Alert Inline Sizer */
+.wl-sizer-inputs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.wl-sizer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.wl-sizer-field label {
+    font-size: 0.62rem;
+    font-weight: 600;
+    color: var(--text-institutional-muted, #64748b);
+}
+
+.wl-sizer-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--surface-input, #131722);
+    border: 1px solid var(--border-hairline, #2a2e39);
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-size: 0.74rem;
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-institutional-primary, #f8fafc);
+    outline: none;
+}
+
+.wl-sizer-input:focus {
+    border-color: var(--accent-primary, #3b82f6);
+}
+
+.wl-sizer-readout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 7px;
+    border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+    border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    color: var(--text-institutional-secondary, #94a3b8);
+}
+
+.wl-sizer-readout strong {
+    color: var(--text-institutional-primary, #f8fafc);
+    font-weight: 700;
+}
+
+.wl-sizer-targets {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.67rem;
+    color: var(--text-institutional-muted, #64748b);
+}
+
+.wl-sizer-targets .is-t {
+    color: #10b981;
+    font-weight: 600;
+}
+
+.wl-sizer-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.wl-action-btn {
+    padding: 6px 8px;
+    border-radius: 5px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.wl-action-btn.is-alert {
+    background: transparent;
+    border: 1px solid var(--border-strong, #363c4e);
+    color: var(--text-institutional-primary, #e2e8f0);
+}
+
+.wl-action-btn.is-alert:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.07));
+    border-color: #f59e0b;
+    color: #fbbf24;
+}
+
+.wl-action-btn.is-journal {
+    background: var(--accent-primary, #2563eb);
+    border: 1px solid transparent;
+    color: #ffffff;
+}
+
+.wl-action-btn.is-journal:hover {
+    filter: brightness(1.08);
+}
+
+.wl-action-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+.wl-alert-meta {
+    font-size: 0.65rem;
+    color: var(--text-institutional-muted, #64748b);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Tab 3: Thesis Notes & Filings */
+.wl-notes-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.wl-notes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.66rem;
+    color: var(--text-institutional-muted, #64748b);
+}
+
+.wl-notes-status {
+    font-size: 0.64rem;
+    color: #10b981;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.wl-notes-status.visible {
+    opacity: 1;
+}
+
+.wl-notes-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 46px;
+    max-height: 84px;
+    resize: vertical;
+    background: var(--surface-input, #131722);
+    border: 1px solid var(--border-hairline, #2a2e39);
+    border-radius: 5px;
+    padding: 5px 7px;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    font-family: var(--font-body, inherit);
+    color: var(--text-institutional-primary, #f0f3fa);
+    outline: none;
+}
+
+.wl-notes-textarea:focus {
+    border-color: var(--accent-primary, #3b82f6);
+}
+
+.wl-notes-textarea::placeholder {
+    color: var(--text-institutional-muted, #64748b);
+}
+
+.wl-filings-extra {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.wl-filing-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+    font-size: 0.7rem;
+    color: var(--text-institutional-secondary, #cbd5e1);
+    cursor: pointer;
+}
+
+.wl-filing-row:hover {
+    color: var(--text-institutional-primary, #ffffff);
+}
+
+.wl-filing-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+
+.wl-filing-time {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-size: 0.63rem;
+    color: var(--text-institutional-muted, #64748b);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Item 5: Prune Weak Modal (Arc Dialog)
+   -------------------------------------------------------------------------- */
+.wl-prune-modal-card {
+    width: 480px;
+    max-width: 94vw;
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.wl-prune-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 310px;
+    overflow-y: auto;
+    border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+    border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+    margin: 10px 0;
+}
+
+.wl-prune-item {
+    display: grid;
+    grid-template-columns: 20px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+    cursor: pointer;
+}
+
+.wl-prune-item:last-child {
+    border-bottom: none;
+}
+
+.wl-prune-item:hover {
+    background: var(--surface-hover, rgba(255, 255, 255, 0.04));
+}
+
+.wl-prune-item input[type="checkbox"] {
+    accent-color: #ef4444;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+}
+
+.wl-prune-sym-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.wl-prune-sym-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-institutional-primary, #f8fafc);
+}
+
+.wl-prune-sec {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--text-institutional-muted, #64748b);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wl-prune-reason {
+    font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #f87171;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.wl-prune-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--text-institutional-secondary, #94a3b8);
+}
+
+.wl-prune-link-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent-primary, #38bdf8);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+}
+
+.wl-prune-link-btn:hover {
+    text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Light Theme Overrides (Complete Surface & Text Pairing)
+   -------------------------------------------------------------------------- */
+body[data-theme="light"] .wl-health-bar,
+html[data-theme="light"] .wl-health-bar {
+    background: #f8fafc;
+    border-bottom-color: #e2e8f0;
+}
+
+body[data-theme="light"] .wl-health-tab,
+html[data-theme="light"] .wl-health-tab {
+    color: #475569;
+}
+
+body[data-theme="light"] .wl-health-tab.active,
+html[data-theme="light"] .wl-health-tab.active {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+body[data-theme="light"] .wl-health-tab.is-pivot.active,
+html[data-theme="light"] .wl-health-tab.is-pivot.active {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #047857;
+}
+
+body[data-theme="light"] .wl-health-tab.is-weak.active,
+html[data-theme="light"] .wl-health-tab.is-weak.active {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+body[data-theme="light"] .wl-prune-trigger,
+html[data-theme="light"] .wl-prune-trigger {
+    color: #b91c1c;
+    border-color: #fca5a5;
+}
+
+body[data-theme="light"] .wl-prune-trigger:hover:not(:disabled),
+html[data-theme="light"] .wl-prune-trigger:hover:not(:disabled) {
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+body[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="hot"],
+html[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="hot"] {
+    background: rgba(16, 185, 129, 0.11);
+}
+
+body[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="warm"],
+html[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="warm"] {
+    background: rgba(16, 185, 129, 0.05);
+}
+
+body[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="cool"],
+html[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="cool"] {
+    background: rgba(239, 68, 68, 0.05);
+}
+
+body[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="cold"],
+html[data-theme="light"] .watchlist-section-card .section-header.wl-pro-header[data-heat="cold"] {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+body[data-theme="light"] .wl-sec-triage-row,
+html[data-theme="light"] .wl-sec-triage-row {
+    border-top-color: rgba(15, 23, 42, 0.07);
+}
+
+body[data-theme="light"] .wl-triage-btn,
+html[data-theme="light"] .wl-triage-btn {
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+body[data-theme="light"] .wl-triage-btn:hover,
+html[data-theme="light"] .wl-triage-btn:hover {
+    background: #ffffff;
+    color: #0f172a;
+}
+
+body[data-theme="light"] .wl-triage-btn.is-active,
+html[data-theme="light"] .wl-triage-btn.is-active {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+body[data-theme="light"] .wl-sort-popover,
+html[data-theme="light"] .wl-sort-popover {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+body[data-theme="light"] .wl-sort-option,
+html[data-theme="light"] .wl-sort-option {
+    color: #1e293b;
+}
+
+body[data-theme="light"] .wl-sort-option:hover,
+html[data-theme="light"] .wl-sort-option:hover {
+    background: #f1f5f9;
+}
+
+body[data-theme="light"] .wl-sort-option.active,
+html[data-theme="light"] .wl-sort-option.active {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+body[data-theme="light"] .wl-insp-tabs,
+html[data-theme="light"] .wl-insp-tabs {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+}
+
+body[data-theme="light"] .wl-insp-tab,
+html[data-theme="light"] .wl-insp-tab {
+    color: #475569;
+}
+
+body[data-theme="light"] .wl-insp-tab.active,
+html[data-theme="light"] .wl-insp-tab.active {
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+body[data-theme="light"] .wl-tech-grid,
+html[data-theme="light"] .wl-tech-grid {
+    border-color: #e2e8f0;
+}
+
+body[data-theme="light"] .wl-tech-cell,
+html[data-theme="light"] .wl-tech-cell {
+    border-color: #e2e8f0;
+}
+
+body[data-theme="light"] .wl-tech-val,
+body[data-theme="light"] .wl-range-cloc,
+body[data-theme="light"] .wl-sizer-readout strong,
+body[data-theme="light"] .wl-prune-sym-line,
+html[data-theme="light"] .wl-tech-val {
+    color: #0f172a;
+}
+
+body[data-theme="light"] .wl-tech-val.is-up,
+body[data-theme="light"] .wl-sig-hit.is-bull,
+body[data-theme="light"] .wl-row-flag.is-pivot,
+body[data-theme="light"] .wl-sec-adv,
+body[data-theme="light"] .wl-sec-avg.is-up {
+    color: #059669;
+}
+
+body[data-theme="light"] .wl-tech-val.is-down,
+body[data-theme="light"] .wl-sig-hit.is-danger,
+body[data-theme="light"] .wl-row-flag.is-weak,
+body[data-theme="light"] .wl-sec-dec,
+body[data-theme="light"] .wl-sec-avg.is-down,
+body[data-theme="light"] .wl-prune-reason {
+    color: #dc2626;
+}
+
+body[data-theme="light"] .wl-sizer-input,
+body[data-theme="light"] .wl-notes-textarea,
+html[data-theme="light"] .wl-sizer-input,
+html[data-theme="light"] .wl-notes-textarea {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+body[data-theme="light"] .wl-action-btn.is-alert,
+html[data-theme="light"] .wl-action-btn.is-alert {
+    border-color: #cbd5e1;
+    color: #1e293b;
+}
+
+body[data-theme="light"] .wl-action-btn.is-alert:hover,
+html[data-theme="light"] .wl-action-btn.is-alert:hover {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}
+
+body[data-theme="light"] .wl-range-track,
+html[data-theme="light"] .wl-range-track {
+    background: #e2e8f0;
+}
+
+body[data-theme="light"] .wl-range-marker,
+html[data-theme="light"] .wl-range-marker {
+    background: #0f172a;
+    border-color: #059669;
+}
+
+body[data-theme="light"] .wl-filing-row,
+html[data-theme="light"] .wl-filing-row {
+    color: #334155;
+    border-top-color: #e2e8f0;
+}
+
+body[data-theme="light"] .wl-filing-row:hover,
+html[data-theme="light"] .wl-filing-row:hover {
+    color: #0f172a;
+}

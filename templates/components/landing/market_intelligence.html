@@ -1,0 +1,158 @@
+<section class="market-intel-section" id="market-intel-bento">
+  <div class="container">
+
+    <div class="section-header-split">
+      <div>
+        <div class="section-eyebrow mono">Band 03 &middot; Market Regime &amp; Breadth</div>
+        <h2 class="section-title sk-chrome-text sk-chrome-text--section"><span class="sk-chrome-ink">Size Exposure to Live Market Participation</span></h2>
+      </div>
+      <p class="section-desc">
+        MomentumScan computes NSE advance/decline thrust, moving-average participation, and RRG sector rotation straight from live market feeds.
+      </p>
+    </div>
+
+    <div class="bento-asymmetric-grid">
+
+      <!-- Row 1 Left (7 cols): Daily Trader Playbook -->
+      <div class="bento-surface bento-span-7 landing-playbook-card">
+        <div class="landing-playbook-header">
+          <div>
+            <div class="landing-playbook-eyebrow">Daily Trader Playbook &middot; Derived from NSE Internals</div>
+            <h3 class="landing-playbook-title-lg" id="landing-playbook-headline">Evaluating Market Regime Posture...</h3>
+          </div>
+          <div class="landing-posture-indicator mono" id="landing-playbook-posture">SYNCING</div>
+        </div>
+
+        <div class="landing-playbook-grid">
+          <div class="landing-playbook-item">
+            <div class="landing-playbook-label">Target Exposure</div>
+            <div class="landing-playbook-val mono" id="landing-playbook-exposure">&mdash;</div>
+            <div class="landing-playbook-meta" id="landing-playbook-exposure-meta">Derived from regime score &amp; A/D thrust</div>
+          </div>
+
+          <div class="landing-playbook-item">
+            <div class="landing-playbook-label">Primary Setup Focus</div>
+            <div class="landing-playbook-val" id="landing-playbook-setup">&mdash;</div>
+            <div class="landing-playbook-meta" id="landing-playbook-setup-meta">Stage-2 leaders with institutional volume</div>
+          </div>
+
+          <div class="landing-playbook-item">
+            <div class="landing-playbook-label">Risk &amp; Stop Protocol</div>
+            <div class="landing-playbook-val" id="landing-playbook-risk">&mdash;</div>
+            <div class="landing-playbook-meta" id="landing-playbook-risk-meta">Anchored below pivot or swing low</div>
+          </div>
+
+          <div class="landing-playbook-item">
+            <div class="landing-playbook-label">Session Snapshot</div>
+            <div class="landing-playbook-val mono" id="landing-playbook-session">&mdash;</div>
+            <div class="landing-playbook-meta"><a href="/dashboard" class="preview-panel-link">Open Full Dashboard &rarr;</a></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 1 Right (5 cols): Regime Arc Dial + A/D Thrust -->
+      <div class="bento-surface bento-span-5 regime-combo-card">
+        <div class="bento-card-title-row">
+          <div class="bento-card-title">
+            <i data-lucide="activity" style="width: 16px; height: 16px;"></i>
+            <span>Regime Score &amp; Advance / Decline</span>
+          </div>
+          <span class="ratio-pill-plain mono" id="landing-ad-ratio">&mdash;</span>
+        </div>
+
+        <div class="regime-combo-body">
+          <div class="regime-dial-wrapper">
+            <svg class="regime-dial-svg" viewBox="0 0 160 100" aria-hidden="true">
+              <path class="regime-dial-bg" d="M 16,84 A 64,64 0 0,1 144,84"></path>
+              <path class="regime-dial-value" id="regime-value-circle" d="M 16,84 A 64,64 0 0,1 144,84"></path>
+            </svg>
+            <div class="regime-score-center">
+              <span class="regime-score-val mono" id="landing-regime-score">&mdash;</span>
+              <span class="regime-score-band" id="landing-regime-band">Loading</span>
+            </div>
+          </div>
+
+          <div class="breadth-bar-container">
+            <div class="breadth-stats-text">
+              <span class="breadth-label-adv mono" id="landing-adv-label">&mdash; Adv</span>
+              <span class="breadth-label-dec mono" id="landing-dec-label">&mdash; Dec</span>
+            </div>
+            <div class="breadth-stacked-bar">
+              <div class="breadth-bar-segment advances" id="breadth-seg-adv" style="width: 0%;"></div>
+              <div class="breadth-bar-segment unchanged" id="breadth-seg-unc" style="width: 0%;"></div>
+              <div class="breadth-bar-segment declines" id="breadth-seg-dec" style="width: 0%;"></div>
+            </div>
+            <p class="regime-badge-desc" id="landing-regime-desc">
+              Blends A/D thrust, 21-DMA/50-DMA alignment, and 52-week high proximity.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2 Left (4 cols): Trend Participation -->
+      <div class="bento-surface bento-span-4">
+        <div class="bento-card-title">
+          <i data-lucide="layers" style="width: 16px; height: 16px;"></i>
+          <span>Trend Participation</span>
+        </div>
+        <p class="bento-sub-copy">Percentage of tracked NSE equities holding above key moving averages.</p>
+
+        <div class="participation-bars">
+          <div class="participation-row">
+            <div class="participation-head">
+              <span>Above 21-DMA</span>
+              <span class="mono" id="landing-pct-sma21">&mdash;</span>
+            </div>
+            <div class="participation-track">
+              <div class="sector-score-bar-fill" id="landing-bar-sma21" style="width: 0%; background: var(--accent-primary);"></div>
+            </div>
+          </div>
+          <div class="participation-row">
+            <div class="participation-head">
+              <span>Above 50-DMA</span>
+              <span class="mono" id="landing-pct-sma50">&mdash;</span>
+            </div>
+            <div class="participation-track">
+              <div class="sector-score-bar-fill" id="landing-bar-sma50" style="width: 0%; background: var(--accent-green);"></div>
+            </div>
+          </div>
+          <div class="participation-row">
+            <div class="participation-head">
+              <span>Within 5% of 52W High</span>
+              <span class="mono" id="landing-pct-52h">&mdash;</span>
+            </div>
+            <div class="participation-track">
+              <div class="sector-score-bar-fill" id="landing-bar-52h" style="width: 0%; background: var(--accent-amber);"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2 Right (8 cols): RRG Sector Rotation -->
+      <div class="bento-surface bento-span-8">
+        <div class="bento-card-title-row">
+          <div class="bento-card-title">
+            <i data-lucide="compass" style="width: 16px; height: 16px;"></i>
+            <span>RRG Sector Rotation Momentum</span>
+          </div>
+          <a href="/dashboard?view=rrg" class="preview-panel-link">
+            <span>Open RRG Rotation</span>
+            <i data-lucide="arrow-up-right" style="width: 13px; height: 13px;"></i>
+          </a>
+        </div>
+
+        <p class="bento-sub-copy">
+          Relative Rotation strength &amp; quadrant classification across major NSE industry groups.
+        </p>
+
+        <div class="sector-list-container" id="landing-sector-list">
+          <div class="sector-row-item"><div class="skeleton-bar" style="width: 100%; height: 16px;"></div></div>
+          <div class="sector-row-item"><div class="skeleton-bar" style="width: 92%; height: 16px;"></div></div>
+          <div class="sector-row-item"><div class="skeleton-bar" style="width: 86%; height: 16px;"></div></div>
+          <div class="sector-row-item"><div class="skeleton-bar" style="width: 80%; height: 16px;"></div></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>

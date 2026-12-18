@@ -1,0 +1,1346 @@
+[
+  {
+    "ticker": "KNACK.NS",
+    "companyName": "Knack Packaging Limited",
+    "listingDate": "2026-07-08",
+    "issuePrice": 170,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AASTHA.NS",
+    "companyName": "Aastha Spintex Limited",
+    "listingDate": "2026-07-06",
+    "issuePrice": 136,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CSM.NS",
+    "companyName": "CSM Technologies Limited",
+    "listingDate": "2026-07-02",
+    "issuePrice": 113,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "RAMBHAJO.NS",
+    "companyName": "Advit Jewels Limited",
+    "listingDate": "2026-07-01",
+    "issuePrice": 138,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CORDELIA.NS",
+    "companyName": "Waterways Leisure Tourism Limited",
+    "listingDate": "2026-07-01",
+    "issuePrice": 808,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "TURTLEMINT.NS",
+    "companyName": "Turtlemint Fintech Solutions Limited",
+    "listingDate": "2026-06-29",
+    "issuePrice": 152,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "HEXAGON.NS",
+    "companyName": "Hexagon Nutrition Limited",
+    "listingDate": "2026-06-12",
+    "issuePrice": 45,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CMRGREEN.NS",
+    "companyName": "CMR Green Technologies Limited",
+    "listingDate": "2026-06-10",
+    "issuePrice": 192,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BAGMANE.NS",
+    "companyName": "Bagmane Prime Office REIT",
+    "listingDate": "2026-05-14",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "KISSHT.NS",
+    "companyName": "Onemi Technology Solutions Limited",
+    "listingDate": "2026-05-08",
+    "issuePrice": 171,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CITIUSINVT.NS",
+    "companyName": "Citius Transnet Investment Trust",
+    "listingDate": "2026-04-29",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "OMPOWER.NS",
+    "companyName": "Om Power Transmission Limited",
+    "listingDate": "2026-04-17",
+    "issuePrice": 175,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AMIRCHAND.NS",
+    "companyName": "Amir Chand Jagdish Kumar (Exports) Limited",
+    "listingDate": "2026-04-02",
+    "issuePrice": 212,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SAIPARENT.NS",
+    "companyName": "Sai Parenteral's Limited",
+    "listingDate": "2026-04-02",
+    "issuePrice": 392,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "POWERICA.NS",
+    "companyName": "Powerica Limited",
+    "listingDate": "2026-04-02",
+    "issuePrice": 395,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CMPDI.NS",
+    "companyName": "Central Mine Planning & Design Institute Limited",
+    "listingDate": "2026-03-30",
+    "issuePrice": 172,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GSPCROP.NS",
+    "companyName": "GSP Crop Science Limited",
+    "listingDate": "2026-03-24",
+    "issuePrice": 320,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "RIIT.NS",
+    "companyName": "Raajmarg Infra Investment Trust",
+    "listingDate": "2026-03-24",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "INNOVISION.NS",
+    "companyName": "Innovision Limited",
+    "listingDate": "2026-03-23",
+    "issuePrice": 519,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "RSL.NS",
+    "companyName": "Rajputana Stainless Limited",
+    "listingDate": "2026-03-19",
+    "issuePrice": 122,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SEDEMAC.NS",
+    "companyName": "Sedemac Mechatronics Limited",
+    "listingDate": "2026-03-11",
+    "issuePrice": 1352,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "OMNI.NS",
+    "companyName": "Omnitech Engineering Limited",
+    "listingDate": "2026-03-05",
+    "issuePrice": 227,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "NMC01.NS",
+    "companyName": "Nashik Municipal Corporation",
+    "listingDate": "2026-03-06",
+    "issuePrice": 125,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PNGSREVA.NS",
+    "companyName": "PNGS Reva Diamond Jewellery Limited",
+    "listingDate": "2026-03-04",
+    "issuePrice": 386,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SRTL.NS",
+    "companyName": "Shree Ram Twistex Limited",
+    "listingDate": "2026-03-02",
+    "issuePrice": 104,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CLEANMAX.NS",
+    "companyName": "Clean Max Enviro Energy Solutions Limited",
+    "listingDate": "2026-03-02",
+    "issuePrice": 1053,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GAUDIUMIVF.NS",
+    "companyName": "Gaudium IVF and Women Health Limited",
+    "listingDate": "2026-02-27",
+    "issuePrice": 79,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "860IIFL27.NS",
+    "companyName": "IIFL Finance Limited",
+    "listingDate": "2026-03-13",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "FRACTAL.NS",
+    "companyName": "Fractal Analytics Limited",
+    "listingDate": "2026-02-16",
+    "issuePrice": 900,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AYE.NS",
+    "companyName": "Aye Finance Limited",
+    "listingDate": "2026-02-16",
+    "issuePrice": 129,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SHADOWFAX.NS",
+    "companyName": "Shadowfax Technologies Limited",
+    "listingDate": "2026-01-28",
+    "issuePrice": 124,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PFC2026.NS",
+    "companyName": "Power Finance Corporation Limited",
+    "listingDate": "2026-03-05",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AMAGI.NS",
+    "companyName": "Amagi Media Labs Limited",
+    "listingDate": "2026-01-21",
+    "issuePrice": 361,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BHARATCOAL.NS",
+    "companyName": "Bharat Coking Coal Limited",
+    "listingDate": "2026-01-19",
+    "issuePrice": 23,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ADANIENPP1.NS",
+    "companyName": "Adani Enterprises Limited",
+    "listingDate": "2026-02-10",
+    "issuePrice": 450,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GKSL.NS",
+    "companyName": "Gujarat Kidney and Super Speciality Limited",
+    "listingDate": "2025-12-30",
+    "issuePrice": 114,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "KSHINTL.NS",
+    "companyName": "KSH International Limited",
+    "listingDate": "2025-12-23",
+    "issuePrice": 384,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ICICIAMC.NS",
+    "companyName": "ICICI Prudential Asset Management Company Limited",
+    "listingDate": "2025-12-19",
+    "issuePrice": 2165,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "NEPHROPLUS.NS",
+    "companyName": "Nephrocare Health Services Limited",
+    "listingDate": "2025-12-17",
+    "issuePrice": 460,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PARKHOSPS.NS",
+    "companyName": "Park Medi World Limited",
+    "listingDate": "2025-12-17",
+    "issuePrice": 162,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "WAKEFIT.NS",
+    "companyName": "Wakefit Innovations Limited",
+    "listingDate": "2025-12-15",
+    "issuePrice": 195,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CORONA.NS",
+    "companyName": "Corona Remedies Limited",
+    "listingDate": "2025-12-15",
+    "issuePrice": 1062,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "VIDYAWIRES.NS",
+    "companyName": "Vidya Wires Limited",
+    "listingDate": "2025-12-10",
+    "issuePrice": 52,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AEQUS.NS",
+    "companyName": "Aequs Limited",
+    "listingDate": "2025-12-10",
+    "issuePrice": 124,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "MEESHO.NS",
+    "companyName": "Meesho Limited",
+    "listingDate": "2025-12-10",
+    "issuePrice": 111,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SUDEEPPHRM.NS",
+    "companyName": "Sudeep Pharma Limited",
+    "listingDate": "2025-11-28",
+    "issuePrice": 593,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "EXCELSOFT.NS",
+    "companyName": "Excelsoft Technologies Limited",
+    "listingDate": "2025-11-26",
+    "issuePrice": 120,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CAPILLARY.NS",
+    "companyName": "Capillary Technologies India Limited",
+    "listingDate": "2025-11-21",
+    "issuePrice": 577,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "UTLSOLAR.NS",
+    "companyName": "Fujiyama Power Systems Limited",
+    "listingDate": "2025-11-20",
+    "issuePrice": 228,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "TENNIND.NS",
+    "companyName": "Tenneco Clean Air India Limited",
+    "listingDate": "2025-11-19",
+    "issuePrice": 397,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PWL.NS",
+    "companyName": "Physicswallah Limited",
+    "listingDate": "2025-11-18",
+    "issuePrice": 109,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "EMMVEE.NS",
+    "companyName": "Emmvee Photovoltaic Power Limited",
+    "listingDate": "2025-11-18",
+    "issuePrice": 217,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PINELABS.NS",
+    "companyName": "Pine Labs Limited",
+    "listingDate": "2025-11-14",
+    "issuePrice": 221,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GROWW.NS",
+    "companyName": "Billionbrains Garage Ventures Limited",
+    "listingDate": "2025-11-12",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "LENSKART.NS",
+    "companyName": "Lenskart Solutions Limited",
+    "listingDate": "2025-11-10",
+    "issuePrice": 402,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "STUDDS.NS",
+    "companyName": "Studds Accessories Limited",
+    "listingDate": "2025-11-07",
+    "issuePrice": 585,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ORKLAINDIA.NS",
+    "companyName": "Orkla India Limited",
+    "listingDate": "2025-11-06",
+    "issuePrice": 730,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "MIDWESTLTD.NS",
+    "companyName": "Midwest Limited",
+    "listingDate": "2025-10-24",
+    "issuePrice": 1065,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "815CHLI36.NS",
+    "companyName": "Canara HSBC Life Insurance Company Limited",
+    "listingDate": "2026-03-17",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "RUBICON.NS",
+    "companyName": "Rubicon Research Limited",
+    "listingDate": "2025-10-16",
+    "issuePrice": 485,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CRAMC.NS",
+    "companyName": "Canara Robeco Asset Management Company Limited",
+    "listingDate": "2025-10-16",
+    "issuePrice": 266,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "LGEINDIA.NS",
+    "companyName": "LG Electronics India Limited",
+    "listingDate": "2025-10-14",
+    "issuePrice": 1140,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ANANTAM.NS",
+    "companyName": "Anantam Highways Trust",
+    "listingDate": "2025-10-16",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "788TACA31.NS",
+    "companyName": "Tata Capital Limited",
+    "listingDate": "2026-07-09",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SMC01.NS",
+    "companyName": "Surat Municipal Corporation",
+    "listingDate": "2025-10-14",
+    "issuePrice": 500,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "WEWORK.NS",
+    "companyName": "WeWork India Management Limited",
+    "listingDate": "2025-10-10",
+    "issuePrice": 648,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ADVANCE.NS",
+    "companyName": "Advance Agrolife Limited",
+    "listingDate": "2025-10-08",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "OMFREIGHT.NS",
+    "companyName": "Om Freight Forwarders Limited",
+    "listingDate": "2025-10-08",
+    "issuePrice": 135,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "FABTECH.NS",
+    "companyName": "Fabtech Technologies Limited",
+    "listingDate": "2025-10-07",
+    "issuePrice": 191,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GLOTTIS.NS",
+    "companyName": "Glottis Limited",
+    "listingDate": "2025-10-07",
+    "issuePrice": 129,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PACEDIGITK.NS",
+    "companyName": "Pace Digitek Limited",
+    "listingDate": "2025-10-06",
+    "issuePrice": 219,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "TRUALT.NS",
+    "companyName": "TruAlt Bioenergy Limited",
+    "listingDate": "2025-10-03",
+    "issuePrice": 496,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "JKIPL.NS",
+    "companyName": "Jinkushal Industries Limited",
+    "listingDate": "2025-10-03",
+    "issuePrice": 121,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "JAINREC.NS",
+    "companyName": "Jain Resource Recycling Limited",
+    "listingDate": "2025-10-01",
+    "issuePrice": 232,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "EPACKPEB.NS",
+    "companyName": "Epack Prefab Technologies Limited",
+    "listingDate": "2025-10-01",
+    "issuePrice": 204,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BMWVENTLTD.NS",
+    "companyName": "BMW Ventures Limited",
+    "listingDate": "2025-10-01",
+    "issuePrice": 99,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "STYL.NS",
+    "companyName": "Seshaasai Technologies Limited",
+    "listingDate": "2025-09-30",
+    "issuePrice": 423,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SOLARWORLD.NS",
+    "companyName": "Solarworld Energy Solutions Limited",
+    "listingDate": "2025-09-30",
+    "issuePrice": 351,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "JARO.NS",
+    "companyName": "Jaro Institute of Technology Management and Research Limited",
+    "listingDate": "2025-09-30",
+    "issuePrice": 890,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ARSSBL.NS",
+    "companyName": "Anand Rathi Share and Stock Brokers Limited",
+    "listingDate": "2025-09-30",
+    "issuePrice": 414,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GANESHCP.NS",
+    "companyName": "Ganesh Consumer Products Limited",
+    "listingDate": "2025-09-29",
+    "issuePrice": 322,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ATLANTAELE.NS",
+    "companyName": "Atlanta Electricals Limited",
+    "listingDate": "2025-09-29",
+    "issuePrice": 754,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GKENERGY.NS",
+    "companyName": "GK Energy Limited",
+    "listingDate": "2025-09-26",
+    "issuePrice": 153,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SAATVIK.NS",
+    "companyName": "Saatvik Green Energy Limited",
+    "listingDate": "2025-09-26",
+    "issuePrice": 465,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "IVALUE.NS",
+    "companyName": "Ivalue Infosolutions Limited",
+    "listingDate": "2025-09-25",
+    "issuePrice": 299,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "VMSTMT.NS",
+    "companyName": "VMS TMT Limited",
+    "listingDate": "2025-09-24",
+    "issuePrice": 99,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "EUROPRATIK.NS",
+    "companyName": "Euro Pratik Sales Limited",
+    "listingDate": "2025-09-23",
+    "issuePrice": 247,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "URBANCO.NS",
+    "companyName": "Urban Company Limited",
+    "listingDate": "2025-09-17",
+    "issuePrice": 103,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SHRINGARMS.NS",
+    "companyName": "Shringar House of Mangalsutra Limited",
+    "listingDate": "2025-09-17",
+    "issuePrice": 165,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "DEVX.NS",
+    "companyName": "Dev Accelerator Limited",
+    "listingDate": "2025-09-17",
+    "issuePrice": 61,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AMANTA.NS",
+    "companyName": "Amanta Healthcare Limited",
+    "listingDate": "2025-09-09",
+    "issuePrice": 126,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AHCL.NS",
+    "companyName": "Anlon Healthcare Limited",
+    "listingDate": "2025-09-03",
+    "issuePrice": 91,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "VIKRAN.NS",
+    "companyName": "Vikran Engineering Limited",
+    "listingDate": "2025-09-03",
+    "issuePrice": 97,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "MEIL.NS",
+    "companyName": "Mangal Electrical Industries Limited",
+    "listingDate": "2025-08-28",
+    "issuePrice": 561,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GEMAROMA.NS",
+    "companyName": "Gem Aromatics Limited",
+    "listingDate": "2025-08-26",
+    "issuePrice": 325,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SHREEJISPG.NS",
+    "companyName": "Shreeji Shipping Global Limited",
+    "listingDate": "2025-08-26",
+    "issuePrice": 252,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "VIKRAMSOLR.NS",
+    "companyName": "Vikram Solar Limited",
+    "listingDate": "2025-08-26",
+    "issuePrice": 332,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PATELRMART.NS",
+    "companyName": "Patel Retail Limited",
+    "listingDate": "2025-08-26",
+    "issuePrice": 255,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "REGAAL.NS",
+    "companyName": "Regaal Resources Limited",
+    "listingDate": "2025-08-20",
+    "issuePrice": 102,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BLUESTONE.NS",
+    "companyName": "BlueStone Jewellery and Lifestyle Limited",
+    "listingDate": "2025-08-19",
+    "issuePrice": 517,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ALLTIME.NS",
+    "companyName": "All Time Plastics Limited",
+    "listingDate": "2025-08-14",
+    "issuePrice": 275,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "JSWCEMENT.NS",
+    "companyName": "JSW Cement Limited",
+    "listingDate": "2025-08-14",
+    "issuePrice": 147,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "HILINFRA.NS",
+    "companyName": "Highway Infrastructure Limited",
+    "listingDate": "2025-08-12",
+    "issuePrice": 70,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "KRT.NS",
+    "companyName": "Knowledge Realty Trust",
+    "listingDate": "2025-08-18",
+    "issuePrice": 100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "LOTUSDEV.NS",
+    "companyName": "Sri Lotus Developers and Realty Limited",
+    "listingDate": "2025-08-06",
+    "issuePrice": 150,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "MBEL.NS",
+    "companyName": "M&B Engineering Limited",
+    "listingDate": "2025-08-06",
+    "issuePrice": 385,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "LAXMIINDIA.NS",
+    "companyName": "Laxmi India Finance Limited",
+    "listingDate": "2025-08-05",
+    "issuePrice": 158,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CPPLUS.NS",
+    "companyName": "Aditya Infotech Limited",
+    "listingDate": "2025-08-05",
+    "issuePrice": 675,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SHANTIGOLD.NS",
+    "companyName": "Shanti Gold International Limited",
+    "listingDate": "2025-08-01",
+    "issuePrice": 199,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BRIGHOTEL.NS",
+    "companyName": "Brigade Hotel Ventures Limited",
+    "listingDate": "2025-07-31",
+    "issuePrice": 90,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "EBGNG.NS",
+    "companyName": "GNG Electronics Limited",
+    "listingDate": "2025-07-30",
+    "issuePrice": 237,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "INDIQUBE.NS",
+    "companyName": "Indiqube Spaces Limited",
+    "listingDate": "2025-07-30",
+    "issuePrice": 237,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SCL004.NS",
+    "companyName": "Sammaan Capital Limited",
+    "listingDate": "2026-03-09",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ANTHEM.NS",
+    "companyName": "Anthem Biosciences Limited",
+    "listingDate": "2025-07-21",
+    "issuePrice": 570,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SMARTWORKS.NS",
+    "companyName": "Smartworks Coworking Spaces Limited",
+    "listingDate": "2025-07-17",
+    "issuePrice": 407,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "TRAVELFOOD.NS",
+    "companyName": "Travel Food Services Limited",
+    "listingDate": "2025-07-14",
+    "issuePrice": 1100,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CRIZAC.NS",
+    "companyName": "CRIZAC LIMITED",
+    "listingDate": "2025-07-09",
+    "issuePrice": 245,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "IGCL.NS",
+    "companyName": "Indogulf Cropsciences Limited",
+    "listingDate": "2025-07-03",
+    "issuePrice": 111,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SAMBHV.NS",
+    "companyName": "Sambhv Steel Tubes Limited",
+    "listingDate": "2025-07-02",
+    "issuePrice": 82,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "HDBFS.NS",
+    "companyName": "HDB Financial Services Limited",
+    "listingDate": "2025-07-02",
+    "issuePrice": 740,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ELLEN.NS",
+    "companyName": "Ellenbarrie Industrial Gases Limited",
+    "listingDate": "2025-07-01",
+    "issuePrice": 400,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "GLOBECIVIL.NS",
+    "companyName": "Globe Civil Projects Limited",
+    "listingDate": "2025-07-01",
+    "issuePrice": 71,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "KALPATARU.NS",
+    "companyName": "Kalpataru Limited",
+    "listingDate": "2025-07-01",
+    "issuePrice": 414,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ARISINFRA.NS",
+    "companyName": "Arisinfra Solutions Limited",
+    "listingDate": "2025-06-25",
+    "issuePrice": 222,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "OSWALPUMPS.NS",
+    "companyName": "Oswal Pumps Limited",
+    "listingDate": "2025-06-20",
+    "issuePrice": 614,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SCODATUBES.NS",
+    "companyName": "Scoda Tubes Limited",
+    "listingDate": "2025-06-04",
+    "issuePrice": 140,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PROSTARM.NS",
+    "companyName": "Prostarm Info Systems Limited",
+    "listingDate": "2025-06-03",
+    "issuePrice": 105,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "THELEELA.NS",
+    "companyName": "Schloss Bangalore Limited",
+    "listingDate": "2025-06-02",
+    "issuePrice": 435,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AVTL29.NS",
+    "companyName": "Aegis Vopak Terminals Limited",
+    "listingDate": "2026-01-08",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BELRISE.NS",
+    "companyName": "Belrise Industries Limited",
+    "listingDate": "2025-05-28",
+    "issuePrice": 90,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "BORANA.NS",
+    "companyName": "Borana Weaves Limited",
+    "listingDate": "2025-05-27",
+    "issuePrice": 216,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "ATHERENERG.NS",
+    "companyName": "Ather Energy Limited",
+    "listingDate": "2025-05-06",
+    "issuePrice": 321,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "UGROD6.NS",
+    "companyName": "UGRO Capital Limited",
+    "listingDate": "2025-04-28",
+    "issuePrice": 1000,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "975SCL35.NS",
+    "companyName": "Sammaan Capital Limited",
+    "listingDate": "2026-03-09",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "QPOWER.NS",
+    "companyName": "Quality Power Electrical Equipments Limited",
+    "listingDate": "2025-02-24",
+    "issuePrice": 425,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "HEXT.NS",
+    "companyName": "Hexaware Technologies Limited",
+    "listingDate": "2025-02-19",
+    "issuePrice": 708,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AJAXENGG.NS",
+    "companyName": "Ajax Engineering Limited",
+    "listingDate": "2025-02-17",
+    "issuePrice": 629,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "AGARWALEYE.NS",
+    "companyName": "Dr. Agarwal's Health Care Limited",
+    "listingDate": "2025-02-04",
+    "issuePrice": 402,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "DENTA.NS",
+    "companyName": "Denta Water and Infra Solutions Limited",
+    "listingDate": "2025-01-29",
+    "issuePrice": 294,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "STALLION.NS",
+    "companyName": "Stallion India Fluorochemicals Limited",
+    "listingDate": "2025-01-23",
+    "issuePrice": 90,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "LAXMIDENTL.NS",
+    "companyName": "Laxmi Dental Limited",
+    "listingDate": "2025-01-20",
+    "issuePrice": 428,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "QUADFUTURE.NS",
+    "companyName": "Quadrant Future Tek Limited",
+    "listingDate": "2025-01-14",
+    "issuePrice": 290,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "CAPINVIT.NS",
+    "companyName": "Capital Infra Trust",
+    "listingDate": "2025-01-17",
+    "issuePrice": 99,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SGLTL.NS",
+    "companyName": "Standard Glass Lining Technology Limited",
+    "listingDate": "2025-01-13",
+    "issuePrice": 140,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "790IHFL27.NS",
+    "companyName": "IIFL Home Finance Limited",
+    "listingDate": "2025-12-02",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "701NGEL35.NS",
+    "companyName": "NTPC Green Energy Limited",
+    "listingDate": "2025-11-13",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "84AIL28.NS",
+    "companyName": "Afcons Infrastructure Limited",
+    "listingDate": "2025-10-17",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "UGROD5.NS",
+    "companyName": "UGRO Capital Limited",
+    "listingDate": "2025-04-28",
+    "issuePrice": 1000,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "885NACL28.NS",
+    "companyName": "Northern Arc Capital Limited",
+    "listingDate": "2026-01-05",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "1125AFIL29.NS",
+    "companyName": "Akme Fintrade (India) Limited",
+    "listingDate": "2026-04-22",
+    "issuePrice": 10000,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "920ISF28.NS",
+    "companyName": "IIFL Samasta Finance limited",
+    "listingDate": "2026-07-03",
+    "issuePrice": 10000,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "815MOFS28.NS",
+    "companyName": "Motilal Oswal Financial Services Limited",
+    "listingDate": "2025-12-17",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "UGROD4.NS",
+    "companyName": "UGRO Capital Limited",
+    "listingDate": "2025-04-28",
+    "issuePrice": 1000,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "888CIFCL33.NS",
+    "companyName": "Cholamandalam Investment and Finance Company Limited",
+    "listingDate": "2026-07-01",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "734IREDA29.NS",
+    "companyName": "Indian Renewable Energy Development Agency Limited",
+    "listingDate": "2026-06-29",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "PROTEAN.NS",
+    "companyName": "Protean eGov Technologies Limited",
+    "listingDate": "2025-02-06",
+    "issuePrice": 1381,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "1165ESF32.NS",
+    "companyName": "ESAF Small Finance Bank Limited",
+    "listingDate": "2026-06-30",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "919PEL28.NS",
+    "companyName": "Piramal Enterprises Limited",
+    "listingDate": "2025-05-12",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "77NVCL28.NS",
+    "companyName": "Nuvoco Vistas Corporation Limited",
+    "listingDate": "2025-09-23",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "0IRFC35.NS",
+    "companyName": "Indian Railway Finance Corporation Limited",
+    "listingDate": "2025-12-03",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "779TCHFL30.NS",
+    "companyName": "Tata Capital Housing Finance Limited",
+    "listingDate": "2026-06-22",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "812LTFL29.NS",
+    "companyName": "L&T Finance Limited",
+    "listingDate": "2026-06-17",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "SSFLPP.NS",
+    "companyName": "Spandana Sphoorty Financial Limited",
+    "listingDate": "2025-08-18",
+    "issuePrice": 115,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "925ECL28.NS",
+    "companyName": "ECL Finance Limited",
+    "listingDate": "2025-12-01",
+    "issuePrice": 1000,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "925ICFL28.NS",
+    "companyName": "IndoStar Capital Finance Limited",
+    "listingDate": "2026-04-28",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "745ISL28.NS",
+    "companyName": "ICICI Securities Limited",
+    "listingDate": "2025-11-26",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "835PHFL31.NS",
+    "companyName": "PNB Housing Finance Limited",
+    "listingDate": "2026-06-11",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  },
+  {
+    "ticker": "769ICPR35.NS",
+    "companyName": "ICICI Prudential Life Insurance Company Limited",
+    "listingDate": "2025-12-02",
+    "issuePrice": null,
+    "exchange": "NSE",
+    "sector": "General"
+  }
+]

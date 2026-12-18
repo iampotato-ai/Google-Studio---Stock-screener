@@ -1,0 +1,26 @@
+[
+  {
+    "symbol": "BHEL",
+    "exchange": "NSE",
+    "date": "2026-08-17",
+    "totalScore": 92,
+    "technicalScore": 28,
+    "fundamentalScore": 20,
+    "momentumScore": 19,
+    "institutionalScore": 15,
+    "riskLiquidityScore": 10,
+    "badges": "[\"Volume Surge\",\"Trend Breakout\"]"
+  },
+  {
+    "symbol": "ZOMATO",
+    "exchange": "NSE",
+    "date": "2026-08-17",
+    "totalScore": 89,
+    "technicalScore": 27,
+    "fundamentalScore": 22,
+    "momentumScore": 18,
+    "institutionalScore": 14,
+    "riskLiquidityScore": 8,
+    "badges": "[\"Turnaround Play\",\"Accumulation\"]"
+  }
+]

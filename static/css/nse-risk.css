@@ -1,0 +1,576 @@
+/* ============================================================================
+   NSE Surveillance, Price Band, Series & MTF Risk Flags
+   Restrained terminal typography, tabular numerals, dark & light parity.
+   ============================================================================ */
+
+.nse-risk-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: help;
+  outline: none;
+}
+
+.nse-risk-strip:focus-visible {
+  outline: 1.5px solid rgba(56, 189, 248, 0.75);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.nse-rtag {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono, 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  padding: 1px 4.5px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+/* Dark theme tones (default) */
+.nse-rtag--crimson {
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(248, 113, 113, 0.34);
+}
+
+.nse-rtag--amber {
+  color: #fcd34d;
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.nse-rtag--slate {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.nse-rtag--sky {
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.11);
+  border-color: rgba(56, 189, 248, 0.26);
+}
+
+.nse-rtag--clean {
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.11);
+  border-color: rgba(74, 222, 128, 0.24);
+}
+
+/* Light theme tones */
+body[data-theme="light"] .nse-rtag--crimson,
+[data-theme="light"] .nse-rtag--crimson {
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.26);
+}
+
+body[data-theme="light"] .nse-rtag--amber,
+[data-theme="light"] .nse-rtag--amber {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.09);
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+body[data-theme="light"] .nse-rtag--slate,
+[data-theme="light"] .nse-rtag--slate {
+  color: #475569;
+  background: rgba(100, 116, 139, 0.09);
+  border-color: rgba(100, 116, 139, 0.24);
+}
+
+body[data-theme="light"] .nse-rtag--sky,
+[data-theme="light"] .nse-rtag--sky {
+  color: #0369a1;
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+body[data-theme="light"] .nse-rtag--clean,
+[data-theme="light"] .nse-rtag--clean {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.08);
+  border-color: rgba(22, 163, 74, 0.24);
+}
+
+/* ============================================================================
+   Exclude Risky Interactive Filter Button (Screeners Toolbar)
+   ============================================================================ */
+.nse-exclude-risky-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nse-exclude-risky-btn:hover {
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.78);
+}
+
+.nse-exclude-risky-btn.is-active {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: #fde68a;
+}
+
+.nse-exclude-risky-btn .nse-er-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.nse-exclude-risky-btn .nse-er-count {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: #fbbf24;
+  opacity: 0.92;
+}
+
+body[data-theme="light"] .nse-exclude-risky-btn,
+[data-theme="light"] .nse-exclude-risky-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body[data-theme="light"] .nse-exclude-risky-btn:hover,
+[data-theme="light"] .nse-exclude-risky-btn:hover {
+  background: #f8fafc;
+  border-color: #d97706;
+  color: #0f172a;
+}
+
+body[data-theme="light"] .nse-exclude-risky-btn.is-active,
+[data-theme="light"] .nse-exclude-risky-btn.is-active {
+  background: rgba(217, 119, 6, 0.1);
+  border-color: #d97706;
+  color: #92400e;
+}
+
+body[data-theme="light"] .nse-exclude-risky-btn .nse-er-count,
+[data-theme="light"] .nse-exclude-risky-btn .nse-er-count {
+  color: #b45309;
+}
+
+/* ============================================================================
+   Shared Floating Risk & MTF Tooltip
+   ============================================================================ */
+#nse-risk-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 99999;
+  width: 318px;
+  max-width: calc(100vw - 24px);
+  padding: 12px 13px;
+  border-radius: 8px;
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 14px 32px rgba(2, 6, 23, 0.58), 0 2px 6px rgba(2, 6, 23, 0.35);
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 4px, 0);
+  transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1),
+              transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+              visibility 140ms linear;
+}
+
+#nse-risk-tooltip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+body[data-theme="light"] #nse-risk-tooltip,
+[data-theme="light"] #nse-risk-tooltip {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+}
+
+.nse-tt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.nse-tt-sym {
+  font-weight: 700;
+  font-size: 13px;
+  color: #f8fafc;
+  letter-spacing: 0.01em;
+}
+
+body[data-theme="light"] .nse-tt-sym {
+  color: #0f172a;
+}
+
+.nse-tt-tier {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.nse-tt-tier--restricted { color: #f87171; }
+.nse-tt-tier--caution { color: #fbbf24; }
+.nse-tt-tier--watch { color: #94a3b8; }
+.nse-tt-tier--clean { color: #4ade80; }
+
+body[data-theme="light"] .nse-tt-tier--restricted { color: #b91c1c; }
+body[data-theme="light"] .nse-tt-tier--caution { color: #b45309; }
+body[data-theme="light"] .nse-tt-tier--watch { color: #475569; }
+body[data-theme="light"] .nse-tt-tier--clean { color: #15803d; }
+
+.nse-tt-summary {
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+body[data-theme="light"] .nse-tt-summary {
+  color: #475569;
+}
+
+.nse-tt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.nse-tt-cell-label {
+  display: block;
+  font-size: 10px;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+body[data-theme="light"] .nse-tt-cell-label {
+  color: #64748b;
+}
+
+.nse-tt-cell-val {
+  display: block;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+body[data-theme="light"] .nse-tt-cell-val {
+  color: #0f172a;
+}
+
+.nse-tt-flags {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nse-tt-flag-row {
+  font-size: 11px;
+  color: #fcd34d;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.nse-tt-flag-row.is-restricted {
+  color: #fca5a5;
+}
+
+body[data-theme="light"] .nse-tt-flag-row {
+  color: #b45309;
+}
+
+body[data-theme="light"] .nse-tt-flag-row.is-restricted {
+  color: #b91c1c;
+}
+
+.nse-tt-mtf {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.nse-tt-mtf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.nse-tt-mtf-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.nse-tt-mtf-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+body[data-theme="light"] .nse-tt-mtf-val {
+  color: #0369a1;
+}
+
+.nse-tt-delta--up { color: #4ade80; font-size: 11px; font-weight: 600; }
+.nse-tt-delta--down { color: #f87171; font-size: 11px; font-weight: 600; }
+.nse-tt-delta--flat { color: #94a3b8; font-size: 11px; }
+
+body[data-theme="light"] .nse-tt-delta--up { color: #15803d; }
+body[data-theme="light"] .nse-tt-delta--down { color: #b91c1c; }
+
+.nse-tt-foot {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 10px;
+  color: #64748b;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   Stock Inspector Drawer — NSE Risk & MTF Profile Card
+   Single-elevation hairline card, clean 4-cell metrics strip.
+   ============================================================================ */
+.nse-inspector-risk-card {
+  margin-top: 12px;
+  margin-bottom: 12px;
+  padding: 13px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.nse-inspector-risk-card.tier-restricted {
+  border-color: rgba(248, 113, 113, 0.36);
+  background: rgba(127, 29, 29, 0.14);
+}
+
+.nse-inspector-risk-card.tier-caution {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(120, 53, 15, 0.12);
+}
+
+body[data-theme="light"] .nse-inspector-risk-card {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body[data-theme="light"] .nse-inspector-risk-card.tier-restricted {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+body[data-theme="light"] .nse-inspector-risk-card.tier-caution {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.nse-ir-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.nse-ir-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+body[data-theme="light"] .nse-ir-title {
+  color: #0f172a;
+}
+
+.nse-ir-status {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nse-ir-summary {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 10px;
+  line-height: 1.45;
+}
+
+body[data-theme="light"] .nse-ir-summary {
+  color: #475569;
+}
+
+.nse-ir-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.nse-ir-metric-label {
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+body[data-theme="light"] .nse-ir-metric-label {
+  color: #64748b;
+}
+
+.nse-ir-metric-val {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+body[data-theme="light"] .nse-ir-metric-val {
+  color: #0f172a;
+}
+
+.nse-ir-metric-sub {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+.nse-ir-flags {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nse-ir-flag-item {
+  font-size: 11.5px;
+  color: #fcd34d;
+}
+
+.nse-inspector-risk-card.tier-restricted .nse-ir-flag-item {
+  color: #fca5a5;
+}
+
+body[data-theme="light"] .nse-ir-flag-item {
+  color: #b45309;
+}
+
+body[data-theme="light"] .nse-inspector-risk-card.tier-restricted .nse-ir-flag-item {
+  color: #b91c1c;
+}
+
+.nse-ir-footer {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: #64748b;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ============================================================================
+   MomentumCharts Header Inline Risk & MTF Readout
+   ============================================================================ */
+.nse-chart-risk-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: help;
+}
+
+.nse-chart-risk-sep {
+  color: rgba(148, 163, 184, 0.48);
+  user-select: none;
+}
+
+.nse-chart-band-txt {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+body[data-theme="light"] .nse-chart-band-txt {
+  color: #475569;
+}
+
+.nse-chart-mtf-txt {
+  color: #7dd3fc;
+  font-weight: 500;
+}
+
+body[data-theme="light"] .nse-chart-mtf-txt {
+  color: #0369a1;
+}

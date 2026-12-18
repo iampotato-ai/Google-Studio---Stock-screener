@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "aa41190f-96ea-420a-aa0f-5ee444264baa",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/app/applet/docs/momentumscan.architecture.json",
+  "output": "/app/applet/public/archify-momentumscan.html",
+  "specification": {
+    "sha256": "71a0e49391ce4cb21ac962dcc9325fb3d579019c8159ee2f884264f86d49d5c6",
+    "bytes": 9661
+  },
+  "artifact": {
+    "sha256": "3ea46b81bf66e31a90fe68fbb4ea56cdd37ddfc1bbe8cabef58386c97c549273",
+    "bytes": 878113
+  }
+}

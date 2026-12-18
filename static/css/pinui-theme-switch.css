@@ -1,0 +1,418 @@
+/* ============================================================================
+   Pin UI Theme Switch — Tactile Moon/Sun Control, Effect Picker & Full-Viewport FX
+   Plus complete Daylight Slate light-mode surface pairing across MomentumScan.
+   ============================================================================ */
+
+/* ── 1. Tactile Square Moon/Sun Switch Button (Pin UI Signature Control) ── */
+.pts-btn {
+  --pts-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline, rgba(148, 163, 184, 0.18));
+  background: var(--surface-elevated, #151922);
+  color: var(--text-institutional-primary, #f8fafc);
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms var(--pts-ease-out);
+}
+
+.pts-btn:hover {
+  background: var(--surface-hover, rgba(30, 36, 50, 0.9));
+  border-color: var(--border-focus, rgba(245, 158, 11, 0.55));
+}
+
+.pts-btn:focus-visible {
+  outline: 2px solid var(--accent-primary, #f59e0b);
+  outline-offset: 2px;
+}
+
+.pts-btn[data-theme="light"] {
+  --pts-moon-o: 1;
+  --pts-moon-t: rotate(0deg) scale(1);
+  --pts-sun-o: 0;
+  --pts-sun-t: rotate(90deg) scale(0.55);
+  background: #ffffff;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.pts-btn[data-theme="dark"] {
+  --pts-moon-o: 0;
+  --pts-moon-t: rotate(-90deg) scale(0.55);
+  --pts-sun-o: 1;
+  --pts-sun-t: rotate(0deg) scale(1);
+}
+
+.pts-btn__icon {
+  grid-area: 1 / 1;
+  width: 15px;
+  height: 15px;
+  display: block;
+  transition:
+    transform 450ms var(--pts-ease-out),
+    opacity 220ms var(--pts-ease-out);
+  will-change: transform, opacity;
+}
+
+.pts-btn__icon--moon {
+  opacity: var(--pts-moon-o, 0);
+  transform: var(--pts-moon-t, rotate(-90deg) scale(0.55));
+}
+
+.pts-btn__icon--sun {
+  opacity: var(--pts-sun-o, 1);
+  transform: var(--pts-sun-t, rotate(0deg) scale(1));
+  color: var(--accent-primary, #f59e0b);
+}
+
+/* Tactile spring dip on Droplet / Rain / Diwali impact */
+@keyframes pts-spring-dip {
+  0%   { transform: translateY(0) scale(1, 1); }
+  22%  { transform: translateY(3px) scale(1.09, 0.88); }
+  52%  { transform: translateY(-1.5px) scale(0.96, 1.05); }
+  78%  { transform: translateY(0.5px) scale(1.01, 0.99); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+.pts-btn.pts-btn--dip {
+  animation: pts-spring-dip 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── 2. Pin UI Segmented Effect Picker (Inside Theme Popover) ── */
+.pts-picker-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline, rgba(148, 163, 184, 0.14));
+}
+
+.pts-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pts-picker-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-institutional-muted, #94a3b8);
+  letter-spacing: 0.03em;
+}
+
+.pts-sound-btn {
+  font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-hairline, rgba(148, 163, 184, 0.2));
+  background: var(--surface-soft, rgba(255, 255, 255, 0.04));
+  color: var(--accent-primary, #f59e0b);
+  cursor: pointer;
+  transition: opacity 140ms ease, border-color 140ms ease;
+}
+
+.pts-sound-btn.is-muted {
+  color: var(--text-institutional-muted, #64748b);
+  opacity: 0.72;
+}
+
+.pts-effects {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-soft, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.12));
+  user-select: none;
+}
+
+.pts-effects__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  height: calc(100% - 6px);
+  border-radius: 6px;
+  background: var(--surface-elevated, #1e293b);
+  border: 1px solid var(--border-focus, rgba(245, 158, 11, 0.35));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
+}
+
+.pts-effects[data-effect="rain"] .pts-effects__thumb {
+  transform: translateX(100%);
+}
+
+.pts-effects[data-effect="diwali"] .pts-effects__thumb {
+  transform: translateX(200%);
+}
+
+.pts-effects__opt {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--text-institutional-secondary, #94a3b8);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 5px;
+  transition: color 150ms ease;
+  white-space: nowrap;
+}
+
+.pts-effects__opt.is-active {
+  color: var(--text-institutional-primary, #f8fafc);
+  font-weight: 600;
+}
+
+/* ── 3. Full-Viewport Physics Overlay Canvas ── */
+.pts-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483645;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pts-overlay.is-fading {
+  opacity: 0;
+}
+
+.pts-fx-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── 4. Complete Institutional Daylight Slate (Light Mode) Theme Tokens ── */
+html[data-astryx-theme="daylight"],
+body[data-astryx-theme="daylight"],
+html[data-theme="light"],
+body[data-theme="light"] {
+  color-scheme: light;
+  --surface-canvas:               #ECF1F7;
+  --surface-elevated:             #F8FAFD;
+  --surface-card:                 #FFFFFF;
+  --surface-soft:                 #EEF2F7;
+  --surface-hover:                rgba(37, 99, 235, 0.06);
+  --surface-row-active:           rgba(37, 99, 235, 0.10);
+  --surface-sticky-header:        #F1F5F9;
+  --surface-sticky-col:           #F8FAFC;
+  --surface-sticky-col-hov:       #EFF4FB;
+  --surface-input:                #FFFFFF;
+  --surface-overlay:              rgba(15, 23, 42, 0.42);
+  --surface-header:               #FFFFFF;
+
+  --border-subtle:                rgba(15, 23, 42, 0.09);
+  --border-hairline:              rgba(15, 23, 42, 0.16);
+  --border-strong:                rgba(15, 23, 42, 0.26);
+  --border-frame:                 rgba(15, 23, 42, 0.20);
+  --border-bevel:                 rgba(255, 255, 255, 0.92);
+  --border-focus:                 rgba(37, 99, 235, 0.52);
+
+  --text-institutional-primary:   #0F172A;
+  --text-institutional-secondary: #475569;
+  --text-institutional-muted:     #64748B;
+  --on-accent:                    #FFFFFF;
+
+  --accent-primary:               #2563EB;
+  --accent-primary-hover:         #1D4ED8;
+  --accent-primary-soft:          rgba(37, 99, 235, 0.10);
+  --accent-blue:                  #2563EB;
+  --color-accent:                 #2563EB;
+
+  --bg-main:                      #ECF1F7;
+  --bg-gradient:                  linear-gradient(180deg, #F8FAFC 0%, #E8EEF6 100%);
+  --panel-bg:                     #FFFFFF;
+  --panel-border:                 rgba(15, 23, 42, 0.16);
+  --panel-border-hover:           rgba(37, 99, 235, 0.38);
+  --color-text-primary:           #0F172A;
+  --color-text-secondary:         #475569;
+  --color-text-muted:             #64748B;
+  --shadow-premium:               0 8px 24px -10px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+/* Light-mode surface pairing for Shell, Popovers, Tables, Hover Cards & Segmented Picker */
+body[data-theme="light"] .astryx-side-rail {
+  background: #FFFFFF;
+  border-right: 1px solid rgba(15, 23, 42, 0.18);
+}
+
+body[data-theme="light"] .astryx-rail-brand-title {
+  color: #0F172A;
+}
+
+body[data-theme="light"] .astryx-topbar,
+body[data-theme="light"] .main-header {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.18);
+}
+
+body[data-theme="light"] .astryx-header-btn,
+body[data-theme="light"] .astryx-cmd-trigger,
+body[data-theme="light"] .astryx-session-pill-btn {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0F172A;
+}
+
+body[data-theme="light"] .astryx-header-btn:hover,
+body[data-theme="light"] .astryx-cmd-trigger:hover {
+  background: #EFF4FB;
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+body[data-theme="light"] .astryx-theme-popover,
+body[data-theme="light"] .astryx-session-popover,
+body[data-theme="light"] .astryx-notif-popover {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 16px 38px -12px rgba(15, 23, 42, 0.18);
+  color: #0F172A;
+}
+
+body[data-theme="light"] .astryx-theme-option {
+  color: #1E293B;
+}
+
+body[data-theme="light"] .astryx-theme-option:hover,
+body[data-theme="light"] .astryx-theme-option.active {
+  background: rgba(37, 99, 235, 0.08);
+  color: #0F172A;
+}
+
+body[data-theme="light"] .pts-effects {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+body[data-theme="light"] .pts-effects__thumb {
+  background: #FFFFFF;
+  border-color: rgba(37, 99, 235, 0.25);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+}
+
+body[data-theme="light"] .pts-effects__opt {
+  color: #64748B;
+}
+
+body[data-theme="light"] .pts-effects__opt.is-active {
+  color: #0F172A;
+}
+
+/* Light-mode Hover Intelligence card pairing */
+body[data-theme="light"] #ms-hover-card.ms-hover-card {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.18), 0 1px 3px rgba(15, 23, 42, 0.08);
+  color: #0F172A;
+}
+
+body[data-theme="light"] #ms-hover-card.ms-hover-card::after {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+body[data-theme="light"] .ms-hc-title { color: #0F172A; }
+body[data-theme="light"] .ms-hc-meaning,
+body[data-theme="light"] .ms-hc-compact-sub,
+body[data-theme="light"] .ms-hc-signal-text { color: #334155; }
+body[data-theme="light"] .ms-hc-formula code { color: #1E293B; }
+body[data-theme="light"] .ms-hc-kbd {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+body[data-theme="light"] .ms-hc-live {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.22);
+  color: #1D4ED8;
+}
+body[data-theme="light"] .ms-hc-signal.tone-bullish .ms-hc-tone-tag { color: #059669; }
+body[data-theme="light"] .ms-hc-signal.tone-caution .ms-hc-tone-tag { color: #D97706; }
+body[data-theme="light"] .ms-hc-signal.tone-warning .ms-hc-tone-tag { color: #DC2626; }
+body[data-theme="light"] .ms-hc-signal.tone-neutral .ms-hc-tone-tag { color: #475569; }
+
+/* Light-mode Episodic Pivot Details & EP Guide modal pairing */
+body[data-theme="light"] #ep-detail-modal .modal-body,
+body[data-theme="light"] #ep-guide-modal .modal-body {
+  background: #F4F7FB !important;
+}
+
+body[data-theme="light"] #ep-detail-modal .ep-detail-section-card,
+body[data-theme="light"] #ep-guide-modal .ep-guide-pillar-card,
+body[data-theme="light"] #ep-detail-modal .ep-event-card {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-theme="light"] #ep-detail-modal .ep-gate-card {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+body[data-theme="light"] #ep-detail-modal .ep-gate-value,
+body[data-theme="light"] #ep-detail-modal .ep-magna-title,
+body[data-theme="light"] #ep-detail-modal .ep-event-headline,
+body[data-theme="light"] #ep-detail-modal h4,
+body[data-theme="light"] #ep-guide-modal h4,
+body[data-theme="light"] #ep-guide-modal h5 {
+  color: #0F172A !important;
+}
+
+body[data-theme="light"] #ep-detail-ai-summary-card h4 {
+  color: #047857 !important;
+}
+
+body[data-theme="light"] #ep-detail-modal .magna-bento-card.is-unmet {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+body[data-theme="light"] #ep-detail-modal .magna-bento-card.is-met {
+  background: rgba(16, 185, 129, 0.07) !important;
+  border-color: rgba(5, 150, 105, 0.30) !important;
+}
+
+body[data-theme="light"] #ep-detail-modal .magna-bento-card.is-met .ep-magna-letter,
+body[data-theme="light"] #ep-detail-modal .magna-bento-card.is-met .ep-magna-status,
+body[data-theme="light"] #ep-detail-modal .magna-bento-card.is-met .ep-magna-value {
+  color: #047857 !important;
+}
+
+body[data-theme="light"] #ep-detail-modal .magna-bento-card.is-unmet .ep-magna-letter {
+  color: #475569 !important;
+  opacity: 0.55;
+}
+
+body[data-theme="light"] #ep-detail-modal #ep-detail-chart {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pts-btn__icon,
+  .pts-effects__thumb,
+  .pts-btn.pts-btn--dip {
+    transition: none !important;
+    animation: none !important;
+  }
+}

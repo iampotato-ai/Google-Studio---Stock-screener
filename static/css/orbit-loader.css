@@ -1,0 +1,131 @@
+/* ============================================================================
+   Skins UI — Orbit Loader (skinsui.dev/components/loader/orbit)
+   A bead of the active theme's accent colour circling a faint ring, followed
+   by two smaller fading beads on one turning frame so they never drift apart.
+   Sizes: sm (16px) | md (24px) | lg (40px)
+   ============================================================================ */
+
+.sk-orbit {
+  --sk-orbit-px: 24px;
+  --sk-orbit-bead: 5px;
+  --sk-orbit-ring: var(--border-strong, rgba(203, 213, 225, 0.24));
+  --sk-orbit-accent: var(--accent-primary, #F59E0B);
+
+  position: relative !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--sk-orbit-px) !important;
+  height: var(--sk-orbit-px) !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
+  vertical-align: middle;
+}
+
+.sk-orbit.hidden {
+  display: none !important;
+}
+
+.sk-orbit[data-orbit-size="sm"] {
+  --sk-orbit-px: 16px;
+  --sk-orbit-bead: 4px;
+}
+
+.sk-orbit[data-orbit-size="md"] {
+  --sk-orbit-px: 24px;
+  --sk-orbit-bead: 5px;
+}
+
+.sk-orbit[data-orbit-size="lg"] {
+  --sk-orbit-px: 40px;
+  --sk-orbit-bead: 9px;
+}
+
+/* Faint guide ring (inset: 12%) */
+.sk-orbit__ring {
+  position: absolute;
+  inset: 12%;
+  border-radius: 9999px;
+  border: 1px solid var(--sk-orbit-ring);
+  pointer-events: none;
+}
+
+/* Single turning frame carrying all 3 beads in lockstep */
+@keyframes sk-orbit-turn {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.sk-orbit__track {
+  position: absolute;
+  inset: 0;
+  animation: sk-orbit-turn 1.2s linear infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.sk-orbit__arm {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sk-orbit__arm--0 { transform: rotate(0deg); }
+.sk-orbit__arm--1 { transform: rotate(-26deg); }
+.sk-orbit__arm--2 { transform: rotate(-50deg); }
+
+.sk-orbit__bead {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  width: var(--sk-orbit-bead);
+  height: var(--sk-orbit-bead);
+  border-radius: 9999px;
+  background: var(--sk-orbit-accent);
+  pointer-events: none;
+}
+
+.sk-orbit__arm--0 .sk-orbit__bead {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  box-shadow: 0 0 6px var(--accent-primary-soft, rgba(245, 158, 11, 0.45));
+}
+
+.sk-orbit__arm--1 .sk-orbit__bead {
+  opacity: 0.5;
+  transform: translate(-50%, -50%) scale(0.72);
+}
+
+.sk-orbit__arm--2 .sk-orbit__bead {
+  opacity: 0.22;
+  transform: translate(-50%, -50%) scale(0.5);
+}
+
+/* Screen-reader-only status text */
+.sk-orbit__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Light-mode contrast polish */
+body[data-theme="light"] .sk-orbit {
+  --sk-orbit-ring: rgba(15, 23, 42, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-orbit__track {
+    animation-duration: 3.6s;
+  }
+}

@@ -1,0 +1,36 @@
+[
+  {
+    "symbol": "BHEL",
+    "exchange": "NSE",
+    "featureDate": "2026-08-17",
+    "neglectScore": 8,
+    "catalystScore": 7,
+    "repriceScore": 9,
+    "epScore": 0.85,
+    "epType": "Growth",
+    "confidence": "HIGH",
+    "priceChangePct": 6.5,
+    "gapPct": 2.1,
+    "relVolume": 4.5,
+    "closeLoc": 0.95,
+    "marketCapCr": 45000,
+    "avgTurnoverCr": 500
+  },
+  {
+    "symbol": "ZOMATO",
+    "exchange": "NSE",
+    "featureDate": "2026-08-17",
+    "neglectScore": 6,
+    "catalystScore": 9,
+    "repriceScore": 8,
+    "epScore": 0.82,
+    "epType": "Turnaround",
+    "confidence": "HIGH",
+    "priceChangePct": 8.2,
+    "gapPct": 4,
+    "relVolume": 5.1,
+    "closeLoc": 0.98,
+    "marketCapCr": 125000,
+    "avgTurnoverCr": 800
+  }
+]

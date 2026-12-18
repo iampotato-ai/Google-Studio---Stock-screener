@@ -1,0 +1,215 @@
+/* ============================================================================
+   Arc UI Pagination (ported from https://uiarc.dev/components/pagination)
+   Sliding 5-page window, traveling spring-animated active mark, belt-sliding
+   page numbers, tactile chevron steps, tabular numerals, reduced-motion,
+   and full Dark + Daylight Slate theme parity.
+   ============================================================================ */
+
+:root {
+  --arc-page-size: 2rem;
+  --arc-page-gap: 0.25rem;
+  --arc-page-radius: var(--arc-radius-control, 10px);
+  --arc-page-text: var(--text-institutional-secondary, #94a3b8);
+  --arc-page-text-active: var(--text-institutional-primary, #f8fafc);
+  --arc-page-hover-bg: var(--surface-hover, rgba(255, 255, 255, 0.07));
+  --arc-page-mark-bg: var(--surface-elevated, #1a2232);
+  --arc-page-mark-border: var(--border-strong, rgba(255, 255, 255, 0.16));
+  --arc-page-mark-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --arc-page-focus: var(--accent-primary, #38bdf8);
+}
+
+body[data-theme="light"],
+html[data-theme="light"] {
+  --arc-page-text: #475569;
+  --arc-page-text-active: #0f172a;
+  --arc-page-hover-bg: rgba(15, 23, 42, 0.06);
+  --arc-page-mark-bg: #ffffff;
+  --arc-page-mark-border: rgba(15, 23, 42, 0.15);
+  --arc-page-mark-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --arc-page-focus: #2563eb;
+}
+
+/* Reset legacy boxed wrapper around screener pagination so Arc Pagination floats cleanly */
+.pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.pagination-controls:empty {
+  display: none;
+}
+
+/* ── Root Navigation ── */
+.arc-pagination {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--arc-page-gap);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Shared Traveling Active Mark ── */
+.arc-pagination-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--arc-page-size);
+  height: var(--arc-page-size);
+  border-radius: var(--arc-page-radius);
+  border: 1px solid var(--arc-page-mark-border);
+  background: var(--arc-page-mark-bg);
+  box-shadow: var(--arc-page-mark-shadow);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+  will-change: transform, opacity;
+  transition:
+    transform var(--arc-duration-spring, 440ms) var(--arc-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.arc-pagination[data-mark-ready="true"] .arc-pagination-mark {
+  opacity: 1;
+}
+
+.arc-pagination-mark[data-snapping="true"] {
+  transition: none !important;
+}
+
+/* ── Shared Button Base (Steps + Numbered Pages) ── */
+.arc-pagination-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: var(--arc-page-size);
+  height: var(--arc-page-size);
+  min-width: var(--arc-page-size);
+  min-height: var(--arc-page-size);
+  padding: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--arc-page-radius);
+  background: transparent;
+  color: var(--arc-page-text);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.arc-pagination-btn:focus-visible {
+  outline: 2px solid var(--arc-page-focus);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.arc-pagination-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .arc-pagination-btn:hover:not(:disabled):not([aria-current="page"]) {
+    background: var(--arc-page-hover-bg);
+    color: var(--arc-page-text-active);
+  }
+}
+
+/* ── Active Page Button ── */
+.arc-pagination-page[aria-current="page"] {
+  color: var(--arc-page-text-active);
+  font-weight: 600;
+  cursor: default;
+}
+
+/* Before first measurement, active button draws its own surface so nothing flashes */
+.arc-pagination:not([data-mark-ready="true"]) .arc-pagination-page[aria-current="page"] {
+  background: var(--arc-page-mark-bg);
+  border-color: var(--arc-page-mark-border);
+  box-shadow: var(--arc-page-mark-shadow);
+}
+
+/* ── Number Label & Belt-Slide Motion ── */
+.arc-pagination-num {
+  display: inline-block;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+.arc-pagination-num.is-shifting {
+  animation: arc-page-belt var(--arc-duration-spring, 440ms) var(--arc-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes arc-page-belt {
+  from {
+    transform: translate3d(var(--arc-belt-offset, 0px), 0, 0);
+    opacity: 0.32;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+/* ── Previous / Next Step Arrows ── */
+.arc-pagination-step {
+  transition:
+    color var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--arc-duration-fast, 150ms) var(--arc-ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--arc-duration-spring, 440ms) var(--arc-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.arc-pagination-step:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: var(--arc-duration-instant, 100ms);
+}
+
+.arc-pagination-step svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  pointer-events: none;
+}
+
+/* Compact density inside Newsdesk & EP Leaders footers */
+.nd-pagination .arc-pagination,
+#leaders-pagination-controls .arc-pagination {
+  --arc-page-size: 1.875rem;
+}
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .arc-pagination-mark,
+  .arc-pagination-btn,
+  .arc-pagination-step {
+    transition: none !important;
+  }
+
+  .arc-pagination-num.is-shifting {
+    animation: none !important;
+  }
+
+  .arc-pagination-step:active:not(:disabled) {
+    transform: none !important;
+  }
+}

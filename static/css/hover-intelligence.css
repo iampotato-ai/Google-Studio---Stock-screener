@@ -1,0 +1,293 @@
+/* ============================================================================
+   MomentumScan — Unified Hover Intelligence & Institutional Tooltip Styling
+   Honors all 5 dark 60-30-10 themes, WCAG AA contrast, tabular numerals,
+   compositor-only 140ms motion, and subtle dotted underlines on metrics.
+   ============================================================================ */
+
+/* Prevent legacy CSS-only .tooltip pseudo-elements from doubling up */
+body:not([data-tip-mode="off"]) .tooltip::before,
+body:not([data-tip-mode="off"]) .tooltip::after {
+  display: none !important;
+}
+
+/* ── Subtle Dotted Underline Cue on Explainable Metrics & Column Headers ── */
+body:not([data-tip-mode="off"]) .ms-tip-cue {
+  text-decoration: underline dotted rgba(148, 163, 184, 0.34);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  cursor: help;
+  transition: text-decoration-color 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body:not([data-tip-mode="off"]) th.ms-tip-cue {
+  cursor: pointer;
+}
+
+body:not([data-tip-mode="off"]) .ms-tip-cue:hover {
+  text-decoration-color: var(--accent-primary, #f59e0b);
+}
+
+/* Keep legend volume/extension badges directly hoverable inside pointer-events:none legend */
+.mc-vol-sig-tag,
+.mc-ext-hud {
+  pointer-events: auto;
+}
+
+body:not([data-tip-mode="off"]) .mc-vol-sig-tag.ms-tip-cue,
+body:not([data-tip-mode="off"]) .mc-ext-hud.ms-tip-cue {
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(148, 163, 184, 0.36);
+}
+
+body:not([data-tip-mode="off"]) .mc-vol-sig-tag.ms-tip-cue:hover,
+body:not([data-tip-mode="off"]) .mc-ext-hud.ms-tip-cue:hover {
+  border-bottom-color: var(--accent-primary, #f59e0b);
+}
+
+/* ── Floating Institutional Hover Card (Top Portal Layer) ── */
+#ms-hover-card.ms-hover-card {
+  position: fixed;
+  top: -9999px;
+  left: -9999px;
+  z-index: 2147483640;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(336px, calc(100vw - 24px));
+  padding: 11px 13px;
+  border-radius: 9px;
+  background: var(--surface-elevated, rgba(15, 20, 30, 0.97));
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  color: var(--text-institutional-primary, #f1f5f9);
+  font-family: var(--font-body, 'Plus Jakarta Sans', system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.48;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 4px, 0) scale(0.98);
+  transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 140ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 140ms;
+  will-change: transform, opacity;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+#ms-hover-card.ms-hover-card[data-pos="bottom"] {
+  transform: translate3d(0, -4px, 0) scale(0.98);
+}
+
+#ms-hover-card.ms-hover-card.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 140ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
+}
+
+/* Crisp directional pointer arrow */
+#ms-hover-card.ms-hover-card::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--surface-elevated, #0f141e);
+  left: var(--ms-hc-arrow-x, 50%);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+#ms-hover-card.ms-hover-card[data-pos="top"]::after {
+  bottom: -5px;
+  border-right: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+}
+
+#ms-hover-card.ms-hover-card[data-pos="bottom"]::after {
+  top: -5px;
+  border-left: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+}
+
+/* Compact Mode Density */
+#ms-hover-card.ms-hover-card.mode-compact {
+  max-width: min(264px, calc(100vw - 24px));
+  padding: 7px 11px;
+  border-radius: 7px;
+}
+
+/* ── Rich Card Internal Typography & Structure ── */
+.ms-hc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ms-hc-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ms-hc-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-institutional-primary, #f8fafc);
+  letter-spacing: 0.005em;
+  line-height: 1.3;
+}
+
+.ms-hc-cat {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-institutional-muted, #94a3b8);
+  letter-spacing: 0.01em;
+}
+
+.ms-hc-kbd {
+  flex-shrink: 0;
+  font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-institutional-primary, #e2e8f0);
+  line-height: 1.25;
+}
+
+.ms-hc-live {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #fde68a;
+  line-height: 1.4;
+}
+
+.ms-hc-meaning {
+  margin-top: 6px;
+  color: #cbd5e1;
+  font-size: 12.2px;
+  line-height: 1.48;
+}
+
+.ms-hc-head + .ms-hc-meaning {
+  margin-top: 6px;
+}
+
+.ms-hc-formula {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-hc-meta-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-institutional-muted, #94a3b8);
+  letter-spacing: 0.02em;
+}
+
+.ms-hc-formula code {
+  font-family: var(--font-tabular, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #e2e8f0;
+  background: transparent;
+  padding: 0;
+  line-height: 1.42;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.ms-hc-signal {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.8px;
+  line-height: 1.42;
+}
+
+.ms-hc-tone-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ms-hc-signal.tone-bullish .ms-hc-tone-tag { color: #34d399; }
+.ms-hc-signal.tone-caution .ms-hc-tone-tag { color: #fbbf24; }
+.ms-hc-signal.tone-warning .ms-hc-tone-tag { color: #f87171; }
+.ms-hc-signal.tone-neutral .ms-hc-tone-tag { color: #94a3b8; }
+
+.ms-hc-signal-text {
+  color: #e2e8f0;
+}
+
+.ms-hc-compact-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.38;
+}
+
+/* ── Topbar Tips Quick Toggle Button ── */
+#astryx-tips-toggle-btn.astryx-tips-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#astryx-tips-toggle-btn.astryx-tips-btn[data-mode="rich"] {
+  border-color: rgba(245, 158, 11, 0.32);
+  color: var(--text-institutional-primary, #f8fafc);
+}
+
+#astryx-tips-toggle-btn.astryx-tips-btn[data-mode="compact"] {
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #bae6fd;
+}
+
+#astryx-tips-toggle-btn.astryx-tips-btn[data-mode="off"] {
+  opacity: 0.65;
+  color: var(--text-institutional-muted, #94a3b8);
+}
+
+body[data-theme="light"] #astryx-tips-toggle-btn.astryx-tips-btn[data-mode="rich"] {
+  background: rgba(245, 158, 11, 0.10);
+  border-color: rgba(217, 119, 6, 0.36);
+  color: #92400e;
+}
+
+body[data-theme="light"] #astryx-tips-toggle-btn.astryx-tips-btn[data-mode="compact"] {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0369a1;
+}
+
+body[data-theme="light"] #astryx-tips-toggle-btn.astryx-tips-btn[data-mode="off"] {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #64748b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ms-hover-card.ms-hover-card,
+  #ms-hover-card.ms-hover-card.is-visible {
+    transition: opacity 80ms linear !important;
+    transform: none !important;
+  }
+}

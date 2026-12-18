@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
+  <defs>
+    <!-- Background Circle Blue Gradient -->
+    <linearGradient id="bg-circle-grad" x1="10%" y1="10%" x2="90%" y2="90%">
+      <stop offset="0%" stop-color="#0ea5e9" /> <!-- Sky Blue -->
+      <stop offset="40%" stop-color="#2563eb" /> <!-- Royal Blue -->
+      <stop offset="75%" stop-color="#1d4ed8" /> <!-- Deep Blue -->
+      <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0" /> <!-- Fades out diagonally -->
+    </linearGradient>
+
+    <!-- Speed Trail Glow -->
+    <linearGradient id="trail-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+      <stop offset="60%" stop-color="#06b6d4" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#ffffff" />
+    </linearGradient>
+
+    <!-- Bull Shadow/3D Shading Gradient (White/Ice-Blue Shading) -->
+    <linearGradient id="bull-body-grad" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="55%" stop-color="#f1f5f9" />
+      <stop offset="85%" stop-color="#cbd5e1" />
+      <stop offset="100%" stop-color="#94a3b8" />
+    </linearGradient>
+
+    <!-- Subtle Blue Inner shadow for 3D depth -->
+    <linearGradient id="bull-depth-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="100%" stop-color="#bae6fd" />
+    </linearGradient>
+
+    <!-- Arrow 1 (Top-Right) Facet Gradients -->
+    <linearGradient id="arrow-top-grad" x1="0%" y1="100%" x2="80%" y2="0%">
+      <stop offset="0%" stop-color="#15803d" /> <!-- Forest Green -->
+      <stop offset="60%" stop-color="#22c55e" /> <!-- Bright Green -->
+      <stop offset="100%" stop-color="#4ade80" /> <!-- Lime Highlight -->
+    </linearGradient>
+    
+    <linearGradient id="arrow-side-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14532d" />
+      <stop offset="100%" stop-color="#166534" />
+    </linearGradient>
+
+    <!-- Filters for Glow & Shadows -->
+    <filter id="drop-shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="3" dy="6" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.18" />
+    </filter>
+  </defs>
+
+  <!-- BACKGROUND CIRCLE SWEEP WITH GRADIENT AND OUTLINE -->
+  <g filter="url(#drop-shadow)">
+    <!-- Filled Gradient Disc -->
+    <circle cx="250" cy="250" r="150" fill="url(#bg-circle-grad)" />
+    
+    <!-- Outer Blue Circular Sweep Stroke -->
+    <path d="M 390,200 A 150,150 0 1,1 180,370" fill="none" stroke="#2563eb" stroke-width="5" stroke-linecap="round" />
+  </g>
+
+  <!-- SPEED TRAIL / JET STREAM (From Bottom-Left to Center) -->
+  <g opacity="0.85">
+    <!-- Main Jet Stream lines -->
+    <path d="M 100 370 L 220 280" stroke="url(#trail-grad)" stroke-width="6" stroke-linecap="round" />
+    <path d="M 120 380 L 200 310" stroke="url(#trail-grad)" stroke-width="3" stroke-linecap="round" />
+    <path d="M 85 340 L 180 270" stroke="url(#trail-grad)" stroke-width="4" stroke-linecap="round" />
+    
+    <!-- Speed Sparks -->
+    <circle cx="110" cy="355" r="3" fill="#38bdf8" />
+    <circle cx="130" cy="385" r="2" fill="#38bdf8" />
+    <circle cx="150" cy="340" r="2.5" fill="#e0f2fe" />
+    <circle cx="180" cy="315" r="2" fill="#38bdf8" />
+    <circle cx="210" cy="290" r="1.5" fill="#ffffff" />
+  </g>
+
+  <!-- TWO GREEN MOMENTUM ARROWS (3D BEVELLED SHADING) -->
+  <g filter="url(#drop-shadow)">
+    <!-- Lower Breakout Arrow -->
+    <g transform="translate(-10, 20)">
+      <!-- Side Darker Facet (Under-extrusion) -->
+      <path d="M 280 290 Q 320 285 345 240 L 332 245 L 365 210 L 375 245 L 360 242 Q 330 295 280 300 Z" fill="url(#arrow-side-grad)" />
+      <!-- Top Lighter Facet (Main Face) -->
+      <path d="M 280 288 Q 318 283 342 238 L 332 243 L 365 208 L 372 240 L 360 238 Q 328 290 280 295 Z" fill="url(#arrow-top-grad)" />
+    </g>
+
+    <!-- Upper Breakout Arrow -->
+    <g transform="translate(10, -10)">
+      <!-- Side Darker Facet (Under-extrusion) -->
+      <path d="M 330 210 Q 380 190 405 130 L 390 135 L 425 90 L 438 135 L 420 130 Q 390 200 330 220 Z" fill="url(#arrow-side-grad)" />
+      <!-- Top Lighter Facet (Main Face) -->
+      <path d="M 330 208 Q 378 188 402 128 L 390 133 L 425 88 L 435 130 L 420 127 Q 388 195 330 215 Z" fill="url(#arrow-top-grad)" />
+    </g>
+  </g>
+
+  <!-- THE LEAPING BULL (Highly stylized 3D White/Silver Silhouette) -->
+  <g filter="url(#drop-shadow)">
+    <!-- Base shadow layer underneath the bull for lift -->
+    <path d="M 140 295 C 160 275, 185 255, 210 240 C 235 225, 260 200, 280 180 C 300 160, 315 155, 325 160 C 335 165, 332 178, 335 185 C 330 195, 310 215, 290 235 Q 260 260, 220 280 Q 180 300, 140 305 Z" fill="#1d4ed8" opacity="0.2" transform="translate(4, 5)" />
+
+    <!-- Main Bull Body (Beautifully styled organic anatomical curves of a leaping bull) -->
+    <path d="
+      M 130 290 
+      C 145 280, 165 265, 185 255
+      C 195 250, 205 240, 215 230
+      C 225 220, 238 200, 250 185
+      C 260 172, 275 160, 290 155
+      C 300 152, 312 150, 322 155
+      C 328 158, 332 165, 335 172
+      C 338 180, 332 188, 328 192
+      C 320 200, 310 212, 302 225
+      C 295 235, 280 250, 265 260
+      C 250 270, 232 280, 212 288
+      C 192 295, 170 300, 150 302
+      C 140 303, 132 298, 130 290 Z" 
+      fill="url(#bull-body-grad)" />
+
+    <!-- Muscular Shoulder Hump & Chest Highlights -->
+    <path d="M 270 165 C 285 160, 300 155, 310 162 C 315 166, 315 175, 310 182 C 300 192, 285 205, 270 215 Q 260 200, 270 165 Z" fill="url(#bull-depth-grad)" opacity="0.6" />
+
+    <!-- Crisp White Head and Elegant Horns curving upwards -->
+    <!-- Front Horn -->
+    <path d="M 315 156 C 322 140, 318 125, 305 118 C 312 128, 315 142, 312 152 Z" fill="#ffffff" />
+    <!-- Back Horn (shaded) -->
+    <path d="M 308 155 C 314 142, 310 130, 298 124 C 305 132, 307 144, 305 152 Z" fill="#94a3b8" />
+
+    <!-- Forelegs (Bent dynamically in mid-air leap) -->
+    <path d="M 295 210 Q 305 220, 310 235 Q 305 245, 295 235 Q 290 225, 295 210 Z" fill="#ffffff" />
+    <path d="M 280 220 Q 290 230, 292 245 Q 288 252, 280 245 Q 275 235, 280 220 Z" fill="#cbd5e1" />
+
+    <!-- Hind Legs (Extended back in stride) -->
+    <path d="M 160 270 Q 140 282, 120 295 Q 115 292, 122 280 Q 140 268, 160 270 Z" fill="#ffffff" />
+    <path d="M 180 258 Q 160 268, 142 280 Q 138 276, 145 265 Q 162 255, 180 258 Z" fill="#cbd5e1" />
+
+    <!-- Sleek Flowing Tail -->
+    <path d="M 140 285 C 115 290, 95 300, 80 320 C 85 315, 95 308, 110 302" fill="none" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round" />
+    <path d="M 80 320 Q 75 325, 70 335 Q 73 330, 80 320" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
+    <!-- Tail Tuft -->
+    <path d="M 70 335 C 65 340, 60 345, 55 348 C 60 344, 65 340, 70 335 Z" fill="#94a3b8" />
+  </g>
+</svg>

@@ -1,0 +1,102 @@
+/* static/css/market-pulse.css */
+.market-pulse {
+  position: relative;
+  width: 146px;
+  min-height: 146px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  --color-accent-track: rgba(245, 158, 11, 0.15);
+  cursor: pointer;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.market-pulse:hover {
+  transform: scale(1.02);
+  filter: drop-shadow(0 0 12px var(--color-accent));
+}
+
+.market-pulse-ring-wrap {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.market-pulse-svg {
+  width: 120px;
+  height: 120px;
+  display: block;
+}
+
+.market-pulse-info {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  width: 82px;
+  gap: 1px;
+}
+
+.market-pulse-label {
+  font-family: var(--font-mono) !important;
+  font-size: 0.5rem;
+  font-weight: 700;
+  color: var(--color-text-muted, #64748B);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+}
+
+.market-pulse-score {
+  font-family: var(--font-utility);
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: var(--color-text-primary, #F8FAFC);
+  line-height: 1;
+  margin: 1px 0;
+}
+
+.market-pulse-delta {
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.1;
+}
+
+.market-pulse-delta.positive,
+.market-pulse-delta.up {
+  color: var(--color-success, #10B981);
+}
+
+.market-pulse-delta.negative,
+.market-pulse-delta.down {
+  color: var(--color-error, #EF4444);
+}
+
+.market-pulse-delta.flat {
+  color: var(--color-text-muted, #64748B);
+}
+
+.market-pulse-band {
+  font-family: var(--font-mono) !important;
+  font-size: 0.56rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+  line-height: 1.1;
+}

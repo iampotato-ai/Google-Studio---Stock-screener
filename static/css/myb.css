@@ -1,0 +1,1593 @@
+/* ============================================================================
+   Multi-Year Breakout Screener — Dark-Slate Institutional Structural Terminal
+   Scoped strictly to #view-myb. Matches Dashboard, MCS, IPO, and Intraday Pro.
+   ============================================================================ */
+
+#view-myb {
+    --myb-bg: var(--surface-canvas, #0b0f16);
+    --myb-surface: var(--surface-elevated, #0f141c);
+    --myb-surface-2: var(--surface-card, #131922);
+    --myb-surface-hover: var(--surface-hover, #17202c);
+    --myb-border: var(--border-hairline, rgba(148, 163, 184, 0.14));
+    --myb-border-strong: var(--border-strong, rgba(148, 163, 184, 0.24));
+    --myb-text: var(--text-institutional-primary, #f1f5f9);
+    --myb-text-sec: var(--text-institutional-secondary, #cbd5e1);
+    --myb-muted: var(--text-institutional-muted, #94a3b8);
+    --myb-accent: var(--accent-primary, #3b82f6);
+    --myb-blue: var(--accent-primary, #3b82f6);
+    --myb-green: var(--accent-green, #22c55e);
+    --myb-emerald: var(--accent-green, #34d399);
+    --myb-amber: var(--accent-amber, #f59e0b);
+    --myb-red: var(--accent-red, #ef4444);
+    --myb-purple: var(--accent-purple, #a78bfa);
+    --myb-font-sans: var(--font-body, 'Geist', -apple-system, BlinkMacSystemFont, sans-serif);
+    --myb-font-mono: var(--font-tabular, 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace);
+
+    color-scheme: inherit;
+    font-family: var(--myb-font-sans);
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 2px 24px;
+    max-width: 1680px;
+    margin: 0 auto;
+}
+
+/* ── 1. Institutional Header Bar ──────────────────────────────────────────── */
+#view-myb .myb2-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+}
+
+#view-myb .myb2-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 240px;
+}
+
+#view-myb .myb2-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+#view-myb .myb2-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--myb-text);
+    white-space: nowrap;
+}
+
+#view-myb .myb2-meta-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--myb-muted);
+    white-space: nowrap;
+}
+
+#view-myb .myb2-meta-live {
+    color: var(--myb-emerald);
+    font-weight: 600;
+}
+
+#view-myb .myb2-subtitle {
+    font-size: 0.76rem;
+    color: var(--myb-muted);
+    line-height: 1.35;
+}
+
+#view-myb .myb2-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#view-myb .myb2-eval-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+    padding: 2px;
+    transition: border-color 160ms ease;
+}
+
+#view-myb .myb2-eval-group:focus-within {
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+#view-myb .myb2-eval-input {
+    width: 142px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--myb-text);
+    font-family: var(--myb-font-mono);
+    font-size: 0.75rem;
+    padding: 5px 8px;
+    text-transform: uppercase;
+}
+
+#view-myb .myb2-eval-input::placeholder {
+    color: var(--myb-muted);
+    text-transform: none;
+    font-family: var(--myb-font-sans);
+}
+
+/* Shared Buttons */
+#view-myb .myb2-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 7px;
+    border: 1px solid var(--myb-border);
+    background: var(--myb-surface-2);
+    color: var(--myb-text-sec);
+    font-family: var(--myb-font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+#view-myb .myb2-btn:hover:not(:disabled) {
+    background: var(--myb-surface-hover);
+    border-color: var(--myb-border-strong);
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+#view-myb .myb2-btn-eval {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--myb-accent);
+    border-radius: 5px;
+}
+
+#view-myb .myb2-btn-eval:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.24);
+    color: #e0f2fe;
+}
+
+#view-myb .myb2-btn-primary {
+    background: var(--myb-blue);
+    border-color: rgba(96, 165, 250, 0.45);
+    color: #ffffff;
+}
+
+#view-myb .myb2-btn-primary:hover:not(:disabled) {
+    background: #2563eb;
+    border-color: #60a5fa;
+    color: #ffffff;
+}
+
+#view-myb .myb2-btn-danger {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.38);
+    color: #fca5a5;
+}
+
+#view-myb .myb2-btn-danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.24);
+    color: #ffffff;
+}
+
+#view-myb .myb2-btn-armed {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.42);
+    color: #4ade80;
+}
+
+#view-myb .myb2-btn-sm {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 0.72rem;
+}
+
+#view-myb .myb2-spinner {
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: myb2Spin 0.7s linear infinite;
+    display: inline-block;
+}
+
+@keyframes myb2Spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ── 2. Compact 6-Tile KPI Strip ──────────────────────────────────────────── */
+#view-myb .myb2-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+#view-myb .myb2-kpi-cell {
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-right: 1px solid var(--myb-border);
+    min-width: 0;
+}
+
+#view-myb .myb2-kpi-cell:last-child {
+    border-right: none;
+}
+
+#view-myb .myb2-kpi-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--myb-muted);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-myb .myb2-kpi-val {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-kpi-sub {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.69rem;
+    color: var(--myb-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── 3. Zero-Scrollbar Spotlight Rail (Retests · Coils · Secular · Conv) ─── */
+#view-myb .myb2-spotlight-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+    min-width: 0;
+}
+
+#view-myb .myb2-rail-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+
+#view-myb .myb2-rail-tab {
+    border: none;
+    background: transparent;
+    color: var(--myb-muted);
+    font-family: var(--myb-font-sans);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+#view-myb .myb2-rail-tab:hover {
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-rail-tab.active {
+    background: var(--myb-surface-2);
+    color: var(--myb-text);
+    box-shadow: inset 0 0 0 1px var(--myb-border-strong);
+}
+
+#view-myb .myb2-rail-shell {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+#view-myb .myb2-rail-shell::before,
+#view-myb .myb2-rail-shell::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 28px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+
+#view-myb .myb2-rail-shell::before {
+    left: 0;
+    background: linear-gradient(90deg, var(--myb-surface) 0%, transparent 100%);
+}
+
+#view-myb .myb2-rail-shell::after {
+    right: 0;
+    background: linear-gradient(270deg, var(--myb-surface) 0%, transparent 100%);
+}
+
+#view-myb .myb2-rail-shell.can-scroll-left::before { opacity: 1; }
+#view-myb .myb2-rail-shell.can-scroll-right::after { opacity: 1; }
+
+#view-myb .myb2-rail-track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 2px 4px;
+    width: 100%;
+    cursor: grab;
+}
+
+#view-myb .myb2-rail-track:active {
+    cursor: grabbing;
+}
+
+#view-myb .myb2-rail-track::-webkit-scrollbar {
+    display: none;
+}
+
+#view-myb .myb2-rail-nav {
+    position: absolute;
+    z-index: 3;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--myb-border-strong);
+    background: var(--surface-sticky-header, rgba(15, 20, 28, 0.94));
+    color: var(--myb-text-sec);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease, background-color 150ms ease;
+}
+
+#view-myb .myb2-rail-nav:hover {
+    background: var(--myb-surface-hover);
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-rail-prev { left: 2px; }
+#view-myb .myb2-rail-next { right: 2px; }
+
+#view-myb .myb2-rail-shell.can-scroll-left .myb2-rail-prev,
+#view-myb .myb2-rail-shell.can-scroll-right .myb2-rail-next {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+#view-myb .myb2-spot-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    background: var(--myb-surface-2);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+#view-myb .myb2-spot-card:hover {
+    background: var(--myb-surface-hover);
+    border-color: rgba(56, 189, 248, 0.42);
+}
+
+#view-myb .myb2-spot-card.active {
+    border-color: var(--myb-accent);
+    background: rgba(56, 189, 248, 0.08);
+}
+
+#view-myb .myb2-spot-sym {
+    font-family: var(--myb-font-mono);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-spot-metric {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+#view-myb .myb2-spot-sub {
+    font-family: var(--myb-font-mono);
+    font-size: 0.68rem;
+    color: var(--myb-muted);
+}
+
+/* ── 4. Collapsible Sector Breakout Cluster & Base-Vintage Map ────────────── */
+#view-myb .myb2-sector-panel {
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+#view-myb .myb2-sector-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 150ms ease;
+}
+
+#view-myb .myb2-sector-header:hover {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+#view-myb .myb2-sector-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+#view-myb .myb2-sector-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--myb-text);
+    white-space: nowrap;
+}
+
+#view-myb .myb2-sector-summary {
+    font-size: 0.72rem;
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--myb-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-myb .myb2-sector-header-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+#view-myb .myb2-sector-body {
+    padding: 0 14px 12px;
+    border-top: 1px solid var(--myb-border);
+}
+
+#view-myb .myb2-sector-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+    gap: 8px;
+    padding-top: 10px;
+}
+
+#view-myb .myb2-sector-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 11px;
+    background: var(--myb-surface-2);
+    border: 1px solid var(--myb-border);
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+#view-myb .myb2-sector-tile:hover {
+    background: var(--myb-surface-hover);
+    border-color: var(--myb-border-strong);
+}
+
+#view-myb .myb2-sector-tile.active {
+    border-color: var(--myb-accent);
+    background: rgba(56, 189, 248, 0.08);
+}
+
+#view-myb .myb2-sector-tile-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+#view-myb .myb2-sector-name {
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: var(--myb-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-myb .myb2-sector-count {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--myb-accent);
+    flex-shrink: 0;
+}
+
+#view-myb .myb2-sector-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    color: var(--myb-muted);
+}
+
+#view-myb .myb2-sector-bar {
+    height: 4px;
+    background: rgba(148, 163, 184, 0.14);
+    border-radius: 2px;
+    overflow: hidden;
+    display: flex;
+}
+
+/* ── 5. Scan Progress Banner ──────────────────────────────────────────────── */
+#view-myb .myb2-progress {
+    padding: 9px 14px;
+    background: var(--myb-surface);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#view-myb .myb2-progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.74rem;
+    color: var(--myb-text-sec);
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-myb .myb2-progress-track {
+    width: 100%;
+    height: 4px;
+    background: rgba(148, 163, 184, 0.14);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+#view-myb .myb2-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--myb-accent);
+    transition: width 160ms ease;
+}
+
+/* ── 6. Unified Control Rail & Collapsible Advanced Filters ───────────────── */
+#view-myb .myb2-control-rail {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+}
+
+#view-myb .myb2-seg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+}
+
+#view-myb .myb2-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: transparent;
+    color: var(--myb-muted);
+    font-family: var(--myb-font-sans);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+#view-myb .myb2-seg-btn:hover {
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-seg-btn.active {
+    background: var(--myb-surface-2);
+    color: var(--myb-text);
+    box-shadow: inset 0 0 0 1px var(--myb-border-strong);
+}
+
+#view-myb .myb2-seg-cnt {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.67rem;
+    color: var(--myb-muted);
+}
+
+#view-myb .myb2-seg-btn.active .myb2-seg-cnt {
+    color: var(--myb-accent);
+}
+
+#view-myb .myb2-rail-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--myb-border);
+    flex-shrink: 0;
+}
+
+#view-myb .myb2-tools-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    flex-wrap: wrap;
+}
+
+#view-myb .myb2-search-input {
+    width: 158px;
+    height: 30px;
+    padding: 0 10px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+    color: var(--myb-text);
+    font-size: 0.75rem;
+    font-family: var(--myb-font-sans);
+    outline: none;
+    transition: border-color 150ms ease;
+}
+
+#view-myb .myb2-search-input:focus {
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+#view-myb .myb2-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--myb-border);
+    background: var(--myb-bg);
+    color: var(--myb-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 140ms ease;
+}
+
+#view-myb .myb2-toggle-btn:hover {
+    color: var(--myb-text);
+    border-color: var(--myb-border-strong);
+}
+
+#view-myb .myb2-toggle-btn.active {
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.35);
+    color: var(--myb-emerald);
+}
+
+#view-myb .myb2-adv-drawer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+}
+
+#view-myb .myb2-adv-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#view-myb .myb2-adv-label {
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: var(--myb-muted);
+    white-space: nowrap;
+}
+
+#view-myb .myb2-select,
+#view-myb .myb2-date-input {
+    height: 28px;
+    padding: 0 8px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 6px;
+    color: var(--myb-text);
+    font-size: 0.73rem;
+    font-family: var(--myb-font-sans);
+    outline: none;
+    color-scheme: inherit;
+}
+
+#view-myb .myb2-select:focus,
+#view-myb .myb2-date-input:focus {
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+/* ── 7. Main Split-Pane Workspace (Table Left + Docked Base Inspector Right) */
+#view-myb .myb2-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    gap: 12px;
+    align-items: start;
+}
+
+#view-myb .myb2-table-card {
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+#view-myb .myb2-table-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--myb-border);
+    font-size: 0.73rem;
+    color: var(--myb-muted);
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-myb .myb2-table-status strong {
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-kbd-hint {
+    font-size: 0.69rem;
+    color: var(--myb-muted);
+}
+
+#view-myb .myb2-table-wrap {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: calc(100vh - 220px);
+    min-height: 460px;
+    color-scheme: inherit;
+}
+
+/* Dark 6px custom scrollbars (guarded for Chromium 121+) */
+#view-myb .myb2-table-wrap::-webkit-scrollbar,
+#view-myb .myb2-insp-body::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+#view-myb .myb2-table-wrap::-webkit-scrollbar-track,
+#view-myb .myb2-insp-body::-webkit-scrollbar-track {
+    background: var(--myb-bg);
+}
+
+#view-myb .myb2-table-wrap::-webkit-scrollbar-thumb,
+#view-myb .myb2-insp-body::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.24);
+    border-radius: 3px;
+}
+
+#view-myb .myb2-table-wrap::-webkit-scrollbar-thumb:hover,
+#view-myb .myb2-insp-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.42);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    #view-myb .myb2-table-wrap,
+    #view-myb .myb2-insp-body {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(148, 163, 184, 0.28) #0b0f16;
+    }
+}
+
+#view-myb .myb2-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.77rem;
+}
+
+#view-myb .myb2-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--myb-surface-2);
+    border-bottom: 1px solid var(--myb-border-strong);
+    padding: 9px 10px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: var(--myb-muted);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: color 140ms ease;
+}
+
+#view-myb .myb2-table thead th:hover {
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-table thead th.sorted {
+    color: var(--myb-accent);
+}
+
+#view-myb .myb2-table tbody tr {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    cursor: pointer;
+    transition: background-color 120ms ease;
+}
+
+#view-myb .myb2-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.028);
+}
+
+#view-myb .myb2-table tbody tr.selected {
+    background: rgba(56, 189, 248, 0.09);
+    box-shadow: inset 2px 0 0 var(--myb-accent);
+}
+
+#view-myb .myb2-table td {
+    padding: 8px 10px;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+#view-myb .myb2-num {
+    text-align: right;
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-myb .myb2-sym-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 155px;
+    max-width: 230px;
+}
+
+#view-myb .myb2-sym-top {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+}
+
+#view-myb .myb2-sym-name {
+    font-family: var(--myb-font-mono);
+    font-size: 0.81rem;
+    font-weight: 700;
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-sym-mcap {
+    font-family: var(--myb-font-mono);
+    font-size: 0.67rem;
+    color: var(--myb-muted);
+}
+
+#view-myb .myb2-sym-sub {
+    font-size: 0.69rem;
+    color: var(--myb-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#view-myb .myb2-ce-line {
+    font-family: var(--myb-font-mono);
+    font-size: 0.66rem;
+    color: var(--myb-muted);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+#view-myb .myb2-ce-hit {
+    color: var(--myb-accent);
+    font-weight: 600;
+}
+
+#view-myb .myb2-ce-ep { color: var(--myb-emerald); font-weight: 600; }
+#view-myb .myb2-ce-bs { color: var(--myb-amber); font-weight: 600; }
+
+#view-myb .myb2-stage-txt {
+    font-family: var(--myb-font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+#view-myb .myb2-stage-sub {
+    font-family: var(--myb-font-mono);
+    font-size: 0.66rem;
+    color: var(--myb-muted);
+}
+
+#view-myb .myb2-qbar-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
+#view-myb .myb2-qbar {
+    width: 38px;
+    height: 4px;
+    background: rgba(148, 163, 184, 0.16);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+#view-myb .myb2-qbar-fill {
+    height: 100%;
+    border-radius: 2px;
+}
+
+/* ── 8. Docked Right Base Inspector (420px Sticky Split-Pane) ─────────────── */
+#view-myb .myb2-inspector {
+    position: sticky;
+    top: 72px;
+    background: var(--myb-surface);
+    border: 1px solid var(--myb-border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 96px);
+    overflow: hidden;
+}
+
+#view-myb .myb2-insp-header {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--myb-border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--myb-surface-2);
+}
+
+#view-myb .myb2-insp-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+#view-myb .myb2-insp-sym {
+    font-family: var(--myb-font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-insp-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+#view-myb .myb2-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid var(--myb-border);
+    background: var(--myb-bg);
+    color: var(--myb-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 140ms ease;
+}
+
+#view-myb .myb2-icon-btn:hover {
+    color: var(--myb-text);
+    border-color: var(--myb-border-strong);
+}
+
+#view-myb .myb2-insp-price-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-myb .myb2-insp-price {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-insp-meta {
+    font-size: 0.71rem;
+    color: var(--myb-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+#view-myb .myb2-insp-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 6px 10px;
+    background: var(--myb-bg);
+    border-bottom: 1px solid var(--myb-border);
+}
+
+#view-myb .myb2-insp-tab {
+    height: 28px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--myb-muted);
+    font-family: var(--myb-font-sans);
+    font-size: 0.73rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+#view-myb .myb2-insp-tab:hover {
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-insp-tab.active {
+    background: var(--myb-surface-2);
+    color: var(--myb-text);
+    box-shadow: inset 0 0 0 1px var(--myb-border-strong);
+}
+
+#view-myb .myb2-insp-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color-scheme: inherit;
+}
+
+#view-myb .myb2-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 11px;
+    border-bottom: 1px solid var(--myb-border);
+}
+
+#view-myb .myb2-section:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+#view-myb .myb2-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+#view-myb .myb2-section-title {
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: var(--myb-text-sec);
+    letter-spacing: 0.01em;
+}
+
+/* Weekly/Monthly Structural Base Chart */
+#view-myb .myb2-chart-box {
+    position: relative;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 8px;
+    padding: 8px 8px 4px;
+    min-height: 176px;
+    display: flex;
+    flex-direction: column;
+}
+
+#view-myb .myb2-chart-readout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.67rem;
+    color: var(--myb-muted);
+    min-height: 16px;
+    margin-bottom: 4px;
+}
+
+#view-myb .myb2-chart-svg {
+    width: 100%;
+    height: 148px;
+    display: block;
+}
+
+#view-myb .myb2-tf-switch {
+    display: inline-flex;
+    gap: 2px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 5px;
+    padding: 2px;
+}
+
+#view-myb .myb2-tf-btn {
+    border: none;
+    background: transparent;
+    color: var(--myb-muted);
+    font-family: var(--myb-font-mono);
+    font-size: 0.67rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+#view-myb .myb2-tf-btn.active {
+    background: var(--myb-surface-2);
+    color: var(--myb-accent);
+}
+
+/* Measured-Move Target Grid */
+#view-myb .myb2-kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+#view-myb .myb2-kv-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#view-myb .myb2-kv-cell {
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+#view-myb .myb2-kv-label {
+    font-size: 0.66rem;
+    color: var(--myb-muted);
+    font-weight: 600;
+}
+
+#view-myb .myb2-kv-val {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-kv-sub {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.66rem;
+    color: var(--myb-muted);
+}
+
+/* Live 1R Position Sizer */
+#view-myb .myb2-sizer-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+#view-myb .myb2-input-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#view-myb .myb2-input-label {
+    font-size: 0.66rem;
+    color: var(--myb-muted);
+    font-weight: 600;
+}
+
+#view-myb .myb2-num-input {
+    height: 30px;
+    padding: 0 8px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 6px;
+    color: var(--myb-text);
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.78rem;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#view-myb .myb2-num-input:focus {
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+#view-myb .myb2-anchor-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+}
+
+#view-myb .myb2-anchor-btn {
+    border: 1px solid var(--myb-border);
+    background: var(--myb-bg);
+    color: var(--myb-muted);
+    font-size: 0.67rem;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: center;
+    white-space: nowrap;
+}
+
+#view-myb .myb2-anchor-btn.active {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--myb-accent);
+}
+
+/* 5-Factor Quality Breakdown */
+#view-myb .myb2-factor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+#view-myb .myb2-factor-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#view-myb .myb2-factor-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 0.72rem;
+}
+
+#view-myb .myb2-factor-name {
+    color: var(--myb-text-sec);
+    font-weight: 600;
+}
+
+#view-myb .myb2-factor-pts {
+    font-family: var(--myb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.71rem;
+    color: var(--myb-muted);
+}
+
+#view-myb .myb2-factor-track {
+    height: 5px;
+    background: rgba(148, 163, 184, 0.14);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+#view-myb .myb2-factor-fill {
+    height: 100%;
+    border-radius: 3px;
+}
+
+#view-myb .myb2-diag-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+#view-myb .myb2-diag-item {
+    font-size: 0.72rem;
+    line-height: 1.4;
+    padding: 6px 9px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 6px;
+    color: var(--myb-text-sec);
+}
+
+/* Cross-Engine Matrix & News */
+#view-myb .myb2-ce-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+#view-myb .myb2-ce-card {
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+#view-myb .myb2-ce-card.clickable {
+    cursor: pointer;
+}
+
+#view-myb .myb2-ce-card.clickable:hover {
+    border-color: rgba(56, 189, 248, 0.45);
+}
+
+#view-myb .myb2-news-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#view-myb .myb2-news-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 9px;
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--myb-text-sec);
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+#view-myb .myb2-news-item:hover {
+    border-color: var(--myb-border-strong);
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-news-meta {
+    font-family: var(--myb-font-mono);
+    font-size: 0.65rem;
+    color: var(--myb-muted);
+}
+
+/* Embedded AI Institutional Breakout Thesis */
+#view-myb .myb2-thesis-block {
+    background: var(--myb-bg);
+    border: 1px solid var(--myb-border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+#view-myb .myb2-thesis-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--myb-accent);
+    letter-spacing: 0.02em;
+}
+
+#view-myb .myb2-thesis-text {
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--myb-text-sec);
+    margin: 0;
+}
+
+/* Sticky 4-Action Footer */
+#view-myb .myb2-insp-footer {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 9px 12px;
+    background: var(--myb-surface-2);
+    border-top: 1px solid var(--myb-border);
+}
+
+#view-myb .myb2-insp-footer .myb2-btn {
+    padding: 0 6px;
+    font-size: 0.72rem;
+    height: 31px;
+}
+
+/* Drawer Backdrop for <1280px */
+#view-myb .myb2-drawer-backdrop {
+    display: none;
+}
+
+#view-myb .myb2-mobile-close {
+    display: none;
+}
+
+/* Skeleton & Empty States */
+#view-myb .myb2-skel {
+    height: 14px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, rgba(148,163,184,0.08) 25%, rgba(148,163,184,0.16) 50%, rgba(148,163,184,0.08) 75%);
+    background-size: 200% 100%;
+    animation: myb2Shimmer 1.3s ease infinite;
+}
+
+@keyframes myb2Shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+#view-myb .myb2-empty {
+    padding: 40px 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--myb-muted);
+    font-size: 0.8rem;
+}
+
+/* ── Responsive Breakpoints ───────────────────────────────────────────────── */
+@media (max-width: 1279px) {
+    #view-myb .myb2-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #view-myb .myb2-inspector {
+        position: fixed;
+        top: 64px;
+        right: 12px;
+        bottom: 12px;
+        width: min(420px, calc(100vw - 24px));
+        max-height: none;
+        z-index: 60;
+        transform: translateX(115%);
+        transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.6);
+    }
+
+    #view-myb .myb2-inspector.drawer-open {
+        transform: translateX(0);
+    }
+
+    #view-myb .myb2-drawer-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: var(--surface-overlay, rgba(2, 6, 23, 0.62));
+        z-index: 55;
+    }
+
+    #view-myb .myb2-mobile-close {
+        display: inline-flex;
+    }
+
+    #view-myb .myb2-kpi-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #view-myb .myb2-kpi-cell:nth-child(3) {
+        border-right: none;
+    }
+
+    #view-myb .myb2-kpi-cell:nth-child(-n+3) {
+        border-bottom: 1px solid var(--myb-border);
+    }
+}
+
+@media (max-width: 767px) {
+    #view-myb .myb2-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #view-myb .myb2-spotlight-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #view-myb .myb2-tools-right {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    #view-myb .myb2-search-input {
+        flex: 1;
+    }
+}

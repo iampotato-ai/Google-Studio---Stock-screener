@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-11-10T07:56:41.861Z",
+  "specification": {
+    "path": "/app/applet/docs/momentumscan.architecture.json",
+    "sha256": "cea35819533e08d9e1072582d546271cd7af9ef2ed7c79e5e114232aea8b8bd9",
+    "bytes": 9635
+  },
+  "artifact": {
+    "path": "/app/applet/public/archify-momentumscan.html",
+    "sha256": "5f624731aab8827d87b641fa3003504330254e89d1b5b37697c54c092a33f1f1",
+    "bytes": 885438
+  },
+  "stages": {
+    "validate": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": null,
+      "command": [
+        "/usr/local/bin/node",
+        "/tmp/archify/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/app/applet/docs/momentumscan.architecture.json",
+        "/app/applet/public/archify-momentumscan.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "deliver",
+        "receiptId": "d236632a-2575-4fe8-9a17-d0c57d07349c",
+        "stage": "render",
+        "type": "architecture",
+        "input": "/app/applet/docs/momentumscan.architecture.json",
+        "output": "/app/applet/public/archify-momentumscan.html",
+        "error": "Architecture layout validation failed:\n- Component \"alert_channels\" is not wrapped by boundary \"MomentumScan Application Runtime (Express + Python ML + Cloud SQL)\" but sits inside its frame — move it outside the frame, place the wrapped members in one compact axis-aligned cluster (no empty bay for a non-member), or add it to wraps only when it truly belongs there.",
+        "diagnostics": [
+          {
+            "code": "layout/boundary-encloses-non-member",
+            "severity": "error",
+            "message": "Component \"alert_channels\" is not wrapped by boundary \"MomentumScan Application Runtime (Express + Python ML + Cloud SQL)\" but sits inside its frame — move it outside the frame, place the wrapped members in one compact axis-aligned cluster (no empty bay for a non-member), or add it to wraps only when it truly belongs there.",
+            "subject": {
+              "diagramType": "architecture",
+              "boundary": {
+                "kind": "region",
+                "label": "MomentumScan Application Runtime (Express + Python ML + Cloud SQL)",
+                "wraps": [
+                  "screener_svc",
+                  "ep_engine",
+                  "bull_snort_svc",
+                  "ipo_deals_svc",
+                  "cloud_sql",
+                  "json_stores",
+                  "express_api"
+                ]
+              },
+              "component": "alert_channels"
+            },
+            "evidence": {
+              "bounds": {
+                "x": 323,
+                "y": 36,
+                "width": 826,
+                "height": 660
+              },
+              "component": {
+                "id": "alert_channels",
+                "type": "external",
+                "label": "WhatsApp & Telegram",
+                "x": 656,
+                "y": 602,
+                "width": 162,
+                "height": 74,
+                "row": 3,
+                "col": 2
+              }
+            },
+            "supportedFixes": [
+              "move \"alert_channels\" outside the boundary frame",
+              "reposition the wrapped members into one compact axis-aligned cluster (no empty bay) that leaves non-members outside"
+            ]
+          }
+        ],
+        "provenance": "failed",
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      },
+      "execution": "embedded-in-deliver"
+    },
+    "deliver": {
+      "status": "not-run",
+      "execution": "blocked-by-validate"
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "layout/boundary-encloses-non-member",
+      "severity": "error",
+      "message": "Component \"alert_channels\" is not wrapped by boundary \"MomentumScan Application Runtime (Express + Python ML + Cloud SQL)\" but sits inside its frame — move it outside the frame, place the wrapped members in one compact axis-aligned cluster (no empty bay for a non-member), or add it to wraps only when it truly belongs there.",
+      "subject": {
+        "diagramType": "architecture",
+        "boundary": {
+          "kind": "region",
+          "label": "MomentumScan Application Runtime (Express + Python ML + Cloud SQL)",
+          "wraps": [
+            "screener_svc",
+            "ep_engine",
+            "bull_snort_svc",
+            "ipo_deals_svc",
+            "cloud_sql",
+            "json_stores",
+            "express_api"
+          ]
+        },
+        "component": "alert_channels"
+      },
+      "evidence": {
+        "bounds": {
+          "x": 323,
+          "y": 36,
+          "width": 826,
+          "height": 660
+        },
+        "component": {
+          "id": "alert_channels",
+          "type": "external",
+          "label": "WhatsApp & Telegram",
+          "x": 656,
+          "y": 602,
+          "width": 162,
+          "height": 74,
+          "row": 3,
+          "col": 2
+        }
+      },
+      "supportedFixes": [
+        "move \"alert_channels\" outside the boundary frame",
+        "reposition the wrapped members into one compact axis-aligned cluster (no empty bay) that leaves non-members outside"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/app/applet/public/review-2/archify-momentumscan.finalize.json",
+    "summaryReceipt": "/app/applet/public/review-2/archify-momentumscan.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "validate",
+  "finishedAt": "2026-11-10T07:56:42.766Z",
+  "durationMs": 905,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-10T07:49:50.554Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

@@ -1,0 +1,26 @@
+<header class="landing-header">
+  <div class="container header-container">
+    <!-- Zone 1: Single-line Brand Wordmark -->
+    <a href="/" class="logo-link" aria-label="MomentumScan Home">
+      <img src="{{ url_for('static', filename='img/logo_bull.svg') }}" alt="" class="logo-mark" width="24" height="24" />
+      <span class="logo-wordmark sk-chrome-text sk-chrome-text--brand"><span class="sk-chrome-ink">Momentum</span><span class="sk-chrome-ink sk-chrome-ink--accent">Scan</span></span>
+    </a>
+
+    <!-- Zone 2: 4 Clean Single-Line Navigation Anchors -->
+    <nav class="landing-nav" aria-label="Primary Navigation">
+      <a href="#metrics-strip" class="nav-link">Breadth Proof</a>
+      <a href="#scan-gallery-section" class="nav-link">Live Engines</a>
+      <a href="#market-intel-bento" class="nav-link">Market Pulse</a>
+      <a href="#workflow-section" class="nav-link">Routine</a>
+    </nav>
+
+    <!-- Zone 3: Auth & Primary Action -->
+    <div class="header-actions" style="display: flex; align-items: center; gap: 10px;">
+      <div id="firebase-auth-container" class="ms-auth-container ms-auth-landing"></div>
+      <a href="/dashboard" class="btn btn-primary header-cta">
+        <span>Open Terminal</span>
+        <i data-lucide="arrow-right" style="width: 14px; height: 14px;"></i>
+      </a>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,496 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 1. User & Authentication
+model User {
+  id           Int      @id @default(autoincrement())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+}
+
+// 2. Watchlist & Organization
+model Watchlist {
+  id         String             @id
+  name       String
+  isFavorite Boolean            @default(false)
+  isFlagged  Boolean            @default(false)
+  flagColor  String?
+  position   Int                @default(0)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  sections   WatchlistSection[]
+}
+
+model WatchlistSection {
+  id          String          @id
+  watchlistId String?
+  watchlist   Watchlist?      @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  name        String
+  position    Int             @default(0)
+  items       WatchlistItem[]
+}
+
+model WatchlistItem {
+  id        Int              @id @default(autoincrement())
+  sectionId String
+  section   WatchlistSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  ticker    String
+  position  Int              @default(0)
+
+  @@unique([sectionId, ticker])
+}
+
+// 3. Trade Journal
+model TradeJournal {
+  id         String  @id
+  ticker     String
+  name       String
+  date       String
+  setupLabel String
+  swingband  String
+  entry      Float
+  stop       Float
+  target1    Float
+  target2    Float
+  target3    Float
+  riskAmount Float
+  qty        Int
+  status     String  // "open", "partial", "hit-t1", "hit-t2", "hit-t3", "stopped", "manual-exit", "CLOSED"
+  exitPrice  Float?
+  exitDate   String?
+  pnl        Float?
+  rAchieved  Float?
+  notes      String?
+}
+
+// 4. Market Breadth History
+model BreadthHistory {
+  date          String @id // Format YYYY-MM-DD
+  time          String?
+  advances      Int
+  declines      Int
+  unchanged     Int
+  pctSma21      Float
+  pctSma50      Float
+  pct52High     Float
+  avgRecommend  Float
+  regimeScore   Int
+  regimeBand    String
+}
+
+model FearGreedHistory {
+  date            String   @id // Format YYYY-MM-DD
+  time            String?
+  score           Int
+  label           String
+  momentumScore   Float?
+  strengthScore   Float?
+  breadthScore    Float?
+  volatilityScore Float?
+  adScore         Float?
+  calculatedAt    DateTime @default(now())
+}
+
+// 5. Kronos AI Forecasts
+model KronosForecast {
+  id          Int      @id @default(autoincrement())
+  ticker      String
+  generatedAt DateTime
+  predLen     Int
+  forecastJson String  // JSON serialized string
+  lastClose   Float
+  modelType   String   @default("kronos")
+
+  @@index([ticker])
+}
+
+// 6. RRG (Relative Rotation Graph) History
+model RrgHistory {
+  id             Int      @id @default(autoincrement())
+  week           String
+  sector         String
+  jdkRs          Float
+  jdkRsMomentum  Float
+  score          Int
+  quadrant       String  // "Leading", "Weakening", "Lagging", "Improving"
+  snappedAt      DateTime
+
+  @@unique([week, sector])
+}
+
+// 7. Technical Pattern Cache & Signals
+model PatternCache {
+  ticker        String   @id
+  generatedAt   DateTime
+  patternName   String?
+  patternGrade  String?
+  patternDesc   String?
+  candlestickJson String? // JSON serialized candlestick data
+  patternBias   Float    @default(0.0)
+  maxDownVol10  Float?
+  volumeSma50   Float?
+}
+
+model PatternSignal {
+  id          Int      @id @default(autoincrement())
+  ticker      String
+  timeframe   String   @default("D")
+  signalType  String   // "candle" | "chart"
+  pattern     String
+  direction   Int      // 100 bullish, -100 bearish
+  confidence  Float?
+  description String?
+  detectedAt  DateTime
+  barDate     String?  // ISO date
+
+  @@index([ticker, detectedAt])
+}
+
+// 8. IPO Hub & Cache
+model IpoListing {
+  ticker       String   @id
+  companyName  String
+  listingDate  String   // YYYY-MM-DD
+  issuePrice   Float?
+  listingOpen  Float?
+  listingClose Float?
+  exchange     String   @default("NSE")
+  sector       String?
+  issueSizeCr  Float?
+  lotSize      Int?
+  gmpAtListing Float?
+  addedAt      DateTime @default(now())
+}
+
+model IpoMetricsCache {
+  ticker               String   @id
+  companyName          String
+  listingDate          String
+  exchange             String
+  sector               String?
+  issuePrice           Float?
+  listingOpen          Float?
+  listingClose         Float?
+  issueSizeCr          Float?
+  lotSize              Int?
+  gmpAtListing         Float?
+  listingGainPct       Float?
+  currentVsIssuePct    Float?
+  currentVsListingPct  Float?
+  daysSinceListing     Int
+  rvolRatio            Float?
+  aboveListingHigh     Int?
+  drawdownFromAth      Float?
+  swingScore           Int?
+  patternName          String?
+  momentumPhase        String?  // "HOT", "STABLE", "FADING", "BROKEN"
+  currentPrice         Float?
+  volume               Float?
+  changePct            Float?
+  dayLow               Float?
+  dayHigh              Float?
+  isBlueBar            Int      @default(0)
+  isGreenBar           Int      @default(0)
+  isOrangeBar          Int      @default(0)
+  cachedAt             DateTime
+
+  @@index([momentumPhase])
+}
+
+// 9. Historical Price & Indicator Logs
+model DailyBar {
+  id              Int      @id @default(autoincrement())
+  symbol          String
+  exchange        String
+  tradeDate       String   // YYYY-MM-DD
+  open            Float?
+  high            Float?
+  low             Float?
+  close           Float?
+  volume          Int?
+  deliveryQty     Int?
+  deliveryPct     Float?
+  turnover        Float?
+  prevClose       Float?
+  gapPct          Float?
+  closeLoc        Float?   // (close - low) / (high - low)
+  atr14           Float?
+  relVolume20     Float?
+  relVolume50     Float?
+  priceChangePct  Float?
+  intradayRangePct Float?
+
+  @@unique([symbol, exchange, tradeDate])
+  @@index([symbol, tradeDate])
+  @@index([tradeDate])
+}
+
+// 10. Fundamentals (Earnings Reports)
+model Fundamental {
+  id                        Int      @id @default(autoincrement())
+  symbol                    String
+  exchange                  String
+  resultDate                String
+  quarter                   String   // e.g. "Q1FY26"
+  revenue                   Float?
+  revenueYoyPct             Float?
+  revenueQoqPct             Float?
+  netProfit                 Float?
+  netProfitYoyPct           Float?
+  ebitda                    Float?
+  ebitdaMargin              Float?
+  eps                       Float?
+  epsYoyPct                 Float?
+  guidanceText              String?
+  surpriseType              String?  // "BLOWOUT", "BEAT", etc.
+  consecutiveQuartersGrowth Int?
+  source                    String?
+
+  @@unique([symbol, exchange, quarter])
+}
+
+// 11. Corporate Actions & Market Events
+model CorporateEvent {
+  id                 Int      @id @default(autoincrement())
+  symbol             String
+  exchange           String
+  eventDate          String
+  eventType          String?
+  headline           String?
+  sentiment          Int?     // Numeric sentiment scale
+  catalystScore      Float?
+  source             String?
+  rawUrl             String?
+  nlpSentimentScore  Float?
+  nlpCategory        String?
+  summary            String?
+  impactMagnitude    Float?
+
+  @@index([symbol, eventDate])
+}
+
+model MarketEvent {
+  id                  Int      @id @default(autoincrement())
+  symbol              String
+  externalId          String   @unique
+  eventType           String   // EARNINGS, DIVIDEND, SPLIT, BULK_DEAL, INSIDER
+  eventDate           String
+  title               String
+  details             String?
+  ratio               String?  // for splits
+  amount              Float?   // for dividends
+  sentiment           String?  // "Positive", "Negative", "Neutral"
+  sentimentConfidence Float?
+  importance          String?  // "Low", "Medium", "High", "Critical"
+  catalystScore       Float?
+  whyItMatters        String?
+  aiVersion           String   @default("v1")
+  uniqueHash          String   @unique
+  source              String   @default("NSE")
+  insertedAt          DateTime @default(now())
+
+  @@index([symbol, eventDate])
+  @@index([eventType])
+}
+
+// 12. Momentum Score Tracking
+model MomentumScore {
+  id                  Int      @id @default(autoincrement())
+  symbol              String
+  exchange            String   @default("NSE")
+  date                String
+  totalScore          Int
+  technicalScore      Int      // 0-30
+  fundamentalScore    Int      // 0-25
+  momentumScore       Int      // 0-20
+  institutionalScore  Int      // 0-15
+  riskLiquidityScore  Int      // 0-10
+  badges              String   // Stringified JSON array of strings
+  checklistData       String?  // Stringified JSON array of checklists
+  calculatedAt        DateTime @default(now())
+
+  @@unique([symbol, exchange, date])
+  @@index([date])
+  @@index([totalScore])
+}
+
+// 13. Market Intelligence Ingestion Models
+model NewsArticle {
+  id                  Int      @id @default(autoincrement())
+  symbol              String
+  externalId          String   @unique
+  title               String
+  url                 String   @unique
+  summary             String?
+  source              String?
+  sentiment           String?
+  sentimentConfidence Float?
+  importance          String?
+  whyItMatters        String?
+  aiVersion           String   @default("v1")
+  publishedAt         DateTime
+  insertedAt          DateTime @default(now())
+  enrichedNews        EnrichedNews?
+
+  @@index([symbol, publishedAt])
+}
+
+model EnrichedNews {
+  id              Int         @id @default(autoincrement())
+  newsArticleId   Int         @unique
+  newsArticle     NewsArticle @relation(fields: [newsArticleId], references: [id], onDelete: Cascade)
+  sentiment       String?
+  summary         String?
+  eventType       String?
+}
+
+model EpWatchlist {
+  id              Int      @id @default(autoincrement())
+  symbol          String
+  exchange        String   @default("NSE")
+  catalystDate    String?
+  status          String   // "ACTIVE", "TRIGGERED", "EXPIRED", "STOPPED"
+  daysOnWatch     Int      @default(0)
+  entryPrice      Float?
+  stopPrice       Float?
+  targetPrice     Float?
+  triggerType     String?
+  notes           String?
+  epScore         Float?
+  originalStopPrice Float?
+  trailingStopPrice Float?
+  setupState        String?
+  riskPerShare      Float?
+  suggestedQuantity Int?
+  rAchieved         Float?
+
+  @@index([symbol, status])
+}
+
+model EpFeature {
+  id                Int      @id @default(autoincrement())
+  symbol            String
+  exchange          String   @default("NSE")
+  featureDate       String
+  neglectScore      Float?
+  catalystScore     Float?
+  repriceScore      Float?
+  epScore           Float?
+  epType            String?
+  confidence        String?
+  priceChangePct    Float?
+  gapPct            Float?
+  relVolume         Float?
+  closeLoc          Float?
+  marketCapCr       Float?
+  avgTurnoverCr     Float?
+  scoreVersion            String?  @default("rules-v3")
+  pipelineCompletedAt     DateTime?
+  sourceStatus            String?  @default("COMPLETE")
+  setupState              String?
+  tradabilityStatus       String?
+  tradabilityReasons      String?
+  catalystStatus          String?
+  catalystReasons         String?
+  priceAcceptanceStatus   String?
+  priceAcceptanceReasons  String?
+  participationStatus     String?
+  participationReasons    String?
+  contextStatus           String?
+  contextReasons          String?
+
+  @@unique([symbol, featureDate])
+  @@index([featureDate])
+  @@index([epScore])
+}
+
+model Alert {
+  id              Int      @id @default(autoincrement())
+  userId          Int?
+  symbol          String
+  conditionType   String
+  threshold       Float?
+  isActive        Int      @default(1)
+  lastTriggered   DateTime?
+  createdAt       DateTime @default(now())
+}
+
+model SectorScore {
+  id                Int      @id @default(autoincrement())
+  sector            String
+  date              String
+  relativeStrength  Float?
+  momentumScore     Float?
+  breadthPct        Float?
+
+  @@unique([sector, date])
+}
+
+
+model NewsFetchLog {
+  id           Int      @id @default(autoincrement())
+  provider     String
+  symbol       String
+  status       String   // "SUCCESS" | "ERROR"
+  latencyMs    Int?
+  errorMessage String?
+  recordsCount Int      @default(0)
+  timestamp    DateTime @default(now())
+
+  @@index([timestamp])
+}
+
+model SugarBaby {
+  id            Int     @id @default(autoincrement())
+  symbol        String  @unique
+  exchange      String
+  addedDate     String?
+  avgBurstPct   Float?
+  avgBurstDays  Float?
+  episodeCount  Int?
+  notes         String?
+  isActive      Int     @default(1)
+}
+
+model ScanHistory {
+  date   String
+  ticker String
+
+  @@id([date, ticker])
+}
+
+model ScanPriceLog {
+  date       String
+  ticker     String
+  close      Float?
+  swingband  String?
+  setupLabel String?
+
+  @@id([date, ticker])
+}
+
+model MultiYearBreakout {
+  symbol             String   @id
+  currentPrice       Float
+  priorAthPrice      Float?
+  priorAthDate       String?
+  breakoutDate       String?
+  yearsBelowAth      Float?
+  pctAboveAth        Float?
+  volumeConfirmation Boolean?
+  consolidationRange Float?
+  marketCapCr        Float?
+  sector             String?
+  rsVsNifty          Float?
+  calculatedAt       DateTime @default(now())
+}
+

@@ -1,0 +1,6 @@
+{
+  "name": "MomentumScan",
+  "description": "NSE Stock Screener providing swing‑ and intraday‑momentum signals, live market‑breadth dashboards, ensemble model forecasts, and AI‑augmented watchlists.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

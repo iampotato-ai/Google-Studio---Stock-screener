@@ -1,0 +1,1828 @@
+/**
+ * MomentumCharts Pro Intelligence Extension
+ *
+ * Adds four synchronized institutional upgrades to #view-charts:
+ *  1. Top Synchronized Benchmark Mini-Chart Strip (CNXSMALLCAP / NIFTY 50 / MIDCAP 150 / NIFTY 500)
+ *  2. Toggleable On-Chart Overlays: Company Context Card, 4Q Financials Mini-Table
+ *     (Consistent / Accelerating dots), Top-Right Setup/ADR/Turnover HUD, UC/LC Circuit Limit
+ *     Price Lines, HVY & Pullback Callouts, and N/I/PP Timeline Event Markers
+ *  3. Top-Toolbar Concall Quarter + Management Trust Score Chip & Body-Portaled Audit Popover
+ *  4. Right Sidebar "Key Triggers, Active Theme & Corporate Filings" Panel + On-Demand Gemini AI Concall Audit
+ */
+(function () {
+    'use strict';
+
+    const PRO_PREFS_KEY = 'mc_pro_overlays_v1';
+    const BENCH_KEYS = ['CNXSMALLCAP', 'NIFTY50', 'MIDCAP150', 'NIFTY500'];
+
+    const BENCH_MIN_H = 88;       // 30px header + 58px compact chart
+    const BENCH_DEFAULT_H = 148;  // 30px header + 118px crisp candlestick chart
+    const BENCH_EXPANDED_H = 264; // 30px header + 234px expanded analysis chart
+
+    const DEFAULT_PRO_PREFS = {
+        benchVisible: true,
+        benchHeight: BENCH_DEFAULT_H,
+        benchSymbol: 'AUTO', // 'AUTO' | 'CNXSMALLCAP' | 'NIFTY50' | 'MIDCAP150' | 'NIFTY500'
+        showCompanyCard: true,
+        showFinancialsTable: true,
+        showHudAndCircuits: true,
+        showCallouts: true,
+    };
+
+    function readProPrefs() {
+        try {
+            const raw = window.safeStorage ? window.safeStorage.getItem(PRO_PREFS_KEY) : localStorage.getItem(PRO_PREFS_KEY);
+            if (!raw) return { ...DEFAULT_PRO_PREFS };
+            return Object.assign({}, DEFAULT_PRO_PREFS, JSON.parse(raw));
+        } catch (_) {
+            return { ...DEFAULT_PRO_PREFS };
+        }
+    }
+
+    function saveProPrefs(prefs) {
+        try {
+            const s = JSON.stringify(prefs);
+            if (window.safeStorage) window.safeStorage.setItem(PRO_PREFS_KEY, s);
+            else localStorage.setItem(PRO_PREFS_KEY, s);
+        } catch (_) {}
+    }
+
+    function escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function fmtCr(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return '—';
+        if (n >= 1000) return '₹' + Math.round(n).toLocaleString('en-IN') + ' Cr';
+        if (n >= 10) return '₹' + n.toFixed(0) + ' Cr';
+        return '₹' + n.toFixed(1) + ' Cr';
+    }
+
+    function fmtSignedPct(val, decimals = 0) {
+        if (val == null || !Number.isFinite(Number(val))) return '—';
+        const n = Number(val);
+        return (n > 0 ? '+' : '') + n.toFixed(decimals) + '%';
+    }
+
+    function pctClass(val) {
+        if (val == null || !Number.isFinite(Number(val))) return 'flat';
+        const n = Number(val);
+        if (n > 0) return 'up';
+        if (n < 0) return 'dn';
+        return 'flat';
+    }
+
+    function fmtVolCompact(v) {
+        const n = Number(v) || 0;
+        if (n >= 1e7) return (n / 1e7).toFixed(2) + 'Cr';
+        if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+        if (n >= 1e5) return (n / 1e5).toFixed(1) + 'L';
+        if (n >= 1e3) return (n / 1e3).toFixed(0) + 'K';
+        return String(Math.round(n));
+    }
+
+    const proState = {
+        prefs: readProPrefs(),
+        activeSymbol: '',
+        activeInterval: '1d',
+        activeRange: '5y',
+        activeLayout: '1',
+        activePane: null,
+        activeCandles: [],
+        activeStockInfo: null,
+        activeBenchmarkMeta: null,
+
+        // Dossier & AI Audit state
+        dossier: null,
+        dossierLoading: false,
+        dossierAbort: null,
+        dossierInFlightSym: '',
+        dossierCache: new Map(), // sym -> { ts, dossier }
+        aiAuditCache: new Map(), // sym -> audit
+        aiAuditLoading: false,
+        aiAuditError: null,
+
+        // Benchmark Mini-Chart state
+        benchChart: null,
+        benchSeries: null,
+        benchCandles: [],
+        benchCandlesRaw: [],
+        benchReplayClipped: false,
+        benchLast: null,
+        benchChangePct: 0,
+        benchResolvedKey: 'CNXSMALLCAP',
+        benchLoadedKey: '',
+        benchInFlightSig: '',
+        benchAbort: null,
+        benchResizeObs: null,
+
+        // Active pane overlays & price lines
+        circuitLines: [],
+        circuitLinesSeries: null,
+        calloutRaf: null,
+
+        // Trust Popover state
+        trustPopoverEl: null,
+        trustPopoverOpen: false,
+        trustAnchorEl: null,
+
+        bound: false,
+    };
+
+    // ==================== 1. BENCHMARK MINI-CHART STRIP ====================
+    function isBenchStripAllowed() {
+        return Boolean(proState.prefs.benchVisible) && proState.activeLayout !== '4';
+    }
+
+    function resolveAutoBenchKey(dossier, stockInfo) {
+        if (proState.prefs.benchSymbol && proState.prefs.benchSymbol !== 'AUTO') {
+            return proState.prefs.benchSymbol;
+        }
+        // Sync strictly with Mansfield RS 3-tier benchmark_meta when available
+        const bmKey = String(proState.activeBenchmarkMeta?.key || '').toLowerCase();
+        if (bmKey === 'nifty50') return 'NIFTY50';
+        if (bmKey === 'midcap150') return 'MIDCAP150';
+        if (bmKey === 'smallcap250') return 'CNXSMALLCAP';
+        if (bmKey === 'nifty500') return 'NIFTY500';
+
+        const mcap = Number(dossier?.marketCapCr || stockInfo?.mkt_cap_cr || stockInfo?.market_cap_cr || 0);
+        if (mcap >= 25000) return 'NIFTY50';
+        if (mcap >= 5000) return 'MIDCAP150';
+        return 'CNXSMALLCAP';
+    }
+
+    function getMaxBenchHeight() {
+        const ws = document.querySelector('#view-charts .mc-center-col') || document.getElementById('view-charts');
+        const wsH = ws?.clientHeight || window.innerHeight || 760;
+        return Math.max(240, Math.min(460, Math.floor(wsH * 0.48)));
+    }
+
+    function clampBenchHeight(h) {
+        const num = Number(h);
+        const fallback = BENCH_DEFAULT_H;
+        const val = Number.isFinite(num) ? num : fallback;
+        return Math.max(BENCH_MIN_H, Math.min(getMaxBenchHeight(), Math.round(val)));
+    }
+
+    function updateBenchExpandButtonUI() {
+        const expBtn = document.getElementById('mc-pro-btn-bench-expand');
+        if (!expBtn) return;
+        const visible = isBenchStripAllowed();
+        const curH = clampBenchHeight(proState.prefs.benchHeight);
+        const isTall = visible && curH >= 210;
+        expBtn.classList.toggle('active', isTall);
+        expBtn.title = isTall
+            ? 'Restore Standard Benchmark Height (or drag bottom divider)'
+            : 'Expand Benchmark Chart Height (or drag bottom divider)';
+    }
+
+    function applyBenchHeight(heightPx, persist = false) {
+        const clamped = clampBenchHeight(heightPx);
+        proState.prefs.benchHeight = clamped;
+        if (persist) saveProPrefs(proState.prefs);
+
+        const strip = document.getElementById('mc-pro-bench-strip');
+        if (strip && isBenchStripAllowed()) {
+            strip.style.height = `${clamped}px`;
+        }
+        updateBenchExpandButtonUI();
+        resizeBenchChart();
+        window.__mcProBridge?.resizeAllPanes?.();
+    }
+
+    function applyBenchStripVisibility(skipFetch = false) {
+        const strip = document.getElementById('mc-pro-bench-strip');
+        const btn = document.getElementById('mc-pro-btn-bench');
+        const showCanvas = isBenchStripAllowed();
+        if (strip) {
+            strip.classList.remove('hidden');
+            strip.classList.toggle('is-collapsed', !showCanvas);
+            if (showCanvas) {
+                strip.style.height = `${clampBenchHeight(proState.prefs.benchHeight)}px`;
+            } else {
+                strip.style.height = '30px';
+            }
+        }
+        if (btn) btn.classList.toggle('active', Boolean(proState.prefs.benchVisible));
+        updateBenchExpandButtonUI();
+
+        if (showCanvas) {
+            ensureBenchChartCreated();
+            resizeBenchChart();
+            if (!skipFetch) {
+                loadBenchmarkSeries(false);
+            }
+        }
+        window.__mcProBridge?.resizeAllPanes?.();
+    }
+
+    function getBenchThemeColors() {
+        const isLight = typeof window.__mcProBridge?.isLightTheme === 'function'
+            ? window.__mcProBridge.isLightTheme()
+            : (document.body?.getAttribute('data-theme') === 'light'
+                || document.documentElement?.getAttribute('data-theme') === 'light'
+                || document.body?.getAttribute('data-astryx-theme') === 'daylight');
+        return {
+            bg: isLight ? '#ffffff' : '#090d16',
+            text: isLight ? '#475569' : '#94a3b8',
+            grid: isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(148, 163, 184, 0.06)',
+            border: isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(148, 163, 184, 0.14)',
+            up: isLight ? '#16a34a' : '#10b981',
+            dn: isLight ? '#dc2626' : '#ef4444',
+        };
+    }
+
+    function ensureBenchChartCreated() {
+        if (proState.benchChart) return;
+        const target = document.getElementById('mc-pro-bench-canvas');
+        if (!target || !window.LightweightCharts) return;
+
+        const rect = target.getBoundingClientRect();
+        const th = getBenchThemeColors();
+        const initH = Math.max(58, Math.floor(rect.height || (BENCH_DEFAULT_H - 30)));
+        const chart = window.LightweightCharts.createChart(target, {
+            width: Math.max(240, Math.floor(rect.width || 800)),
+            height: initH,
+            layout: {
+                background: { type: 'solid', color: th.bg },
+                textColor: th.text,
+                fontSize: 10.5,
+                fontFamily: "'IBM Plex Mono', monospace",
+                attributionLogo: false,
+            },
+            grid: {
+                vertLines: { visible: initH >= 130, color: th.grid },
+                horzLines: { color: th.grid },
+            },
+            crosshair: {
+                vertLine: { visible: true, labelVisible: false, color: 'rgba(148,163,184,0.35)', width: 1, style: 2 },
+                horzLine: { visible: true, labelVisible: true, color: 'rgba(148,163,184,0.28)', width: 1, style: 2 },
+            },
+            rightPriceScale: {
+                borderColor: th.border,
+                scaleMargins: { top: 0.08, bottom: 0.08 },
+                ticksVisible: initH >= 84,
+                minimumWidth: 68,
+            },
+            timeScale: {
+                visible: false,
+                borderColor: th.border,
+                rightOffset: 6,
+            },
+            handleScroll: false,
+            handleScale: {
+                mouseWheel: false,
+                pinch: false,
+                axisPressedMouseMove: { time: false, price: true },
+                axisDoubleClickReset: { time: false, price: true },
+            },
+        });
+
+        const createFn = window.__mcProBridge?.createSeriesSafe;
+        let series = null;
+        const seriesOpts = {
+            upColor: th.up,
+            downColor: th.dn,
+            borderUpColor: th.up,
+            borderDownColor: th.dn,
+            wickUpColor: th.up,
+            wickDownColor: th.dn,
+            priceLineVisible: true,
+            lastValueVisible: true,
+        };
+        if (typeof createFn === 'function') {
+            series = createFn(chart, 'Candlestick', seriesOpts);
+        } else if (typeof chart.addCandlestickSeries === 'function') {
+            series = chart.addCandlestickSeries(seriesOpts);
+        }
+
+        proState.benchChart = chart;
+        proState.benchSeries = series;
+
+        if (typeof ResizeObserver !== 'undefined' && !proState.benchResizeObs) {
+            proState.benchResizeObs = new ResizeObserver(() => resizeBenchChart());
+            proState.benchResizeObs.observe(target);
+        }
+    }
+
+    function resizeBenchChart() {
+        const target = document.getElementById('mc-pro-bench-canvas');
+        if (!proState.benchChart || !target) return;
+        const r = target.getBoundingClientRect();
+        if (r.width > 20 && r.height > 20) {
+            const h = Math.floor(r.height);
+            const th = getBenchThemeColors();
+            proState.benchChart.applyOptions({
+                width: Math.floor(r.width),
+                height: h,
+                grid: {
+                    vertLines: { visible: h >= 130, color: th.grid },
+                    horzLines: { color: th.grid },
+                },
+                rightPriceScale: {
+                    ticksVisible: h >= 84,
+                },
+            });
+        }
+    }
+
+    function applyThemeToBenchChart() {
+        if (!proState.benchChart) return;
+        const th = getBenchThemeColors();
+        try {
+            proState.benchChart.applyOptions({
+                layout: { background: { type: 'solid', color: th.bg }, textColor: th.text },
+                grid: { horzLines: { color: th.grid } },
+                rightPriceScale: { borderColor: th.border },
+                timeScale: { borderColor: th.border },
+            });
+            if (proState.benchSeries) {
+                proState.benchSeries.applyOptions({
+                    upColor: th.up,
+                    downColor: th.dn,
+                    borderUpColor: th.up,
+                    borderDownColor: th.dn,
+                    wickUpColor: th.up,
+                    wickDownColor: th.dn,
+                });
+            }
+        } catch (_) {}
+    }
+
+    function updateBenchOhlcReadout(bar) {
+        const el = document.getElementById('mc-pro-bench-ohlc');
+        if (!el) return;
+        const b = bar || proState.benchLast;
+        if (!b) {
+            el.innerHTML = '<span class="mc-pro-muted">No benchmark bars</span>';
+            return;
+        }
+        const idx = proState.benchCandles.findIndex(c => String(c.time) === String(b.time));
+        const prev = idx > 0 ? proState.benchCandles[idx - 1] : null;
+        const chgPct = prev && prev.close > 0 ? ((b.close - prev.close) / prev.close) * 100 : proState.benchChangePct;
+        const cls = chgPct > 0 ? 'up' : (chgPct < 0 ? 'dn' : 'flat');
+        const lbl = proState.benchResolvedKey === 'NIFTY50' ? 'NIFTY 50'
+            : (proState.benchResolvedKey === 'MIDCAP150' ? 'MIDCAP 150'
+                : (proState.benchResolvedKey === 'NIFTY500' ? 'NIFTY 500' : 'CNXSMALLCAP'));
+        el.innerHTML = `
+            <span class="mc-pro-bench-sym">${escapeHtml(lbl)}</span>
+            <span class="mc-pro-bench-ohl-vals">
+                <span>O <b>${Number(b.open).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+                <span>H <b>${Number(b.high).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+                <span>L <b>${Number(b.low).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+            </span>
+            <span><b>${Number(b.close).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+            <span class="mc-pro-chg ${cls}">${chgPct >= 0 ? '+' : ''}${chgPct.toFixed(2)}%</span>
+        `;
+    }
+
+    function updateBenchTabsUI() {
+        document.querySelectorAll('#mc-pro-bench-strip .mc-pro-bench-tab').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-bench') === proState.benchResolvedKey);
+        });
+    }
+
+    function syncBenchReplaySlice() {
+        if (!proState.benchSeries || !proState.benchCandlesRaw.length) return;
+        const isReplay = Boolean(window.__mcProBridge?.isReplayActive?.());
+        if (isReplay && proState.activeCandles.length) {
+            const lastTime = proState.activeCandles[proState.activeCandles.length - 1].time;
+            const sliced = proState.benchCandlesRaw.filter(c => {
+                if (typeof c.time === typeof lastTime) return c.time <= lastTime;
+                return String(c.time) <= String(lastTime);
+            });
+            proState.benchCandles = sliced;
+            proState.benchLast = sliced.length ? sliced[sliced.length - 1] : null;
+            proState.benchReplayClipped = true;
+            try { proState.benchSeries.setData(sliced); } catch (_) {}
+            updateBenchOhlcReadout(null);
+        } else if (proState.benchReplayClipped) {
+            proState.benchCandles = proState.benchCandlesRaw;
+            proState.benchLast = proState.benchCandlesRaw.length ? proState.benchCandlesRaw[proState.benchCandlesRaw.length - 1] : null;
+            proState.benchReplayClipped = false;
+            try { proState.benchSeries.setData(proState.benchCandlesRaw); } catch (_) {}
+            updateBenchOhlcReadout(null);
+        }
+    }
+
+    function syncBenchVisibleRange(pane) {
+        if (!isBenchStripAllowed() || !proState.benchChart || !proState.benchCandles.length || !pane?.mainChart) return;
+        try {
+            const vis = pane.mainChart.timeScale().getVisibleRange();
+            const firstTime = proState.benchCandles[0].time;
+            const lastTime = proState.benchCandles[proState.benchCandles.length - 1].time;
+            if (vis && vis.from != null && vis.to != null && typeof vis.from === typeof firstTime && typeof vis.to === typeof lastTime) {
+                const clampedFrom = vis.from < firstTime ? firstTime : vis.from;
+                const clampedTo = vis.to > lastTime ? lastTime : vis.to;
+                if (clampedFrom < clampedTo) {
+                    proState.benchChart.timeScale().setVisibleRange({ from: clampedFrom, to: clampedTo });
+                    return;
+                }
+            }
+            const lr = pane.mainChart.timeScale().getVisibleLogicalRange();
+            if (lr) {
+                const diff = proState.benchCandles.length - (pane.displayCandles?.length || proState.benchCandles.length);
+                proState.benchChart.timeScale().setVisibleLogicalRange({
+                    from: lr.from + diff,
+                    to: lr.to + diff,
+                });
+            }
+        } catch (_) {
+            try { proState.benchChart.timeScale().fitContent(); } catch (__) {}
+        }
+    }
+
+    function syncBenchCrosshair(timeVal) {
+        if (!isBenchStripAllowed() || !proState.benchCandles.length) return;
+        if (timeVal == null) {
+            updateBenchOhlcReadout(null);
+            return;
+        }
+        const key = String(timeVal);
+        const exact = proState.benchCandles.find(c => String(c.time) === key);
+        if (exact) {
+            updateBenchOhlcReadout(exact);
+            try {
+                if (proState.benchChart && proState.benchSeries && typeof proState.benchChart.setCrosshairPosition === 'function') {
+                    proState.benchChart.setCrosshairPosition(exact.close, exact.time, proState.benchSeries);
+                }
+            } catch (_) {}
+        }
+    }
+
+    async function loadBenchmarkSeries(force = false) {
+        if (!isBenchStripAllowed()) return;
+        const benchKey = resolveAutoBenchKey(proState.dossier, proState.activeStockInfo);
+        proState.benchResolvedKey = benchKey;
+        updateBenchTabsUI();
+
+        const reqSig = `${benchKey}|${proState.activeInterval}|${proState.activeRange}`;
+        if (!force && proState.benchLoadedKey === reqSig && proState.benchCandles.length > 0) {
+            syncBenchVisibleRange(proState.activePane);
+            return;
+        }
+        if (!force && proState.benchInFlightSig === reqSig && proState.benchAbort) {
+            return;
+        }
+
+        if (proState.benchAbort) {
+            try { proState.benchAbort.abort(); } catch (_) {}
+        }
+        const controller = new AbortController();
+        proState.benchAbort = controller;
+        proState.benchInFlightSig = reqSig;
+
+        const ohlcEl = document.getElementById('mc-pro-bench-ohlc');
+        if (ohlcEl && !proState.benchCandles.length) {
+            ohlcEl.innerHTML = `<span class="mc-pro-muted">Loading ${escapeHtml(benchKey)}...</span>`;
+        }
+
+        try {
+            const url = `/api/chart/benchmark/${encodeURIComponent(benchKey)}?interval=${encodeURIComponent(proState.activeInterval)}&range=${encodeURIComponent(proState.activeRange)}`;
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (controller.signal.aborted) return;
+
+            const candles = Array.isArray(json?.candles) ? json.candles : [];
+            proState.benchCandlesRaw = candles;
+            proState.benchCandles = candles;
+            proState.benchReplayClipped = false;
+            proState.benchLast = json?.last || (candles.length ? candles[candles.length - 1] : null);
+            proState.benchChangePct = Number(json?.changePct || 0);
+            proState.benchLoadedKey = reqSig;
+
+            ensureBenchChartCreated();
+            if (proState.benchSeries && candles.length) {
+                proState.benchSeries.setData(candles);
+                syncBenchReplaySlice();
+                resizeBenchChart();
+                syncBenchVisibleRange(proState.activePane);
+            }
+            updateBenchOhlcReadout(null);
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (ohlcEl) ohlcEl.innerHTML = '<span class="mc-pro-muted">Benchmark unavailable</span>';
+        } finally {
+            if (proState.benchAbort === controller) {
+                proState.benchAbort = null;
+                proState.benchInFlightSig = '';
+            }
+        }
+    }
+
+    // ==================== 2. DOSSIER FETCHING & PREFETCH ====================
+    function reanchorDossierCircuitWithCandles(dossier) {
+        if (!dossier || !dossier.circuit || !dossier.circuit.bandPct || !Array.isArray(proState.activeCandles) || !proState.activeCandles.length) {
+            return;
+        }
+        const len = proState.activeCandles.length;
+        const prevBar = len >= 2 ? proState.activeCandles[len - 2] : proState.activeCandles[len - 1];
+        const prevClose = Number(prevBar?.close || 0);
+        if (prevClose > 0 && dossier.circuit.prevClose !== prevClose) {
+            const band = Number(dossier.circuit.bandPct);
+            dossier.circuit.prevClose = prevClose;
+            dossier.circuit.upperCircuit = +(prevClose * (1 + band / 100)).toFixed(2);
+            dossier.circuit.lowerCircuit = +(prevClose * (1 - band / 100)).toFixed(2);
+        }
+    }
+
+    async function loadDossierForSymbol(symbol, force = false) {
+        const sym = String(symbol || '').trim().toUpperCase();
+        if (!sym) return;
+
+        const cached = proState.dossierCache.get(sym);
+        if (!force && cached && Date.now() - cached.ts < 20 * 60 * 1000) {
+            if (proState.dossierAbort) {
+                try { proState.dossierAbort.abort(); } catch (_) {}
+                proState.dossierAbort = null;
+                proState.dossierInFlightSym = '';
+            }
+            proState.dossier = cached.dossier;
+            reanchorDossierCircuitWithCandles(proState.dossier);
+            proState.dossierLoading = false;
+            proState.aiAuditError = null;
+            renderAllProSurfaces();
+            if (proState.prefs.benchSymbol === 'AUTO' && resolveAutoBenchKey(proState.dossier, proState.activeStockInfo) !== proState.benchResolvedKey) {
+                loadBenchmarkSeries(false);
+            }
+            prefetchNextQueueSymbol(sym);
+            return;
+        }
+
+        if (!force && proState.dossierInFlightSym === sym && proState.dossierAbort) {
+            return;
+        }
+
+        if (proState.dossierAbort) {
+            try { proState.dossierAbort.abort(); } catch (_) {}
+        }
+
+        proState.dossier = null;
+        proState.dossierLoading = true;
+        proState.aiAuditError = null;
+        renderAllProSurfaces(); // render crisp skeletons immediately
+
+        const controller = new AbortController();
+        proState.dossierAbort = controller;
+        proState.dossierInFlightSym = sym;
+
+        try {
+            const params = new URLSearchParams();
+            if (force) params.set('force', '1');
+            if (Array.isArray(proState.activeCandles) && proState.activeCandles.length) {
+                const lastC = proState.activeCandles[proState.activeCandles.length - 1];
+                const prevC = proState.activeCandles.length >= 2 ? proState.activeCandles[proState.activeCandles.length - 2] : lastC;
+                if (lastC?.close) params.set('close', String(lastC.close));
+                if (prevC?.close) params.set('prevClose', String(prevC.close));
+            }
+            const qs = params.toString();
+            const url = `/api/chart/dossier/${encodeURIComponent(sym)}${qs ? `?${qs}` : ''}`;
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (controller.signal.aborted || proState.activeSymbol !== sym) return;
+
+            proState.dossierLoading = false;
+            proState.dossier = json?.dossier || null;
+            if (proState.dossier) {
+                reanchorDossierCircuitWithCandles(proState.dossier);
+                proState.dossierCache.set(sym, { ts: Date.now(), dossier: proState.dossier });
+            }
+            renderAllProSurfaces();
+            if (proState.prefs.benchSymbol === 'AUTO' && resolveAutoBenchKey(proState.dossier, proState.activeStockInfo) !== proState.benchResolvedKey) {
+                loadBenchmarkSeries(false);
+            }
+            prefetchNextQueueSymbol(sym);
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            proState.dossierLoading = false;
+            renderAllProSurfaces();
+        } finally {
+            if (proState.dossierAbort === controller) {
+                proState.dossierAbort = null;
+                proState.dossierInFlightSym = '';
+            }
+        }
+    }
+
+    function prefetchNextQueueSymbol(currentSym) {
+        try {
+            const st = window.__mcProBridge?.getState?.();
+            const list = st?.watchlistTickers || [];
+            const idx = list.indexOf(currentSym);
+            if (idx < 0) return;
+            [idx + 1, idx + 2].forEach((targetIdx, offset) => {
+                if (targetIdx >= list.length) return;
+                const nextSym = list[targetIdx];
+                if (nextSym && !proState.dossierCache.has(nextSym)) {
+                    setTimeout(() => {
+                        if (proState.dossierCache.has(nextSym) || proState.dossierInFlightSym === nextSym) return;
+                        fetch(`/api/chart/dossier/${encodeURIComponent(nextSym)}`)
+                            .then(r => r.ok ? r.json() : null)
+                            .then(j => {
+                                if (j?.dossier) proState.dossierCache.set(nextSym, { ts: Date.now(), dossier: j.dossier });
+                            })
+                            .catch(() => {});
+                    }, 250 + offset * 450);
+                }
+            });
+        } catch (_) {}
+    }
+
+    // ==================== 3. TECHNICAL VOLATILITY / VCP / PULLBACK / HVY MATH ====================
+    function computeChartProMetrics(candles, stockInfo) {
+        if (!Array.isArray(candles) || candles.length < 5) {
+            return {
+                turnoverCr: null,
+                adrPct: null,
+                vcpDetected: false,
+                maxPullbackPct: null,
+                recentPullbackPct: null,
+                maxPullbackBar: null,
+                recentPullbackBar: null,
+                hvyBar: null,
+                hvyLabel: null,
+                pctFrom52wHigh: null,
+            };
+        }
+
+        const last = candles[candles.length - 1];
+        const turnoverCr = (last.close > 0 && last.volume > 0)
+            ? +((last.close * last.volume) / 1e7).toFixed(1)
+            : null;
+
+        // 20D ADR %
+        const adrSlice = candles.slice(-20);
+        const adrSum = adrSlice.reduce((acc, c) => acc + (c.low > 0 ? ((c.high - c.low) / c.low) * 100 : 0), 0);
+        const adrPct = adrSlice.length ? +(adrSum / adrSlice.length).toFixed(2) : null;
+
+        // 52W High distance
+        const slice252 = candles.slice(-252);
+        const hi52 = Math.max(...slice252.map(c => c.high));
+        const pctFrom52wHigh = hi52 > 0 ? +(((last.close - hi52) / hi52) * 100).toFixed(1) : null;
+
+        // HVY (Highest Volume bar in last 252 bars / 1 year)
+        let hvyBar = null;
+        let maxVol = 0;
+        for (const c of slice252) {
+            if ((c.volume || 0) > maxVol) {
+                maxVol = c.volume || 0;
+                hvyBar = c;
+            }
+        }
+
+        // Base pullback depth (look back 60 bars for swing high, then lowest low after it, plus recent 15-bar tighter contraction)
+        const baseSlice = candles.slice(-65);
+        let peakIdx = 0;
+        for (let i = 1; i < baseSlice.length - 2; i++) {
+            if (baseSlice[i].high >= baseSlice[peakIdx].high) peakIdx = i;
+        }
+        let maxPullbackPct = null;
+        let maxPullbackBar = null;
+        let recentPullbackPct = null;
+        let recentPullbackBar = null;
+        let vcpDetected = false;
+
+        if (peakIdx < baseSlice.length - 3) {
+            const peakHigh = baseSlice[peakIdx].high;
+            let troughIdx = peakIdx + 1;
+            for (let j = peakIdx + 1; j < baseSlice.length; j++) {
+                if (baseSlice[j].low < baseSlice[troughIdx].low) troughIdx = j;
+            }
+            const dd = ((baseSlice[troughIdx].low - peakHigh) / peakHigh) * 100;
+            if (dd <= -2.5 && dd >= -38) {
+                maxPullbackPct = +dd.toFixed(1);
+                maxPullbackBar = baseSlice[troughIdx];
+            }
+
+            // Second / right-side tighter contraction within last 18 bars
+            const rightStart = Math.max(troughIdx + 2, baseSlice.length - 18);
+            if (rightStart < baseSlice.length - 1) {
+                let rPeak = baseSlice[rightStart].high;
+                let rLow = baseSlice[rightStart].low;
+                let rLowBar = baseSlice[rightStart];
+                for (let k = rightStart; k < baseSlice.length; k++) {
+                    if (baseSlice[k].high > rPeak) {
+                        rPeak = baseSlice[k].high;
+                        rLow = baseSlice[k].low;
+                        rLowBar = baseSlice[k];
+                    } else if (baseSlice[k].low < rLow) {
+                        rLow = baseSlice[k].low;
+                        rLowBar = baseSlice[k];
+                    }
+                }
+                const rDd = rPeak > 0 ? ((rLow - rPeak) / rPeak) * 100 : 0;
+                if (rDd <= -1.2 && rDd >= -15 && (!maxPullbackPct || Math.abs(rDd) < Math.abs(maxPullbackPct) * 0.78)) {
+                    recentPullbackPct = +rDd.toFixed(1);
+                    recentPullbackBar = rLowBar;
+                    if (Math.abs(rDd) <= 8 && (pctFrom52wHigh ?? -50) >= -15) {
+                        vcpDetected = true;
+                    }
+                }
+            }
+        }
+
+        // Fallback VCP tightness check: last 10D range <= 0.65 * prior 20D range & near 52W high
+        if (!vcpDetected && candles.length >= 35) {
+            const recent10 = candles.slice(-10);
+            const prev20 = candles.slice(-30, -10);
+            const r10 = (Math.max(...recent10.map(c => c.high)) - Math.min(...recent10.map(c => c.low))) / last.close;
+            const r20 = (Math.max(...prev20.map(c => c.high)) - Math.min(...prev20.map(c => c.low))) / last.close;
+            if (r20 > 0 && r10 < r20 * 0.68 && (pctFrom52wHigh ?? -50) >= -12) {
+                vcpDetected = true;
+            }
+        }
+
+        return {
+            turnoverCr,
+            adrPct,
+            vcpDetected,
+            maxPullbackPct,
+            recentPullbackPct,
+            maxPullbackBar,
+            recentPullbackBar,
+            hvyBar,
+            hvyLabel: hvyBar ? `HVY ${fmtVolCompact(hvyBar.volume)}` : null,
+            pctFrom52wHigh,
+        };
+    }
+
+    // ==================== 4. ON-CHART FLOATING OVERLAYS, UC/LC LINES & CALLOUTS ====================
+    function shouldShowFloatingCards() {
+        if (proState.activeLayout !== '1') return false;
+        const paneW = proState.activePane?.mainWrap?.clientWidth || window.innerWidth;
+        if (paneW < 620) return false;
+        return true;
+    }
+
+    function ensureOverlayContainers(pane) {
+        if (!pane || !pane.mainWrap) return null;
+        let layer = pane.mainWrap.querySelector('.mc-pro-overlay-layer');
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.className = 'mc-pro-overlay-layer';
+            layer.innerHTML = `
+                <div class="mc-pro-company-card hidden" id="mc-pro-company-card"></div>
+                <div class="mc-pro-fin-card hidden" id="mc-pro-fin-card"></div>
+                <div class="mc-pro-setup-hud hidden" id="mc-pro-setup-hud"></div>
+                <div class="mc-pro-callouts-layer" id="mc-pro-callouts-layer"></div>
+            `;
+            pane.mainWrap.appendChild(layer);
+        }
+        return layer;
+    }
+
+    function clearCircuitLines() {
+        if (proState.circuitLinesSeries && proState.circuitLines.length) {
+            proState.circuitLines.forEach(line => {
+                try { proState.circuitLinesSeries.removePriceLine(line); } catch (_) {}
+            });
+        }
+        proState.circuitLines = [];
+        proState.circuitLinesSeries = null;
+    }
+
+    function renderOnChartOverlays() {
+        const pane = proState.activePane;
+        if (!pane || !pane.mainWrap) return;
+        const layer = ensureOverlayContainers(pane);
+        if (!layer) return;
+
+        // Clean overlays from inactive panes when switching active pane in split layouts
+        document.querySelectorAll('#mc-pane-grid .mc-pro-overlay-layer').forEach(otherLayer => {
+            if (otherLayer === layer) return;
+            otherLayer.querySelector('.mc-pro-company-card')?.classList.add('hidden');
+            otherLayer.querySelector('.mc-pro-fin-card')?.classList.add('hidden');
+            otherLayer.querySelector('.mc-pro-setup-hud')?.classList.add('hidden');
+            const cLayer = otherLayer.querySelector('.mc-pro-callouts-layer');
+            if (cLayer) cLayer.innerHTML = '';
+        });
+
+        const companyEl = layer.querySelector('.mc-pro-company-card');
+        const finEl = layer.querySelector('.mc-pro-fin-card');
+        const hudEl = layer.querySelector('.mc-pro-setup-hud');
+
+        const allowDesktop = shouldShowFloatingCards();
+        const paneH = pane.mainWrap.clientHeight || 520;
+        const paneW = pane.mainWrap.clientWidth || window.innerWidth;
+        const dossier = proState.dossier;
+        const metrics = computeChartProMetrics(proState.activeCandles, proState.activeStockInfo);
+        const isReplay = Boolean(window.__mcProBridge?.isReplayActive?.());
+
+        // Vertical collision prevention when both Company Card & 4Q Financials Table are active
+        const wantCompany = Boolean(allowDesktop && proState.prefs.showCompanyCard && (dossier || proState.dossierLoading));
+        const wantFin = Boolean(allowDesktop && proState.prefs.showFinancialsTable && (dossier || proState.dossierLoading));
+        const bothWanted = wantCompany && wantFin;
+        const compactCards = (bothWanted && paneH < 500) || paneH < 340;
+        const sideBySideFin = bothWanted && paneH < 395 && paneW >= 820;
+        const autoSuppressCompany = bothWanted && paneH < 395 && paneW < 820;
+
+        companyEl.classList.toggle('is-compact', compactCards);
+        finEl.classList.toggle('is-compact', compactCards);
+        finEl.classList.toggle('is-side-by-side', sideBySideFin);
+
+        // --- A. Floating Company Context Card ---
+        if (!wantCompany || autoSuppressCompany) {
+            companyEl.classList.add('hidden');
+        } else if (proState.dossierLoading && !dossier) {
+            companyEl.classList.remove('hidden');
+            companyEl.innerHTML = `
+                <div class="mc-pro-skel-line w70"></div>
+                <div class="mc-pro-skel-line w100"></div>
+                <div class="mc-pro-skel-line w85"></div>
+                <div class="mc-pro-skel-line w60"></div>
+            `;
+        } else if (dossier) {
+            companyEl.classList.remove('hidden');
+            const trustTone = dossier.trust?.tierTone || 'moderate';
+            companyEl.innerHTML = `
+                <div class="mc-pro-cc-hdr">
+                    <span class="mc-pro-cc-name">${escapeHtml(dossier.companyName)}</span>
+                    <div class="mc-pro-cc-right">
+                        <span class="mc-pro-cc-sym mc-mono">${escapeHtml(dossier.symbol)}</span>
+                        <button type="button" class="mc-pro-card-close" data-close-card="company" title="Hide Company Card">×</button>
+                    </div>
+                </div>
+                <p class="mc-pro-cc-desc">${escapeHtml(dossier.description)}</p>
+                <div class="mc-pro-cc-meta">
+                    <span class="k">Theme</span><span class="v">${escapeHtml(dossier.theme || '—')}</span>
+                    <span class="k">Sub-theme</span><span class="v">${escapeHtml(dossier.subTheme || '—')}</span>
+                    <span class="k">Industry</span><span class="v">${escapeHtml(dossier.industry || '—')}</span>
+                    <span class="k">Macro</span><span class="v">${escapeHtml(dossier.macro || '—')}</span>
+                </div>
+                <div class="mc-pro-cc-foot">
+                    <button type="button" class="mc-pro-cc-foot-btn" data-open-triggers="1">
+                        <span>Concall · ${escapeHtml(dossier.latestConcallQuarter || 'Tracked')}</span>
+                    </button>
+                    <button type="button" class="mc-pro-cc-trust ${trustTone}" data-open-trust="1">
+                        <span>Trust ${dossier.trust?.score ?? '--'}%</span>
+                    </button>
+                </div>
+            `;
+            companyEl.querySelector('[data-close-card="company"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                proState.prefs.showCompanyCard = false;
+                saveProPrefs(proState.prefs);
+                syncOverlayCheckboxes();
+                renderOnChartOverlays();
+            });
+            companyEl.querySelector('[data-open-trust="1"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleTrustPopover(e.currentTarget);
+            });
+            companyEl.querySelector('[data-open-triggers="1"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                window.__mcProBridge?.openRightDrawer?.('triggers', false);
+            });
+        }
+
+        // --- B. Floating 4-Quarter Financials Mini-Table ---
+        if (!allowDesktop || !proState.prefs.showFinancialsTable || (!dossier && !proState.dossierLoading)) {
+            finEl.classList.add('hidden');
+        } else if (proState.dossierLoading && !dossier) {
+            finEl.classList.remove('hidden');
+            finEl.innerHTML = `
+                <div class="mc-pro-skel-line w60"></div>
+                <div class="mc-pro-skel-line w100"></div>
+                <div class="mc-pro-skel-line w100"></div>
+                <div class="mc-pro-skel-line w90"></div>
+            `;
+        } else if (dossier) {
+            finEl.classList.remove('hidden');
+            const mcapStr = fmtCr(dossier.marketCapCr);
+            const roceStr = dossier.rocePct != null ? `ROCE ${Number(dossier.rocePct).toFixed(1)}%` : '';
+            const rows = Array.isArray(dossier.quarters) ? dossier.quarters : [];
+            const trs = rows.length
+                ? rows.map(q => `
+                    <tr>
+                        <td class="col-fq">${escapeHtml(q.period)}</td>
+                        <td>${q.eps != null ? q.eps.toFixed(1) : '—'}</td>
+                        <td class="${pctClass(q.epsYoYPct)}">${fmtSignedPct(q.epsYoYPct)}</td>
+                        <td class="${pctClass(q.epsQoQPct)}">${fmtSignedPct(q.epsQoQPct)}</td>
+                        <td>${q.salesCr != null ? q.salesCr.toLocaleString('en-IN') : '—'}</td>
+                        <td class="${pctClass(q.salesYoYPct)}">${fmtSignedPct(q.salesYoYPct)}</td>
+                        <td class="${pctClass(q.salesQoQPct)}">${fmtSignedPct(q.salesQoQPct)}</td>
+                        <td>${q.opmPct != null ? q.opmPct + '%' : '—'}</td>
+                        <td>${q.pe != null ? q.pe.toFixed(1) : '—'}</td>
+                    </tr>
+                `).join('')
+                : `<tr><td colspan="9" class="mc-pro-fin-empty">Fewer than 4 quarters reported since listing</td></tr>`;
+
+            const t = dossier.trends || { consistent: {}, accelerating: {} };
+            const dot = (on, lbl) => `<span class="mc-pro-tdot-item"><i class="mc-pro-tdot ${on ? 'on' : ''}"></i>${lbl}</span>`;
+
+            finEl.innerHTML = `
+                <div class="mc-pro-fin-hdr">
+                    <div class="mc-pro-fin-title mc-mono">
+                        <span>MCap <b>${escapeHtml(mcapStr)}</b></span>
+                        ${roceStr ? `<span class="mc-pro-muted">·</span><span>${escapeHtml(roceStr)}</span>` : ''}
+                    </div>
+                    <button type="button" class="mc-pro-card-close" data-close-card="financials" title="Hide Quarterly Table">×</button>
+                </div>
+                <table class="mc-pro-fin-table mc-mono">
+                    <thead>
+                        <tr>
+                            <th class="col-fq">FQ</th>
+                            <th>EPS</th>
+                            <th>YoY</th>
+                            <th>QoQ</th>
+                            <th>Sales</th>
+                            <th>YoY</th>
+                            <th>QoQ</th>
+                            <th>OPM%</th>
+                            <th>P/E</th>
+                        </tr>
+                    </thead>
+                    <tbody>${trs}</tbody>
+                </table>
+                <div class="mc-pro-fin-trends">
+                    <div class="mc-pro-trend-row">
+                        <span class="mc-pro-trend-lbl">Consistent</span>
+                        ${dot(t.consistent?.sales, 'Sales')}
+                        ${dot(t.consistent?.pat, 'PAT')}
+                        ${dot(t.consistent?.opm, 'OPM')}
+                    </div>
+                    <div class="mc-pro-trend-row">
+                        <span class="mc-pro-trend-lbl">Accelerating</span>
+                        ${dot(t.accelerating?.sales, 'Sales')}
+                        ${dot(t.accelerating?.pat, 'PAT')}
+                        ${dot(t.accelerating?.opm, 'OPM')}
+                    </div>
+                </div>
+            `;
+            finEl.querySelector('[data-close-card="financials"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                proState.prefs.showFinancialsTable = false;
+                saveProPrefs(proState.prefs);
+                syncOverlayCheckboxes();
+                renderOnChartOverlays();
+            });
+        }
+
+        // --- C. Top-Right Setup & Volatility HUD ---
+        if (!proState.prefs.showHudAndCircuits || proState.activeLayout === '4' || !proState.activeCandles.length) {
+            hudEl.classList.add('hidden');
+        } else {
+            hudEl.classList.remove('hidden');
+            const stageRaw = proState.activeStockInfo?.stage_label || proState.activeStockInfo?.stage || '';
+            const stageMatch = String(stageRaw).match(/Stage\s*\d/i);
+            const stageTag = stageMatch ? stageMatch[0] : (stageRaw ? String(stageRaw).slice(0, 12) : '');
+            const circ = isReplay ? null : dossier?.circuit;
+            const ucLine = circ && circ.bandPct && circ.upperCircuit
+                ? `<div class="mc-pro-hud-row"><span class="k">UC ${circ.bandPct}%</span><span class="v up">₹${circ.upperCircuit.toFixed(1)}</span></div>
+                   <div class="mc-pro-hud-row"><span class="k">LC ${circ.bandPct}%</span><span class="v dn">₹${circ.lowerCircuit.toFixed(1)}</span></div>`
+                : (circ?.isFnoNoBand ? `<div class="mc-pro-hud-row"><span class="k">Band</span><span class="v flat">No Band (F&O)</span></div>` : '');
+
+            hudEl.innerHTML = `
+                <div class="mc-pro-hud-tags">
+                    ${metrics.vcpDetected ? '<span class="mc-pro-hud-flag vcp">VCP</span>' : ''}
+                    ${stageTag ? `<span class="mc-pro-hud-flag stg">${escapeHtml(stageTag)}</span>` : ''}
+                </div>
+                <div class="mc-pro-hud-grid mc-mono">
+                    ${metrics.turnoverCr != null ? `<div class="mc-pro-hud-row"><span class="k">₹Vol</span><span class="v">${metrics.turnoverCr >= 100 ? Math.round(metrics.turnoverCr) : metrics.turnoverCr.toFixed(1)} Cr</span></div>` : ''}
+                    ${metrics.adrPct != null ? `<div class="mc-pro-hud-row"><span class="k">ADR</span><span class="v ${metrics.adrPct <= 5 ? 'up' : 'warn'}">${metrics.adrPct.toFixed(2)}%</span></div>` : ''}
+                    ${ucLine}
+                    ${metrics.maxPullbackPct != null ? `<div class="mc-pro-hud-row"><span class="k">MAX DD</span><span class="v dn">${metrics.maxPullbackPct.toFixed(1)}%</span></div>` : ''}
+                </div>
+            `;
+        }
+
+        // --- D. Projected HVY/Pullback Callouts (UC/LC kept exclusively in Top-Right HUD for a clean chart) ---
+        clearCircuitLines();
+        scheduleCalloutsRender(pane, metrics);
+    }
+
+    function scheduleCalloutsRender(pane, cachedMetrics) {
+        if (proState.calloutRaf) cancelAnimationFrame(proState.calloutRaf);
+        proState.calloutRaf = requestAnimationFrame(() => {
+            proState.calloutRaf = null;
+            renderCallouts(pane || proState.activePane, cachedMetrics);
+        });
+    }
+
+    function renderCallouts(pane, cachedMetrics) {
+        if (!pane || !pane.mainWrap || !pane.mainChart || !pane.mainSeries) return;
+        const container = pane.mainWrap.querySelector('.mc-pro-callouts-layer');
+        if (!container) return;
+
+        if (!proState.prefs.showCallouts || proState.activeLayout === '4' || !proState.activeCandles.length) {
+            container.innerHTML = '';
+            return;
+        }
+
+        const metrics = cachedMetrics || computeChartProMetrics(proState.activeCandles, proState.activeStockInfo);
+        const ts = pane.mainChart.timeScale();
+        const w = pane.mainTarget?.clientWidth ? pane.mainTarget.clientWidth - 72 : 600;
+        const h = pane.mainTarget?.clientHeight || 400;
+        const items = [];
+
+        const project = (bar, price) => {
+            if (!bar) return null;
+            const x = ts.timeToCoordinate(bar.time);
+            const y = pane.mainSeries.priceToCoordinate(price);
+            if (x == null || y == null || !isFinite(x) || !isFinite(y)) return null;
+            if (x < 40 || x > w - 20 || y < 24 || y > h - 42) return null;
+            return { x, y };
+        };
+
+        // 1. MAX base pullback callout
+        if (metrics.maxPullbackBar && metrics.maxPullbackPct != null) {
+            const pt = project(metrics.maxPullbackBar, metrics.maxPullbackBar.low);
+            if (pt) {
+                items.push(`<div class="mc-pro-callout dd-max mc-mono" style="left:${pt.x.toFixed(1)}px;top:${Math.min(h - 46, pt.y + 10).toFixed(1)}px;">▲ MAX ${metrics.maxPullbackPct.toFixed(1)}%</div>`);
+            }
+        }
+
+        // 2. Tight right-side pullback callout
+        if (metrics.recentPullbackBar && metrics.recentPullbackPct != null) {
+            const pt = project(metrics.recentPullbackBar, metrics.recentPullbackBar.low);
+            if (pt) {
+                items.push(`<div class="mc-pro-callout dd-tight mc-mono" style="left:${pt.x.toFixed(1)}px;top:${Math.min(h - 46, pt.y + 10).toFixed(1)}px;">● ${metrics.recentPullbackPct.toFixed(1)}%</div>`);
+            }
+        }
+
+        // 3. HVY (Highest Volume in 1 Year) callout positioned above volume histogram region
+        if (metrics.hvyBar && metrics.hvyLabel) {
+            const x = ts.timeToCoordinate(metrics.hvyBar.time);
+            if (x != null && isFinite(x) && x > 40 && x < w - 24) {
+                items.push(`<div class="mc-pro-callout hvy mc-mono" style="left:${x.toFixed(1)}px;bottom:78px;">${escapeHtml(metrics.hvyLabel)}</div>`);
+            }
+        }
+
+        container.innerHTML = items.join('');
+    }
+
+    // ==================== 5. TOP TOOLBAR TRUST / CONCALL CHIPS & POPOVER ====================
+    function renderToolbarProChips() {
+        const concallBtn = document.getElementById('mc-pro-concall-btn');
+        const concallLbl = document.getElementById('mc-pro-concall-label');
+        const trustBtn = document.getElementById('mc-pro-trust-btn');
+        const trustLbl = document.getElementById('mc-pro-trust-label');
+        const railCount = document.getElementById('mc-rail-triggers-count');
+
+        const d = proState.dossier;
+        if (!d) {
+            if (concallBtn) concallBtn.classList.add('hidden');
+            if (trustBtn) {
+                trustBtn.classList.toggle('hidden', !proState.dossierLoading);
+                if (trustLbl) trustLbl.textContent = 'Trust --%';
+                trustBtn.classList.remove('tone-high', 'tone-moderate', 'tone-caution');
+            }
+            if (railCount) railCount.classList.add('hidden');
+            return;
+        }
+
+        if (concallBtn && concallLbl) {
+            if (d.latestConcallQuarter) {
+                concallLbl.textContent = `Concall · ${d.latestConcallQuarter}`;
+                concallBtn.classList.remove('hidden');
+            } else {
+                concallBtn.classList.add('hidden');
+            }
+        }
+
+        if (trustBtn && trustLbl) {
+            trustLbl.textContent = `Trust ${d.trust?.score ?? '--'}%`;
+            trustBtn.classList.remove('hidden', 'tone-high', 'tone-moderate', 'tone-caution');
+            trustBtn.classList.add(`tone-${d.trust?.tierTone || 'moderate'}`);
+        }
+
+        if (railCount) {
+            const cnt = Number(d.totalCatalystCount || 0);
+            railCount.textContent = cnt > 99 ? '99+' : String(cnt);
+            railCount.classList.toggle('hidden', cnt <= 0);
+        }
+    }
+
+    function ensureTrustPopoverEl() {
+        if (proState.trustPopoverEl) return proState.trustPopoverEl;
+        const el = document.createElement('div');
+        el.id = 'mc-pro-trust-popover';
+        el.className = 'mc-pro-trust-popover hidden';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-label', 'Management Trust Audit');
+        document.body.appendChild(el);
+        proState.trustPopoverEl = el;
+        return el;
+    }
+
+    function closeTrustPopover() {
+        proState.trustPopoverOpen = false;
+        proState.trustAnchorEl = null;
+        if (proState.trustPopoverEl) {
+            proState.trustPopoverEl.classList.add('hidden');
+        }
+    }
+
+    function renderTrustPopoverContent() {
+        const el = ensureTrustPopoverEl();
+        const d = proState.dossier;
+        if (!d || !d.trust) {
+            el.innerHTML = `<div class="mc-pro-tp-empty">Loading Management Trust Audit...</div>`;
+            return;
+        }
+        const t = d.trust;
+        const factorsHtml = (t.factors || []).map(f => `
+            <div class="mc-pro-tp-row">
+                <div class="mc-pro-tp-row-info">
+                    <div class="mc-pro-tp-row-lbl">${escapeHtml(f.label)}</div>
+                    <div class="mc-pro-tp-row-sub">${escapeHtml(f.detail)}</div>
+                </div>
+                <span class="mc-pro-tp-pts mc-mono ${f.status}">+${f.points}</span>
+            </div>
+        `).join('');
+
+        el.innerHTML = `
+            <div class="mc-pro-tp-hdr">
+                <div class="mc-pro-tp-kicker">MANAGEMENT TRUST AUDIT</div>
+                <div class="mc-pro-tp-score mc-mono tone-${t.tierTone}">
+                    ${t.score}% <span>(${escapeHtml(t.tier.toUpperCase())})</span>
+                </div>
+            </div>
+            <p class="mc-pro-tp-desc">${escapeHtml(t.summary)}</p>
+            <div class="mc-pro-tp-list">${factorsHtml}</div>
+            <div class="mc-pro-tp-foot">
+                <span class="mc-pro-tp-base mc-mono">Base ${t.baseScore} + ${t.score - t.baseScore} pts</span>
+                <button type="button" class="mc-btn primary" id="mc-pro-tp-run-ai">
+                    <span>Run AI Concall Audit</span>
+                </button>
+            </div>
+        `;
+        el.querySelector('#mc-pro-tp-run-ai')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeTrustPopover();
+            window.__mcProBridge?.openRightDrawer?.('triggers', false);
+            triggerAiConcallAudit(false);
+        });
+    }
+
+    function toggleTrustPopover(anchorEl) {
+        if (proState.trustPopoverOpen && proState.trustAnchorEl === anchorEl) {
+            closeTrustPopover();
+            return;
+        }
+        const el = ensureTrustPopoverEl();
+        renderTrustPopoverContent();
+        el.classList.remove('hidden');
+        proState.trustPopoverOpen = true;
+        proState.trustAnchorEl = anchorEl;
+
+        const rect = anchorEl.getBoundingClientRect();
+        const popW = Math.min(350, window.innerWidth - 20);
+        el.style.width = `${popW}px`;
+        const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.right - popW));
+        const top = Math.min(window.innerHeight - 360, rect.bottom + 8);
+        el.style.left = `${left}px`;
+        el.style.top = `${Math.max(52, top)}px`;
+    }
+
+    // ==================== 6. RIGHT SIDEBAR: KEY TRIGGERS, ACTIVE THEME & FILINGS ====================
+    function renderTriggersDrawer() {
+        const hdrSym = document.getElementById('mc-trig-header-sym');
+        const cntEl = document.getElementById('mc-trig-catalyst-count');
+        const secLine = document.getElementById('mc-trig-sector-line');
+        const kpiStrip = document.getElementById('mc-trig-kpi-strip');
+        const wlBtn = document.getElementById('mc-trig-wl-btn');
+        const aiBtn = document.getElementById('mc-trig-ai-btn');
+        const aiBox = document.getElementById('mc-trig-ai-audit-box');
+        const themeTag = document.getElementById('mc-trig-theme-tag');
+        const themeCard = document.getElementById('mc-trig-active-theme');
+        const feedList = document.getElementById('mc-trig-feed-list');
+
+        if (!hdrSym || !feedList) return;
+
+        const sym = proState.activeSymbol || 'NSE';
+        const d = proState.dossier;
+        const stock = proState.activeStockInfo || {};
+        const metrics = computeChartProMetrics(proState.activeCandles, stock);
+
+        hdrSym.textContent = sym;
+        if (wlBtn) {
+            const rawTxt = String(window.__mcProBridge?.getWatchlistButtonText?.() || '').trim();
+            wlBtn.textContent = rawTxt.includes('✓') || rawTxt.toLowerCase().includes('saved') ? '✓ In Watchlist' : '+ Watchlist';
+        }
+
+        if (proState.dossierLoading && !d) {
+            if (cntEl) cntEl.textContent = 'Loading...';
+            if (secLine) secLine.textContent = 'Fetching NSE taxonomy, quarterly delivery & filings...';
+            if (kpiStrip) kpiStrip.innerHTML = '';
+            if (themeCard) themeCard.innerHTML = '<div class="mc-pro-skel-line w70"></div><div class="mc-pro-skel-line w100"></div>';
+            feedList.innerHTML = '<div class="mc-pro-skel-line w100"></div><div class="mc-pro-skel-line w85"></div>';
+            return;
+        }
+
+        if (!d) {
+            if (cntEl) cntEl.textContent = '0 catalysts';
+            if (secLine) secLine.textContent = 'Benchmark index or equity metadata unavailable.';
+            if (kpiStrip) kpiStrip.innerHTML = '';
+            if (themeCard) themeCard.innerHTML = '<div class="mc-empty-note">Select an NSE equity symbol to inspect Key Triggers, Active Theme, Management Trust, and Exchange Filings.</div>';
+            feedList.innerHTML = '<div class="mc-empty-note">No exchange filings available for this symbol.</div>';
+            if (aiBox) aiBox.classList.add('hidden');
+            return;
+        }
+
+        if (cntEl) cntEl.textContent = `${d.totalCatalystCount} catalysts`;
+        if (secLine) {
+            const parts = [d.symbol, d.sector, d.industry].filter(Boolean);
+            secLine.textContent = parts.join(' · ');
+        }
+
+        // Unboxed tabular KPI strip (zero pill clutter)
+        if (kpiStrip) {
+            const kpis = [];
+            const rs = stock.rs_rating ?? stock.rs_percentile;
+            if (rs != null) kpis.push(`<span>RS <b>${Math.round(Number(rs))}</b></span>`);
+            if (metrics.pctFrom52wHigh != null) {
+                const cls = metrics.pctFrom52wHigh >= -5 ? 'up' : '';
+                kpis.push(`<span>52W High <b class="${cls}">${metrics.pctFrom52wHigh.toFixed(1)}%</b></span>`);
+            }
+            if (stock.stage_label || stock.stage) {
+                kpis.push(`<span><b>${escapeHtml(String(stock.stage_label || stock.stage))}</b></span>`);
+            }
+            if (stock.mcs_score != null) {
+                kpis.push(`<span>MCS <b>${Math.round(Number(stock.mcs_score))}</b></span>`);
+            }
+            if (d.trust?.score != null) {
+                kpis.push(`<button type="button" class="mc-trig-trust-inline tone-${d.trust.tierTone}" id="mc-trig-inline-trust" title="Inspect Management Trust Audit">Trust <b>${d.trust.score}%</b></button>`);
+            }
+            kpiStrip.innerHTML = kpis.join('<span class="mc-pro-sep-dot">·</span>');
+            kpiStrip.querySelector('#mc-trig-inline-trust')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleTrustPopover(e.currentTarget);
+            });
+        }
+
+        // AI Concall Audit button & output box
+        const cachedAudit = proState.aiAuditCache.get(sym);
+        if (aiBtn) {
+            aiBtn.disabled = proState.aiAuditLoading;
+            const span = aiBtn.querySelector('span');
+            if (span) span.textContent = proState.aiAuditLoading ? 'Auditing Concalls...' : (cachedAudit ? 'Refresh AI Audit' : 'AI Concall Audit');
+        }
+
+        if (aiBox) {
+            if (proState.aiAuditLoading) {
+                aiBox.classList.remove('hidden');
+                aiBox.innerHTML = `
+                    <div class="mc-trig-ai-loading">
+                        <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
+                        <span>Gemini is auditing quarterly delivery, management credibility &amp; exchange filings...</span>
+                    </div>
+                `;
+            } else if (proState.aiAuditError) {
+                aiBox.classList.remove('hidden');
+                aiBox.innerHTML = `
+                    <div class="mc-trig-ai-err">
+                        <strong>AI Concall Audit Unavailable</strong>
+                        <p>${escapeHtml(proState.aiAuditError)}</p>
+                    </div>
+                `;
+            } else if (cachedAudit) {
+                aiBox.classList.remove('hidden');
+                const pvdRows = (cachedAudit.promise_vs_delivery || []).map(p => `
+                    <div class="mc-trig-pvd-row">
+                        <div class="mc-trig-pvd-top">
+                            <span class="mc-trig-pvd-area">${escapeHtml(p.area)}</span>
+                            <span class="mc-trig-pvd-stat status-${String(p.delivery_status || '').toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(p.delivery_status)}</span>
+                        </div>
+                        <div class="mc-trig-pvd-ev">${escapeHtml(p.evidence || p.commitment)}</div>
+                    </div>
+                `).join('');
+                const triggersHtml = (cachedAudit.key_growth_triggers || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                const risksHtml = (cachedAudit.key_risks || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                aiBox.innerHTML = `
+                    <div class="mc-trig-ai-hdr">
+                        <span class="mc-trig-ai-title">AI Concall &amp; Delivery Audit</span>
+                        <span class="mc-trig-ai-verdict">${escapeHtml(cachedAudit.credibility_verdict)}</span>
+                    </div>
+                    <p class="mc-trig-ai-rat">${escapeHtml(cachedAudit.credibility_rationale)}</p>
+                    ${pvdRows ? `<div class="mc-trig-pvd-list">${pvdRows}</div>` : ''}
+                    ${triggersHtml ? `<div class="mc-trig-ai-sub">Growth Catalysts</div><ul class="mc-trig-ai-ul">${triggersHtml}</ul>` : ''}
+                    ${risksHtml ? `<div class="mc-trig-ai-sub warn">Watchpoints &amp; Risks</div><ul class="mc-trig-ai-ul">${risksHtml}</ul>` : ''}
+                `;
+            } else {
+                aiBox.classList.add('hidden');
+                aiBox.innerHTML = '';
+            }
+        }
+
+        // Active Theme Card (upgraded by Gemini AI audit once run)
+        const activeThemeTitle = cachedAudit?.active_theme_label || d.activeTheme?.label || d.theme || d.industry;
+        const activeThemeBody = cachedAudit?.active_story_summary || d.activeTheme?.summary || d.description;
+        if (themeTag) themeTag.textContent = cachedAudit ? 'AI Synthesized Theme' : 'Active Theme';
+        if (themeCard) {
+            themeCard.innerHTML = `
+                <div class="mc-trig-theme-title">${escapeHtml(activeThemeTitle)}</div>
+                <p class="mc-trig-theme-text">${escapeHtml(activeThemeBody)}</p>
+            `;
+        }
+
+        // Combined Chronological Feed: Quarterly Highlights + Exchange Filings
+        const cards = [];
+
+        (d.quarterlyHighlights || []).forEach(qh => {
+            cards.push(`
+                <article class="mc-trig-card kind-quarter tone-${qh.tone}">
+                    <div class="mc-trig-card-top">
+                        <span class="mc-trig-card-title">⚡ ${escapeHtml(qh.headline)}</span>
+                        <span class="mc-trig-card-date mc-mono">${escapeHtml(qh.period)}</span>
+                    </div>
+                    <p class="mc-trig-card-body">${escapeHtml(qh.detail)}</p>
+                </article>
+            `);
+        });
+
+        (d.filings || []).forEach(f => {
+            const pdfLink = f.pdfUrl
+                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(f.pdfUrl)}" target="_blank" rel="noopener noreferrer">Open Filing PDF ↗</a>`
+                : `<span class="mc-trig-src-muted">${escapeHtml(f.source)}</span>`;
+            cards.push(`
+                <article class="mc-trig-card kind-filing" data-filing-id="${escapeHtml(f.id)}">
+                    <div class="mc-trig-card-top">
+                        <span class="mc-trig-card-title">
+                            <span class="mc-trig-dot-tag tag-${f.markerType.toLowerCase()}">${escapeHtml(f.markerType)}</span>
+                            ${escapeHtml(f.title)}
+                        </span>
+                        <span class="mc-trig-card-date mc-mono">${escapeHtml(f.displayDate || f.date)}</span>
+                    </div>
+                    ${f.summary && f.summary !== f.title ? `<p class="mc-trig-card-body">${escapeHtml(f.summary)}</p>` : ''}
+                    <div class="mc-trig-card-foot">
+                        <span class="mc-trig-cat">${escapeHtml(f.category)}</span>
+                        ${pdfLink}
+                    </div>
+                </article>
+            `);
+        });
+
+        feedList.innerHTML = cards.length
+            ? cards.join('')
+            : '<div class="mc-empty-note">No recent quarterly highlights or NSE/BSE filings indexed for this symbol yet.</div>';
+    }
+
+    async function triggerAiConcallAudit(force = false) {
+        const sym = proState.activeSymbol;
+        if (!sym || proState.aiAuditLoading) return;
+        if (!force && proState.aiAuditCache.has(sym)) {
+            renderTriggersDrawer();
+            return;
+        }
+        proState.aiAuditLoading = true;
+        proState.aiAuditError = null;
+        renderTriggersDrawer();
+
+        try {
+            const res = await fetch('/api/chart/ai-concall-audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol: sym, force }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.error || `Audit failed (HTTP ${res.status})`);
+            }
+            if (proState.activeSymbol === sym && json.audit) {
+                proState.aiAuditCache.set(sym, json.audit);
+            }
+        } catch (err) {
+            proState.aiAuditError = err?.message || 'Unable to run AI Concall Audit right now.';
+        } finally {
+            proState.aiAuditLoading = false;
+            renderTriggersDrawer();
+        }
+    }
+
+    function renderAllProSurfaces() {
+        renderToolbarProChips();
+        renderOnChartOverlays();
+        renderTriggersDrawer();
+        if (proState.trustPopoverOpen) renderTrustPopoverContent();
+        if (proState.activePane && typeof proState.activePane._scheduleEventRailUpdate === 'function') {
+            proState.activePane._scheduleEventRailUpdate();
+        }
+    }
+
+    // ==================== 7. EXTRA EVENT RAIL MARKERS ('N', 'I', 'PP') ====================
+    function getExtraEventDots(pane, findNearestBar, ts, railW, firstBarDate, lastBarDate, isReplay) {
+        const dots = [];
+        const d = proState.dossier;
+
+        // 1. Filings ('N') and Insider/SAST ('I') markers from Dossier (cleanly de-clustered so no bunched caterpillar)
+        if (d && Array.isArray(d.filings)) {
+            const plottedXs = [];
+            const MAX_FILING_DOTS = 5;
+            for (const f of d.filings) {
+                if (plottedXs.length >= MAX_FILING_DOTS) break;
+                if (!f?.date || (f.markerType !== 'N' && f.markerType !== 'I')) continue;
+                if (isReplay && f.date > lastBarDate) continue;
+                if (f.date < firstBarDate) continue;
+
+                const match = findNearestBar(f.date);
+                if (!match) continue;
+                const x = ts.timeToCoordinate(match.bar.time);
+                if (x == null || !isFinite(x) || x < 14 || x > railW - 14) continue;
+                // Skip if another filing dot is already within 28px horizontally
+                if (plottedXs.some(px => Math.abs(px - x) < 28)) continue;
+
+                plottedXs.push(x);
+                dots.push({
+                    kind: f.markerType,
+                    tone: f.markerType === 'I' ? 'ev-insider' : 'ev-filing',
+                    x,
+                    bar: match.bar,
+                    rxChg: null,
+                    rvol: null,
+                    ev: f,
+                });
+            }
+        }
+
+        // 2. Pocket Pivot ('PP') markers from MomentumCharts' own volSigMap (limit to most recent 6 visible)
+        if (pane?.volSigMap && pane.displayCandles?.length) {
+            let ppCount = 0;
+            for (let i = pane.displayCandles.length - 1; i >= 0 && ppCount < 6; i--) {
+                const c = pane.displayCandles[i];
+                const sig = pane.volSigMap.get(String(c.time));
+                if (!sig || !sig.isPocketPivot) continue;
+                const x = ts.timeToCoordinate(c.time);
+                if (x == null || !isFinite(x) || x < 10 || x > railW - 10) continue;
+                const prev = i > 0 ? pane.displayCandles[i - 1] : null;
+                const rxChg = prev && prev.close > 0 ? ((c.close - prev.close) / prev.close) * 100 : null;
+                dots.push({
+                    kind: 'PP',
+                    tone: 'ev-pp-dot',
+                    x,
+                    bar: c,
+                    rxChg,
+                    rvol: sig.rvol ?? null,
+                    ev: { date: String(c.time).slice(0, 10) },
+                });
+                ppCount++;
+            }
+        }
+
+        return dots;
+    }
+
+    function onFilingMarkerClick(filing) {
+        window.__mcProBridge?.openRightDrawer?.('triggers', false);
+        if (!filing?.id) return;
+        setTimeout(() => {
+            const card = document.querySelector(`#mc-trig-feed-list [data-filing-id="${CSS.escape(filing.id)}"]`);
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                card.classList.add('is-highlighted');
+                setTimeout(() => card.classList.remove('is-highlighted'), 1800);
+            }
+        }, 120);
+    }
+
+    // ==================== 8. TOOLBAR & EVENT BINDINGS ====================
+    function syncOverlayCheckboxes() {
+        const setChk = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.checked = Boolean(val);
+        };
+        setChk('mc-pro-opt-company', proState.prefs.showCompanyCard);
+        setChk('mc-pro-opt-financials', proState.prefs.showFinancialsTable);
+        setChk('mc-pro-opt-hud', proState.prefs.showHudAndCircuits);
+        setChk('mc-pro-opt-callouts', proState.prefs.showCallouts);
+
+        const anyOn = proState.prefs.showCompanyCard || proState.prefs.showFinancialsTable || proState.prefs.showHudAndCircuits || proState.prefs.showCallouts;
+        document.getElementById('mc-pro-btn-overlays')?.classList.toggle('active', anyOn);
+    }
+
+    function bindProControls() {
+        if (proState.bound) return;
+        proState.bound = true;
+
+        syncOverlayCheckboxes();
+
+        // 1. Bench Strip Toggle & Expand Height Button + Drag Splitter Handle
+        document.getElementById('mc-pro-btn-bench')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            proState.prefs.benchVisible = !proState.prefs.benchVisible;
+            saveProPrefs(proState.prefs);
+            applyBenchStripVisibility();
+            setTimeout(() => renderOnChartOverlays(), 40);
+        });
+
+        document.getElementById('mc-pro-btn-bench-expand')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (proState.activeLayout === '4') return;
+            if (!proState.prefs.benchVisible) {
+                proState.prefs.benchVisible = true;
+                proState.prefs.benchHeight = clampBenchHeight(BENCH_EXPANDED_H);
+                saveProPrefs(proState.prefs);
+                applyBenchStripVisibility();
+            } else {
+                const curH = clampBenchHeight(proState.prefs.benchHeight);
+                const nextH = curH >= 210 ? BENCH_DEFAULT_H : clampBenchHeight(BENCH_EXPANDED_H);
+                applyBenchHeight(nextH, true);
+            }
+            setTimeout(() => renderOnChartOverlays(), 50);
+        });
+
+        const resizer = document.getElementById('mc-pro-bench-resizer');
+        if (resizer) {
+            let dragStartY = 0;
+            let dragStartH = BENCH_DEFAULT_H;
+            let dragRaf = null;
+            let pendingH = BENCH_DEFAULT_H;
+
+            const onPointerMove = (ev) => {
+                const dy = ev.clientY - dragStartY;
+                pendingH = clampBenchHeight(dragStartH + dy);
+                if (!dragRaf) {
+                    dragRaf = requestAnimationFrame(() => {
+                        dragRaf = null;
+                        applyBenchHeight(pendingH, false);
+                    });
+                }
+            };
+
+            const onPointerUp = () => {
+                resizer.classList.remove('is-dragging');
+                document.body.classList.remove('mc-pro-bench-resizing');
+                window.removeEventListener('pointermove', onPointerMove);
+                window.removeEventListener('pointerup', onPointerUp);
+                window.removeEventListener('pointercancel', onPointerUp);
+                if (dragRaf) {
+                    cancelAnimationFrame(dragRaf);
+                    dragRaf = null;
+                }
+                applyBenchHeight(pendingH, true);
+                setTimeout(() => {
+                    syncBenchVisibleRange(proState.activePane);
+                    renderOnChartOverlays();
+                }, 40);
+            };
+
+            resizer.addEventListener('pointerdown', (ev) => {
+                if (ev.button !== 0 || !isBenchStripAllowed()) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                const strip = document.getElementById('mc-pro-bench-strip');
+                dragStartY = ev.clientY;
+                dragStartH = strip ? Math.round(strip.getBoundingClientRect().height) : clampBenchHeight(proState.prefs.benchHeight);
+                pendingH = dragStartH;
+                resizer.classList.add('is-dragging');
+                document.body.classList.add('mc-pro-bench-resizing');
+                window.addEventListener('pointermove', onPointerMove);
+                window.addEventListener('pointerup', onPointerUp);
+                window.addEventListener('pointercancel', onPointerUp);
+            });
+
+            resizer.addEventListener('dblclick', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                applyBenchHeight(BENCH_DEFAULT_H, true);
+                setTimeout(() => {
+                    syncBenchVisibleRange(proState.activePane);
+                    renderOnChartOverlays();
+                }, 40);
+            });
+        }
+
+        // 2. Benchmark Index Tabs (CNXSMALLCAP / NIFTY 50 / MIDCAP 150 / NIFTY 500)
+        document.querySelectorAll('#mc-pro-bench-strip .mc-pro-bench-tab').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const key = btn.getAttribute('data-bench');
+                if (!BENCH_KEYS.includes(key)) return;
+                proState.prefs.benchSymbol = key;
+                if (!proState.prefs.benchVisible && proState.activeLayout !== '4') {
+                    proState.prefs.benchVisible = true;
+                }
+                saveProPrefs(proState.prefs);
+                applyBenchStripVisibility();
+                loadBenchmarkSeries(true);
+            });
+        });
+
+        // 3. Overlays Dropdown Toggle
+        const ovBtn = document.getElementById('mc-pro-btn-overlays');
+        const ovMenu = document.getElementById('mc-pro-overlays-menu');
+        ovBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = !ovMenu?.classList.contains('open');
+            window.__mcProBridge?.closeAllDropdowns?.(true);
+            closeTrustPopover();
+            if (ovMenu) ovMenu.classList.toggle('open', willOpen);
+        });
+        ovMenu?.addEventListener('click', (e) => e.stopPropagation());
+
+        const bindOpt = (id, key) => {
+            document.getElementById(id)?.addEventListener('change', (e) => {
+                proState.prefs[key] = Boolean(e.target.checked);
+                saveProPrefs(proState.prefs);
+                syncOverlayCheckboxes();
+                renderOnChartOverlays();
+            });
+        };
+        bindOpt('mc-pro-opt-company', 'showCompanyCard');
+        bindOpt('mc-pro-opt-financials', 'showFinancialsTable');
+        bindOpt('mc-pro-opt-hud', 'showHudAndCircuits');
+        bindOpt('mc-pro-opt-callouts', 'showCallouts');
+
+        // 4. Concall & Triggers Toolbar Chips
+        document.getElementById('mc-pro-concall-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.__mcProBridge?.closeAllDropdowns?.();
+            window.__mcProBridge?.openRightDrawer?.('triggers', false);
+        });
+        document.getElementById('mc-pro-triggers-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.__mcProBridge?.closeAllDropdowns?.();
+            window.__mcProBridge?.openRightDrawer?.('triggers', true);
+        });
+
+        // 5. Management Trust Score Chip -> Body-Portaled Popover
+        document.getElementById('mc-pro-trust-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.__mcProBridge?.closeAllDropdowns?.(true);
+            ovMenu?.classList.remove('open');
+            toggleTrustPopover(e.currentTarget);
+        });
+
+        // 6. Triggers Drawer Buttons
+        document.getElementById('mc-trig-wl-btn')?.addEventListener('click', () => {
+            window.__mcProBridge?.toggleWatchlistCurrent?.();
+        });
+        document.getElementById('mc-trig-ai-btn')?.addEventListener('click', () => {
+            const hasCached = proState.aiAuditCache.has(proState.activeSymbol);
+            triggerAiConcallAudit(hasCached);
+        });
+
+        // Global outside click dismissal
+        document.addEventListener('click', (e) => {
+            if (proState.trustPopoverOpen && proState.trustPopoverEl && !proState.trustPopoverEl.contains(e.target)) {
+                closeTrustPopover();
+            }
+            if (ovMenu && ovMenu.classList.contains('open') && !ovMenu.contains(e.target) && e.target !== ovBtn) {
+                ovMenu.classList.remove('open');
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && proState.trustPopoverOpen) {
+                closeTrustPopover();
+            }
+        });
+        window.addEventListener('resize', () => {
+            if (proState.trustPopoverOpen) closeTrustPopover();
+            if (isBenchStripAllowed()) {
+                const strip = document.getElementById('mc-pro-bench-strip');
+                const clamped = clampBenchHeight(proState.prefs.benchHeight);
+                if (strip) strip.style.height = `${clamped}px`;
+            }
+            updateBenchExpandButtonUI();
+            renderOnChartOverlays();
+            resizeBenchChart();
+        });
+    }
+
+    function syncTriggersButtonActive(drawerName) {
+        document.getElementById('mc-pro-triggers-btn')?.classList.toggle('active', drawerName === 'triggers');
+    }
+
+    // ==================== 9. LIFECYCLE HOOK REGISTRATION ====================
+    window.__mcProHooks = {
+        onWorkspaceReady() {
+            bindProControls();
+            applyBenchStripVisibility();
+            syncTriggersButtonActive(window.__mcProBridge?.getState?.()?.activeDrawer);
+        },
+
+        onLayoutChange(layoutMode) {
+            proState.activeLayout = layoutMode || '1';
+            clearCircuitLines();
+            applyBenchStripVisibility();
+            renderOnChartOverlays();
+        },
+
+        onThemeChange() {
+            applyThemeToBenchChart();
+        },
+
+        onDrawerChange(drawerName) {
+            syncTriggersButtonActive(drawerName);
+        },
+
+        onWatchlistStateChanged() {
+            const wlBtn = document.getElementById('mc-trig-wl-btn');
+            if (!wlBtn) return;
+            const rawTxt = String(window.__mcProBridge?.getWatchlistButtonText?.() || '').trim();
+            wlBtn.textContent = rawTxt.includes('✓') || rawTxt.toLowerCase().includes('saved') ? '✓ In Watchlist' : '+ Watchlist';
+        },
+
+        onResize() {
+            if (isBenchStripAllowed()) {
+                const strip = document.getElementById('mc-pro-bench-strip');
+                if (strip) strip.style.height = `${clampBenchHeight(proState.prefs.benchHeight)}px`;
+            }
+            updateBenchExpandButtonUI();
+            resizeBenchChart();
+            renderOnChartOverlays();
+        },
+
+        closePopovers() {
+            closeTrustPopover();
+            document.getElementById('mc-pro-overlays-menu')?.classList.remove('open');
+        },
+
+        onSymbolRequested(pane) {
+            bindProControls();
+            if (!pane || !pane.symbol) return;
+            const sym = String(pane.symbol).trim().toUpperCase();
+            if (!sym) return;
+            proState.activePane = pane;
+            const symChanged = sym !== proState.activeSymbol;
+            proState.activeSymbol = sym;
+            proState.activeInterval = pane.interval || proState.activeInterval;
+            proState.activeRange = pane.range || proState.activeRange;
+            if (symChanged) {
+                proState.activeCandles = [];
+                closeTrustPopover();
+                loadDossierForSymbol(sym, false);
+            }
+            if (!proState.benchCandlesRaw.length && isBenchStripAllowed()) {
+                loadBenchmarkSeries(false);
+            }
+        },
+
+        onPaneRendered(pane, data) {
+            bindProControls();
+            proState.activePane = pane;
+            proState.activeCandles = Array.isArray(data?.candles) ? data.candles : [];
+            proState.activeStockInfo = data?.stock_info || null;
+            proState.activeBenchmarkMeta = data?.benchmark_meta || null;
+
+            const sym = String(pane.symbol || '').trim().toUpperCase();
+            const symChanged = sym !== proState.activeSymbol;
+            const tfChanged = pane.interval !== proState.activeInterval || pane.range !== proState.activeRange;
+
+            proState.activeSymbol = sym;
+            proState.activeInterval = pane.interval;
+            proState.activeRange = pane.range;
+
+            applyBenchStripVisibility(true);
+            syncTriggersButtonActive(window.__mcProBridge?.getState?.()?.activeDrawer);
+            if (symChanged || (!proState.dossier && !proState.dossierLoading && proState.dossierInFlightSym !== sym) || (proState.dossier && proState.dossier.symbol !== sym)) {
+                closeTrustPopover();
+                loadDossierForSymbol(sym, false);
+            } else {
+                if (proState.dossier && proState.dossier.symbol === sym) {
+                    reanchorDossierCircuitWithCandles(proState.dossier);
+                }
+                renderAllProSurfaces();
+            }
+            if (tfChanged || !proState.benchCandlesRaw.length || (proState.prefs.benchSymbol === 'AUTO' && resolveAutoBenchKey(proState.dossier, proState.activeStockInfo) !== proState.benchResolvedKey)) {
+                loadBenchmarkSeries(false);
+            } else {
+                syncBenchReplaySlice();
+                syncBenchVisibleRange(pane);
+            }
+        },
+
+        onVisibleRangeChange(pane) {
+            syncBenchVisibleRange(pane);
+            scheduleCalloutsRender(pane);
+        },
+
+        onCrosshairMove(pane, param) {
+            syncBenchCrosshair(param?.time ?? null);
+        },
+
+        getExtraEventDots,
+        onFilingMarkerClick,
+
+        getSnapshotPayload() {
+            const candles = proState.activeCandles || [];
+            const stockInfo = proState.activeStockInfo || null;
+            return {
+                dossier: proState.dossier || null,
+                stockInfo,
+                metrics: computeChartProMetrics(candles, stockInfo),
+                prefs: { ...proState.prefs },
+                activeLayout: proState.activeLayout || '1'
+            };
+        },
+    };
+
+    // Bootstrap immediately if MomentumCharts already initialized before this script loaded
+    if (window.__mcProBridge?.getState?.()?.isInitialized) {
+        bindProControls();
+        const ap = window.__mcProBridge.getActivePane();
+        if (ap && ap.data) {
+            window.__mcProHooks.onPaneRendered(ap, ap.data);
+        } else {
+            applyBenchStripVisibility();
+        }
+    }
+})();

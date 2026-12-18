@@ -1,0 +1,409 @@
+/* ============================================================================
+   Simple Volume with Pocket Pivots — Toolbar Popover & Tabular Stats HUD
+   Aligned with MomentumScan's architectural border hierarchy, tabular numeric
+   discipline, zero-pill restraint, and dual dark / Daylight Slate light themes.
+   ============================================================================ */
+
+/* ── 1. Toolbar Trigger Button ── */
+.svpp-tb-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.svpp-tb-btn.is-simple {
+    color: var(--text-primary, #f1f5f9);
+    border-color: rgba(56, 189, 248, 0.34);
+    background: rgba(56, 189, 248, 0.08);
+}
+.svpp-tb-btn.is-simple svg {
+    color: #38bdf8;
+}
+html[data-theme="light"] .svpp-tb-btn.is-simple,
+body[data-theme="light"] .svpp-tb-btn.is-simple {
+    color: #0369a1;
+    border-color: rgba(2, 132, 199, 0.34);
+    background: rgba(2, 132, 199, 0.08);
+}
+html[data-theme="light"] .svpp-tb-btn.is-simple svg,
+body[data-theme="light"] .svpp-tb-btn.is-simple svg {
+    color: #0284c7;
+}
+
+/* ── 2. Settings Popover Panel (Single-Elevation, Crisp Hairline Frame) ── */
+.svpp-popover {
+    width: 288px;
+    padding: 12px 14px;
+    display: none;
+    flex-direction: column;
+    gap: 11px;
+    background: var(--surface-card, #141923);
+    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.24));
+    border-radius: 10px;
+    box-shadow:
+        inset 0 1px 0 var(--border-bevel, rgba(255, 255, 255, 0.08)),
+        0 14px 36px rgba(0, 0, 0, 0.48);
+    color: var(--text-primary, #f1f5f9);
+    z-index: 120;
+    transform-origin: top left;
+}
+.svpp-popover.open {
+    display: flex;
+    animation: svppPopIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes svppPopIn {
+    from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .svpp-popover.open { animation: none; }
+}
+
+.svpp-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.14));
+}
+.svpp-pop-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary, #f1f5f9);
+}
+.svpp-reset-btn {
+    border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.16));
+    background: transparent;
+    color: var(--text-secondary, #94a3b8);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.svpp-reset-btn:hover {
+    color: var(--text-primary, #f1f5f9);
+    border-color: var(--border-strong, rgba(255, 255, 255, 0.30));
+    background: rgba(148, 163, 184, 0.10);
+}
+
+.svpp-pop-body {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    transition: opacity 140ms ease;
+}
+.svpp-pop-body.is-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.svpp-pop-section {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.svpp-pop-row-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 10px;
+}
+.svpp-field-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary, #94a3b8);
+}
+
+/* Segmented Controls (Interactive Buttons) */
+.svpp-seg-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    gap: 2px;
+    border-radius: 6px;
+    background: var(--surface-canvas, rgba(9, 12, 18, 0.65));
+    border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.14));
+}
+.svpp-seg-btn {
+    flex: 1 1 auto;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary, #94a3b8);
+    font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 140ms ease, color 140ms ease;
+}
+.svpp-seg-btn:hover {
+    color: var(--text-primary, #f1f5f9);
+}
+.svpp-seg-btn.active {
+    background: var(--surface-elevated, #1e2533);
+    color: var(--text-primary, #f8fafc);
+    box-shadow: inset 0 0 0 1px var(--border-strong, rgba(255, 255, 255, 0.22));
+    font-weight: 600;
+}
+
+.svpp-ma-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.svpp-num-input {
+    width: 46px;
+    padding: 4px 5px;
+    border-radius: 6px;
+    border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.18));
+    background: var(--surface-canvas, rgba(9, 12, 18, 0.65));
+    color: var(--text-primary, #f1f5f9);
+    font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    outline: none;
+}
+.svpp-num-input:focus {
+    border-color: #38bdf8;
+}
+
+/* Toggle Rows */
+.svpp-toggle-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.12));
+}
+.svpp-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-primary, #e2e8f0);
+    cursor: pointer;
+    user-select: none;
+}
+.svpp-toggle-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+.svpp-swatch {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+.svpp-swatch-line {
+    width: 10px;
+    height: 2px;
+    border-radius: 1px;
+    background: rgba(226, 232, 240, 0.85);
+}
+
+/* Quiet Color Key Footer */
+.svpp-legend-key {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.12));
+    font-size: 10.5px;
+    color: var(--text-secondary, #94a3b8);
+}
+.svpp-legend-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.svpp-legend-key i {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 1.5px;
+}
+
+/* ── 3. Tabular Volume Stats HUD (Unboxed Typographic Telemetry) ── */
+.svpp-hud {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    width: fit-content;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 3px 8px;
+    margin-top: 3px;
+    border-radius: 5px;
+    background: rgba(11, 15, 24, 0.78);
+    border: 1px solid var(--border-hairline, rgba(148, 163, 184, 0.22));
+    font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-primary, #e2e8f0);
+    pointer-events: none;
+    max-width: calc(100% - 12px);
+    backdrop-filter: blur(4px);
+}
+.svpp-hud.hidden {
+    display: none !important;
+}
+
+/* Zero-Overlap Docked Volume Telemetry Strip below Main Chart Canvas */
+.svpp-hud.svpp-hud-docked {
+    display: flex;
+    align-self: stretch;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 0;
+    padding: 4px 10px;
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--mc-border, rgba(148, 163, 184, 0.14));
+    background: var(--mc-bg-chrome, var(--surface-elevated, #0d1320));
+    backdrop-filter: none;
+    flex-shrink: 0;
+    pointer-events: auto;
+}
+
+/* Compact Floating HUD for Inspector & Modal Charts */
+.svpp-hud-compact {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    z-index: 6;
+    margin-top: 0;
+    padding: 2px 7px;
+    font-size: 10px;
+    gap: 5px;
+}
+
+/* Inline HUD Strip for Intraday Pro SVG Execution Chart */
+.svpp-hud-inline {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 5px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    gap: 5px;
+    background: rgba(11, 15, 24, 0.56);
+    pointer-events: auto;
+}
+
+.svpp-sig {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.svpp-cat-pp .svpp-sig-text { color: #38bdf8; }
+.svpp-cat-above_up .svpp-sig-text { color: #4ade80; }
+.svpp-cat-above_down .svpp-sig-text { color: #f87171; }
+.svpp-cat-vdu .svpp-sig-text { color: #fbbf24; }
+.svpp-cat-hve .svpp-sig-text { color: #c084fc; }
+.svpp-cat-hv1 .svpp-sig-text { color: #a5b4fc; }
+.svpp-cat-noise .svpp-sig-text { color: var(--text-secondary, #94a3b8); font-weight: 500; }
+
+.svpp-sep {
+    color: var(--text-muted, #64748b);
+    opacity: 0.65;
+    user-select: none;
+}
+.svpp-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.svpp-k {
+    color: var(--text-secondary, #94a3b8);
+    font-weight: 500;
+}
+.svpp-v {
+    color: var(--text-primary, #f1f5f9);
+    font-weight: 600;
+}
+.svpp-v.is-bull { color: #4ade80; }
+.svpp-v.is-bear { color: #f87171; }
+.svpp-v.is-pp { color: #38bdf8; }
+.svpp-v.is-muted { color: var(--text-secondary, #94a3b8); }
+
+/* ── 4. Daylight Slate Light Mode Overrides ── */
+html[data-theme="light"] .svpp-popover,
+body[data-theme="light"] .svpp-popover {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.20);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        0 12px 30px rgba(15, 23, 42, 0.14);
+    color: #0f172a;
+}
+html[data-theme="light"] .svpp-seg-group,
+body[data-theme="light"] .svpp-seg-group {
+    background: #eef2f7;
+    border-color: rgba(15, 23, 42, 0.14);
+}
+html[data-theme="light"] .svpp-seg-btn.active,
+body[data-theme="light"] .svpp-seg-btn.active {
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10), inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+html[data-theme="light"] .svpp-num-input,
+body[data-theme="light"] .svpp-num-input {
+    background: #f8fafd;
+    border-color: rgba(15, 23, 42, 0.18);
+    color: #0f172a;
+}
+html[data-theme="light"] .svpp-swatch-line,
+body[data-theme="light"] .svpp-swatch-line {
+    background: #334155;
+}
+html[data-theme="light"] .svpp-hud,
+body[data-theme="light"] .svpp-hud {
+    background: rgba(255, 255, 255, 0.90);
+    border-color: rgba(15, 23, 42, 0.16);
+    color: #0f172a;
+}
+html[data-theme="light"] .svpp-hud.svpp-hud-docked,
+body[data-theme="light"] .svpp-hud.svpp-hud-docked {
+    background: #f8fafc;
+    border-top-color: rgba(15, 23, 42, 0.13);
+    color: #0f172a;
+}
+html[data-theme="light"] .svpp-cat-pp .svpp-sig-text,
+body[data-theme="light"] .svpp-cat-pp .svpp-sig-text,
+html[data-theme="light"] .svpp-v.is-pp,
+body[data-theme="light"] .svpp-v.is-pp { color: #0284c7; }
+html[data-theme="light"] .svpp-cat-above_up .svpp-sig-text,
+body[data-theme="light"] .svpp-cat-above_up .svpp-sig-text,
+html[data-theme="light"] .svpp-v.is-bull,
+body[data-theme="light"] .svpp-v.is-bull { color: #16a34a; }
+html[data-theme="light"] .svpp-cat-above_down .svpp-sig-text,
+body[data-theme="light"] .svpp-cat-above_down .svpp-sig-text,
+html[data-theme="light"] .svpp-v.is-bear,
+body[data-theme="light"] .svpp-v.is-bear { color: #dc2626; }
+html[data-theme="light"] .svpp-cat-vdu .svpp-sig-text,
+body[data-theme="light"] .svpp-cat-vdu .svpp-sig-text { color: #d97706; }
+html[data-theme="light"] .svpp-cat-hve .svpp-sig-text,
+body[data-theme="light"] .svpp-cat-hve .svpp-sig-text { color: #9333ea; }
+html[data-theme="light"] .svpp-cat-hv1 .svpp-sig-text,
+body[data-theme="light"] .svpp-cat-hv1 .svpp-sig-text { color: #4f46e5; }
+html[data-theme="light"] .svpp-k,
+body[data-theme="light"] .svpp-k { color: #475569; }
+html[data-theme="light"] .svpp-v,
+body[data-theme="light"] .svpp-v { color: #0f172a; }

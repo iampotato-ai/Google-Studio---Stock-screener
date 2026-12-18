@@ -1,0 +1,128 @@
+<section class="scan-gallery-section" id="scan-gallery-section">
+  <div class="container">
+
+    <div class="section-header-split">
+      <div>
+        <div class="section-eyebrow mono">Band 02 &middot; Multi-Engine Explorer</div>
+        <h2 class="section-title sk-chrome-text sk-chrome-text--section"><span class="sk-chrome-ink">Five Quantitative Engines, One Keyboard-First Workspace</span></h2>
+      </div>
+      <p class="section-desc">
+        Switch engines on the rail to inspect live setups, inline trend curves, and relative volume surges. Click any row to jump directly into that terminal workspace.
+      </p>
+    </div>
+
+    <div class="gallery-asymmetric-layout">
+      <!-- Left Rail (5 cols): Editorial Numbered Engine Selector -->
+      <div class="gallery-rail" id="gallery-tabs-list" role="tablist" aria-label="Screener Engines">
+        <button type="button" class="gallery-tab-btn active" data-scan="ep" data-view="ep" role="tab" aria-selected="true">
+          <span class="gallery-rail-num mono">01</span>
+          <span class="gallery-rail-body">
+            <span class="gallery-rail-title">Episodic Pivots (MAGNA)</span>
+            <span class="gallery-rail-desc">Earnings inflection gaps, QoQ/YoY revenue surges, and heavy institutional RVOL.</span>
+          </span>
+        </button>
+
+        <button type="button" class="gallery-tab-btn" data-scan="bull-snort" data-view="bull-snort" role="tab" aria-selected="false">
+          <span class="gallery-rail-num mono">02</span>
+          <span class="gallery-rail-body">
+            <span class="gallery-rail-title">Bull Snort 200-DMA</span>
+            <span class="gallery-rail-desc">Multi-month base breakouts reclaiming the 200-DMA on 2.5x+ volume expansion.</span>
+          </span>
+        </button>
+
+        <button type="button" class="gallery-tab-btn" data-scan="screener" data-view="screener" role="tab" aria-selected="false">
+          <span class="gallery-rail-num mono">03</span>
+          <span class="gallery-rail-body">
+            <span class="gallery-rail-title">Master Momentum Screener</span>
+            <span class="gallery-rail-desc">Stage-2 trend alignment, VCP tightness, and 52-week high proximity across NSE equities.</span>
+          </span>
+        </button>
+
+        <button type="button" class="gallery-tab-btn" data-scan="mcs" data-view="momentum-score" role="tab" aria-selected="false">
+          <span class="gallery-rail-num mono">04</span>
+          <span class="gallery-rail-body">
+            <span class="gallery-rail-title">MCS Alpha Composite</span>
+            <span class="gallery-rail-desc">0&ndash;100 composite factor score ranking technical strength, acceleration, and 5-day delta.</span>
+          </span>
+        </button>
+
+        <button type="button" class="gallery-tab-btn" data-scan="ipo" data-view="ipo" role="tab" aria-selected="false">
+          <span class="gallery-rail-num mono">05</span>
+          <span class="gallery-rail-body">
+            <span class="gallery-rail-title">IPO Momentum Scanner</span>
+            <span class="gallery-rail-desc">Fresh NSE listings emerging out of initial post-IPO base structures.</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Right Stage (7 cols): Live Setup Table -->
+      <div class="gallery-pane" id="gallery-pane-window">
+        <div class="pane-header-info">
+          <div>
+            <div class="pane-title" id="gallery-pane-title">Episodic Pivot (EP) Surges</div>
+            <div class="pane-description mono" id="gallery-pane-meta">SOURCE: /api/ep/today &middot; LOADING LIVE SNAPSHOT...</div>
+          </div>
+          <a href="/dashboard?view=ep" id="gallery-workspace-link" class="preview-panel-link">
+            <span>Launch Workspace</span>
+            <i data-lucide="arrow-up-right" style="width: 14px; height: 14px;"></i>
+          </a>
+        </div>
+
+        <div class="terminal-table-wrapper">
+          <table class="terminal-table">
+            <thead>
+              <tr id="gallery-table-head">
+                <th>Symbol</th>
+                <th class="text-right">LTP (&#8377;)</th>
+                <th class="text-right">Chg %</th>
+                <th class="text-center">Trend</th>
+                <th class="text-right">RVOL</th>
+                <th class="text-right">Score</th>
+                <th>Setup &amp; Context</th>
+              </tr>
+            </thead>
+            <tbody id="pane-table-body">
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+              <tr class="skeleton-row">
+                <td><div class="skeleton-bar skeleton-ticker"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-change"></div></td>
+                <td><div class="skeleton-bar skeleton-spark"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-price"></div></td>
+                <td><div class="skeleton-bar skeleton-condition"></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>

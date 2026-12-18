@@ -1,0 +1,207 @@
+/* ============================================================================
+   SAKUGA VFX — ANIME KEY-ANIMATION MICRO-INTERACTIONS (5-THEME SEMANTIC)
+   Covers: Buttons, Text Inputs, Tooltips, Progress, Toasts, Tabs, Toggles
+   Inspired by sakuga-vfx.vercel.app/gallery
+   ============================================================================ */
+
+:root {
+  --sk-pri: var(--accent-primary, #3B82F6);
+  --sk-acc: var(--accent-green, #10B981);
+  --sk-warn: var(--accent-amber, #F59E0B);
+  --sk-err: var(--accent-red, #EF4444);
+  --sk-ink: var(--text-institutional-primary, #F8FAFC);
+  --sk-surface: var(--surface-card, #111827);
+  --sk-border: var(--border-strong, rgba(255, 255, 255, 0.16));
+  --sk-shadow: var(--shadow-premium, 0 12px 32px rgba(0, 0, 0, 0.45));
+}
+
+/* Shared page-wide transparent Sakuga VFX canvas overlay */
+#sakuga-vfx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 99990;
+}
+
+/* ── 1. BUTTONS: Squash Anticipation + 1-Frame Impact Flash + Elastic Overshoot ── */
+.sk-btn-squash {
+  transform: scale(1.045, 0.88) !important;
+  transition: transform 65ms cubic-bezier(0.2, 0.8, 0.4, 1) !important;
+}
+
+.sk-btn-flash {
+  filter: brightness(1.38) contrast(1.15) !important;
+}
+
+@keyframes sk-btn-rebound {
+  0%   { transform: scale(1.06, 0.86); }
+  36%  { transform: scale(0.95, 1.07); }
+  68%  { transform: scale(1.02, 0.985); }
+  100% { transform: scale(1, 1); }
+}
+
+.sk-btn-bounce {
+  animation: sk-btn-rebound 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── 2. TEXT INPUT: Micro Keystroke Kick + Energy Focus Glow ── */
+@keyframes sk-input-recoil {
+  0%   { transform: translateY(0) scale(1); }
+  35%  { transform: translateY(0.8px) scale(1.004, 0.992); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.sk-input-kick {
+  animation: sk-input-recoil 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── 3. TOOLTIP: Sakuga Speech-Bubble Spring Pop ── */
+.sk-tooltip {
+  position: fixed;
+  z-index: 99995;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1.5px solid var(--sk-pri);
+  background: var(--sk-surface);
+  color: var(--sk-ink);
+  font-family: var(--font-body, 'Geist', sans-serif);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.38;
+  letter-spacing: 0.005em;
+  box-shadow: var(--sk-shadow), 0 0 0 1px var(--border-hairline, rgba(255, 255, 255, 0.08));
+  transform-origin: var(--sk-tt-origin, 50% 100%);
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.sk-tooltip::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--sk-surface);
+  border-right: 1.5px solid var(--sk-pri);
+  border-bottom: 1.5px solid var(--sk-pri);
+  left: var(--sk-tt-arrow-x, 50%);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.sk-tooltip[data-pos="top"]::after {
+  bottom: -5.5px;
+}
+
+.sk-tooltip[data-pos="bottom"]::after {
+  top: -5.5px;
+  transform: translateX(-50%) rotate(225deg);
+}
+
+@keyframes sk-tooltip-pop {
+  0%   { opacity: 0; transform: scale(0.58, 1.24) translateY(6px); }
+  45%  { opacity: 1; transform: scale(1.06, 0.94) translateY(-2px); }
+  75%  { opacity: 1; transform: scale(0.985, 1.02) translateY(0.5px); }
+  100% { opacity: 1; transform: scale(1, 1) translateY(0); }
+}
+
+.sk-tooltip.is-visible {
+  visibility: visible;
+  opacity: 1;
+  animation: sk-tooltip-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ── 4. PROGRESS: Dynamic Energy Leading Edge ── */
+.sk-progress-active {
+  position: relative;
+  overflow: visible !important;
+}
+
+.sk-progress-active::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  bottom: -2px;
+  width: 6px;
+  border-radius: 99px;
+  background: var(--sk-ink);
+  box-shadow: 0 0 10px var(--sk-pri), 0 0 4px var(--sk-ink);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* ── 5. TOAST: High-Speed Anime Smear Entrance + Snap Dismiss ── */
+@keyframes sk-toast-smear-in {
+  0%   { opacity: 0; transform: translate3d(88px, 0, 0) scaleX(1.26) scaleY(0.86) skewX(-12deg); }
+  52%  { opacity: 1; transform: translate3d(-7px, 0, 0) scaleX(0.93) scaleY(1.05) skewX(4deg); }
+  78%  { opacity: 1; transform: translate3d(2px, 0, 0) scaleX(1.02) scaleY(0.985) skewX(-1deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scaleX(1) scaleY(1) skewX(0deg); }
+}
+
+@keyframes sk-toast-snap-out {
+  0%   { opacity: 1; transform: scale(1, 1) translate3d(0, 0, 0); }
+  35%  { opacity: 0.9; transform: scale(1.05, 0.88) translate3d(-4px, 0, 0); }
+  100% { opacity: 0; transform: scale(0.72, 0.55) translate3d(38px, 0, 0); }
+}
+
+.app-toast-card.sk-toast-enter,
+.bs-toast.sk-toast-enter {
+  animation: sk-toast-smear-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.app-toast-card.hide,
+.app-toast-card.sk-toast-exit {
+  animation: sk-toast-snap-out 240ms cubic-bezier(0.55, 0, 0.8, 0.45) forwards !important;
+}
+
+/* ── 6. TABS: Elastic Stretch & Snap Landing ── */
+@keyframes sk-tab-land {
+  0%   { transform: scaleX(1.10) scaleY(0.90); }
+  45%  { transform: scaleX(0.96) scaleY(1.05); }
+  75%  { transform: scaleX(1.015) scaleY(0.99); }
+  100% { transform: scaleX(1) scaleY(1); }
+}
+
+.sk-tab-landing {
+  animation: sk-tab-land 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── 7. TOGGLE: Squash-Stretch Splash Recoil ── */
+@keyframes sk-toggle-bounce {
+  0%   { transform: scale(1.18, 0.78); }
+  45%  { transform: scale(0.90, 1.14); }
+  75%  { transform: scale(1.04, 0.96); }
+  100% { transform: scale(1, 1); }
+}
+
+.sk-toggle-pop {
+  animation: sk-toggle-bounce 290ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Accessibility: Respect prefers-reduced-motion cleanly */
+@media (prefers-reduced-motion: reduce) {
+  #sakuga-vfx-canvas {
+    display: none !important;
+  }
+  .sk-btn-squash,
+  .sk-btn-flash,
+  .sk-btn-bounce,
+  .sk-input-kick,
+  .sk-tab-landing,
+  .sk-toggle-pop,
+  .app-toast-card.sk-toast-enter,
+  .app-toast-card.sk-toast-exit {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .sk-tooltip.is-visible {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
