@@ -725,6 +725,12 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     border: 1px solid var(--mc-border-strong);
 }
 
+.mc-pro-callout.dd-vcp {
+    color: #34d399;
+    background: rgba(9, 13, 22, 0.82);
+    border: 1px solid rgba(16, 185, 129, 0.34);
+}
+
 .mc-pro-callout.hvy {
     color: #60a5fa;
     background: rgba(9, 13, 22, 0.82);
@@ -1362,6 +1368,12 @@ body[data-astryx-theme="daylight"] #view-charts .mc-pro-callout.dd-tight {
     background: rgba(255, 255, 255, 0.92);
     color: #0f172a;
     border-color: rgba(15, 23, 42, 0.22);
+}
+body[data-theme="light"] #view-charts .mc-pro-callout.dd-vcp,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-callout.dd-vcp {
+    background: rgba(255, 255, 255, 0.94);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.34);
 }
 body[data-theme="light"] #view-charts .mc-pro-callout.hvy,
 body[data-astryx-theme="daylight"] #view-charts .mc-pro-callout.hvy {

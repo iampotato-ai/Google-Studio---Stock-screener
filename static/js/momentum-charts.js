@@ -5385,10 +5385,12 @@
                     turnoverCr: (lastBar && lastBar.close > 0 && lastBar.volume > 0) ? +((lastBar.close * lastBar.volume) / 1e7).toFixed(1) : null,
                     adrPct: adrSlice.length ? +(adrSum / adrSlice.length).toFixed(2) : null,
                     vcpDetected: Boolean(metrics?.vcpDetected),
+                    vcpContractionCount: metrics?.vcpContractionCount || 0,
                     maxPullbackPct: metrics?.maxPullbackPct ?? null,
                     recentPullbackPct: metrics?.recentPullbackPct ?? null,
                     maxPullbackBar: metrics?.maxPullbackBar ?? null,
                     recentPullbackBar: metrics?.recentPullbackBar ?? null,
+                    contractions: Array.isArray(metrics?.contractions) ? metrics.contractions : [],
                     hvyBar,
                     hvyLabel: hvyBar ? `HVY ${formatVolume(hvyBar.volume)}` : null
                 };
@@ -5855,6 +5857,13 @@
                 if (metrics.maxPullbackPct != null) {
                     hudRows.push({ k: 'MAX DD', v: `${metrics.maxPullbackPct.toFixed(1)}%`, c: pal.red });
                 }
+                if (metrics.recentPullbackPct != null) {
+                    hudRows.push({
+                        k: 'LAST DD',
+                        v: `${metrics.recentPullbackPct.toFixed(1)}%`,
+                        c: Math.abs(metrics.recentPullbackPct) <= 8 ? pal.green : pal.red
+                    });
+                }
 
                 if (metrics.vcpDetected || stageTag || hudRows.length) {
                     const hasTags = Boolean(metrics.vcpDetected || stageTag);
@@ -5891,7 +5900,10 @@
                             tx -= 5;
                         };
                         if (stageTag) drawTag(stageTag, pal.stgBg, pal.stgBorder, isLight ? '#1d4ed8' : '#93c5fd');
-                        if (metrics.vcpDetected) drawTag('VCP', pal.vcpBg, pal.vcpBorder, pal.green);
+                        if (metrics.vcpDetected) {
+                            const vcpLbl = metrics.vcpContractionCount >= 2 ? `VCP ${metrics.vcpContractionCount}T` : 'VCP';
+                            drawTag(vcpLbl, pal.vcpBg, pal.vcpBorder, pal.green);
+                        }
                         sy += 21;
                     }
 
@@ -5943,32 +5955,44 @@
                     ctx.restore();
                 };
 
-                if (metrics.maxPullbackBar && metrics.maxPullbackPct != null) {
-                    const x = ts.timeToCoordinate(metrics.maxPullbackBar.time);
-                    const y = ap.mainSeries.priceToCoordinate(metrics.maxPullbackBar.low);
-                    if (x != null && y != null && isFinite(x) && isFinite(y) && x > 32 && x < plotRight - 16) {
-                        drawCalloutPill(
-                            x,
-                            Math.min(plotBottom - 40, y + 8),
-                            `▲ MAX ${metrics.maxPullbackPct.toFixed(1)}%`,
-                            pal.red,
-                            isLight ? 'rgba(220, 38, 38, 0.34)' : 'rgba(239, 68, 68, 0.32)'
-                        );
-                    }
-                }
+                const snapSwings = Array.isArray(metrics.contractions) && metrics.contractions.length
+                    ? metrics.contractions
+                    : [
+                        ...(metrics.maxPullbackBar && metrics.maxPullbackPct != null ? [{ troughBar: metrics.maxPullbackBar, ddPct: metrics.maxPullbackPct, isMax: true, isTight: false }] : []),
+                        ...(metrics.recentPullbackBar && metrics.recentPullbackPct != null ? [{ troughBar: metrics.recentPullbackBar, ddPct: metrics.recentPullbackPct, isMax: false, isTight: true }] : []),
+                    ];
 
-                if (metrics.recentPullbackBar && metrics.recentPullbackPct != null) {
-                    const x = ts.timeToCoordinate(metrics.recentPullbackBar.time);
-                    const y = ap.mainSeries.priceToCoordinate(metrics.recentPullbackBar.low);
-                    if (x != null && y != null && isFinite(x) && isFinite(y) && x > 32 && x < plotRight - 16) {
-                        drawCalloutPill(
-                            x,
-                            Math.min(plotBottom - 40, y + 8),
-                            `● ${metrics.recentPullbackPct.toFixed(1)}%`,
-                            pal.textPrimary,
-                            pal.cardBorder
-                        );
+                const prioritizedSwings = [...snapSwings].sort((a, b) => {
+                    if (a.isMax !== b.isMax) return a.isMax ? -1 : 1;
+                    return (b.troughIdx ?? 0) - (a.troughIdx ?? 0);
+                });
+
+                const placedSnapPills = [];
+                for (const c of prioritizedSwings) {
+                    const x = ts.timeToCoordinate(c.troughBar.time);
+                    const y = ap.mainSeries.priceToCoordinate(c.troughBar.low);
+                    if (x == null || y == null || !isFinite(x) || !isFinite(y) || x <= 32 || x >= plotRight - 16) continue;
+                    const text = c.isMax ? `▲ MAX ${c.ddPct.toFixed(1)}%` : `● ${c.ddPct.toFixed(1)}%`;
+                    ctx.font = `700 10px ${FONT_MONO}`;
+                    const pw = ctx.measureText(text).width + 12;
+                    let py = Math.min(plotBottom - 40, y + 8);
+                    const collides = (testY) => placedSnapPills.some(p =>
+                        Math.abs(x - p.x) < (pw + p.w) * 0.52 && Math.abs(testY - p.y) < 20
+                    );
+                    if (collides(py)) {
+                        const altY = Math.min(plotBottom - 40, py + 20);
+                        if (!collides(altY) && altY <= plotBottom - 40) {
+                            py = altY;
+                        } else {
+                            continue;
+                        }
                     }
+                    placedSnapPills.push({ x, y: py, w: pw });
+                    const fg = c.isMax ? pal.red : (c.isTight ? pal.green : pal.textPrimary);
+                    const bd = c.isMax
+                        ? (isLight ? 'rgba(220, 38, 38, 0.34)' : 'rgba(239, 68, 68, 0.32)')
+                        : (c.isTight ? pal.vcpBorder : pal.cardBorder);
+                    drawCalloutPill(x, py, text, fg, bd);
                 }
 
                 if (metrics.hvyBar && metrics.hvyLabel) {

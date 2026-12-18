@@ -643,10 +643,12 @@
                 turnoverCr: null,
                 adrPct: null,
                 vcpDetected: false,
+                vcpContractionCount: 0,
                 maxPullbackPct: null,
                 recentPullbackPct: null,
                 maxPullbackBar: null,
                 recentPullbackBar: null,
+                contractions: [],
                 hvyBar: null,
                 hvyLabel: null,
                 pctFrom52wHigh: null,
@@ -678,58 +680,164 @@
             }
         }
 
-        // Base pullback depth (look back 60 bars for swing high, then lowest low after it, plus recent 15-bar tighter contraction)
-        const baseSlice = candles.slice(-65);
-        let peakIdx = 0;
-        for (let i = 1; i < baseSlice.length - 2; i++) {
-            if (baseSlice[i].high >= baseSlice[peakIdx].high) peakIdx = i;
+        // Multi-swing VCP contraction & base pullback detector across last ~115 bars (~5 months on 1D)
+        const baseSlice = candles.slice(-115);
+        const n = baseSlice.length;
+        const minSwing = Math.max(2.0, Math.min(3.5, (adrPct || 2.5) * 0.75));
+        const rawContractions = [];
+
+        if (n >= 10) {
+            let mode = 'SEEK_PEAK';
+            let peakIdx = 0;
+            let peakHigh = baseSlice[0].high;
+            let troughIdx = 0;
+            let troughLow = baseSlice[0].low;
+
+            for (let i = 1; i < n; i++) {
+                const c = baseSlice[i];
+                if (mode === 'SEEK_PEAK') {
+                    if (c.high >= peakHigh) {
+                        peakHigh = c.high;
+                        peakIdx = i;
+                    } else {
+                        const dd = peakHigh > 0 ? ((c.low - peakHigh) / peakHigh) * 100 : 0;
+                        const reqDd = (i >= n - 18 && rawContractions.length > 0) ? Math.min(minSwing, 1.5) : minSwing;
+                        if (dd <= -reqDd && i > peakIdx) {
+                            mode = 'SEEK_TROUGH';
+                            troughIdx = i;
+                            troughLow = c.low;
+                        }
+                    }
+                } else {
+                    if (c.low < troughLow) {
+                        troughLow = c.low;
+                        troughIdx = i;
+                    }
+                    const dropPts = peakHigh - troughLow;
+                    const curDd = peakHigh > 0 ? ((troughLow - peakHigh) / peakHigh) * 100 : 0;
+                    const barsSinceTrough = i - troughIdx;
+                    const brokeAbovePeak = c.high > peakHigh && barsSinceTrough >= 1;
+                    const retrace = dropPts > 0 ? (c.high - troughLow) / dropPts : 0;
+                    const bouncePct = troughLow > 0 ? ((c.high - troughLow) / troughLow) * 100 : 0;
+                    const confirmedBounce = barsSinceTrough >= 3 && retrace >= 0.55 && bouncePct >= 1.8;
+
+                    if (brokeAbovePeak || confirmedBounce) {
+                        if (curDd <= -1.4 && curDd >= -45 && peakIdx < troughIdx) {
+                            rawContractions.push({
+                                peakIdx,
+                                troughIdx,
+                                peakBar: baseSlice[peakIdx],
+                                troughBar: baseSlice[troughIdx],
+                                peakHigh,
+                                troughLow,
+                                ddPct: +curDd.toFixed(1),
+                            });
+                        }
+                        mode = 'SEEK_PEAK';
+                        peakIdx = i;
+                        peakHigh = c.high;
+                        troughIdx = i;
+                        troughLow = c.low;
+                    }
+                }
+            }
+
+            // Capture active / right-edge pullback if price has started stabilizing off the trough
+            if (mode === 'SEEK_TROUGH' && peakIdx < troughIdx) {
+                const curDd = peakHigh > 0 ? ((troughLow - peakHigh) / peakHigh) * 100 : 0;
+                const barsSinceTrough = (n - 1) - troughIdx;
+                const lastBounce = (last.close - troughLow) / (peakHigh - troughLow || 1);
+                const reqEdgeDd = rawContractions.length > 0 ? 1.4 : 2.2;
+                if (curDd <= -reqEdgeDd && curDd >= -45 && (barsSinceTrough >= 1 || lastBounce >= 0.25)) {
+                    rawContractions.push({
+                        peakIdx,
+                        troughIdx,
+                        peakBar: baseSlice[peakIdx],
+                        troughBar: baseSlice[troughIdx],
+                        peakHigh,
+                        troughLow,
+                        ddPct: +curDd.toFixed(1),
+                    });
+                }
+            }
         }
-        let maxPullbackPct = null;
-        let maxPullbackBar = null;
-        let recentPullbackPct = null;
-        let recentPullbackBar = null;
+
+        // Merge falling-knife lower-high + lower-low cascades & overly close swings
+        const merged = [];
+        for (const item of rawContractions) {
+            const prev = merged[merged.length - 1];
+            if (prev && item.peakHigh < prev.peakHigh * 0.96 && item.troughLow < prev.troughLow && (item.troughIdx - prev.troughIdx) <= 35) {
+                prev.troughIdx = item.troughIdx;
+                prev.troughBar = item.troughBar;
+                prev.troughLow = item.troughLow;
+                prev.ddPct = +(((prev.troughLow - prev.peakHigh) / prev.peakHigh) * 100).toFixed(1);
+            } else if (prev && (item.troughIdx - prev.troughIdx) < 5) {
+                if (Math.abs(item.ddPct) > Math.abs(prev.ddPct)) merged[merged.length - 1] = { ...item };
+            } else {
+                merged.push({ ...item });
+            }
+        }
+
+        // Keep up to 4 contractions (always retaining the deepest swing + newest right-side contractions)
+        const validContractions = merged.filter(c => c.ddPct <= -1.4 && c.ddPct >= -45);
+        let contractions = validContractions;
+        if (validContractions.length > 4) {
+            let deepest = validContractions[0];
+            for (const c of validContractions) {
+                if (Math.abs(c.ddPct) > Math.abs(deepest.ddPct)) deepest = c;
+            }
+            const recentThree = validContractions.slice(-3);
+            const selected = new Set([...recentThree]);
+            if (!selected.has(deepest)) {
+                contractions = [deepest, ...recentThree].sort((a, b) => a.troughIdx - b.troughIdx);
+            } else {
+                contractions = validContractions.slice(-4);
+            }
+        }
+
+        let maxItem = null;
+        for (const c of contractions) {
+            if (!maxItem || Math.abs(c.ddPct) > Math.abs(maxItem.ddPct)) {
+                maxItem = c;
+            }
+        }
+
+        contractions = contractions.map((c, idx) => {
+            const isMax = c === maxItem;
+            const isTight = !isMax && maxItem && Math.abs(c.ddPct) <= 8.5 && Math.abs(c.ddPct) < Math.abs(maxItem.ddPct) * 0.85;
+            return {
+                ...c,
+                seq: idx + 1,
+                isMax,
+                isTight,
+            };
+        });
+
+        const maxPullbackPct = maxItem ? maxItem.ddPct : null;
+        const maxPullbackBar = maxItem ? maxItem.troughBar : null;
+
+        const lastC = contractions.length ? contractions[contractions.length - 1] : null;
+        const hasDistinctRecent = Boolean(lastC && maxItem && lastC.troughIdx !== maxItem.troughIdx);
+        const recentPullbackPct = hasDistinctRecent ? lastC.ddPct : null;
+        const recentPullbackBar = hasDistinctRecent ? lastC.troughBar : null;
+
         let vcpDetected = false;
+        let vcpContractionCount = 0;
 
-        if (peakIdx < baseSlice.length - 3) {
-            const peakHigh = baseSlice[peakIdx].high;
-            let troughIdx = peakIdx + 1;
-            for (let j = peakIdx + 1; j < baseSlice.length; j++) {
-                if (baseSlice[j].low < baseSlice[troughIdx].low) troughIdx = j;
-            }
-            const dd = ((baseSlice[troughIdx].low - peakHigh) / peakHigh) * 100;
-            if (dd <= -2.5 && dd >= -38) {
-                maxPullbackPct = +dd.toFixed(1);
-                maxPullbackBar = baseSlice[troughIdx];
-            }
-
-            // Second / right-side tighter contraction within last 18 bars
-            const rightStart = Math.max(troughIdx + 2, baseSlice.length - 18);
-            if (rightStart < baseSlice.length - 1) {
-                let rPeak = baseSlice[rightStart].high;
-                let rLow = baseSlice[rightStart].low;
-                let rLowBar = baseSlice[rightStart];
-                for (let k = rightStart; k < baseSlice.length; k++) {
-                    if (baseSlice[k].high > rPeak) {
-                        rPeak = baseSlice[k].high;
-                        rLow = baseSlice[k].low;
-                        rLowBar = baseSlice[k];
-                    } else if (baseSlice[k].low < rLow) {
-                        rLow = baseSlice[k].low;
-                        rLowBar = baseSlice[k];
-                    }
-                }
-                const rDd = rPeak > 0 ? ((rLow - rPeak) / rPeak) * 100 : 0;
-                if (rDd <= -1.2 && rDd >= -15 && (!maxPullbackPct || Math.abs(rDd) < Math.abs(maxPullbackPct) * 0.78)) {
-                    recentPullbackPct = +rDd.toFixed(1);
-                    recentPullbackBar = rLowBar;
-                    if (Math.abs(rDd) <= 8 && (pctFrom52wHigh ?? -50) >= -15) {
-                        vcpDetected = true;
-                    }
-                }
+        if (contractions.length >= 2 && lastC && maxItem) {
+            const firstC = contractions[0];
+            const maxAbs = Math.abs(maxItem.ddPct);
+            const lastAbs = Math.abs(lastC.ddPct);
+            const isTightening = lastAbs <= 10.5 && (lastAbs <= maxAbs * 0.78 || lastAbs < Math.abs(firstC.ddPct) * 0.85);
+            const nearHigh = (pctFrom52wHigh ?? -50) >= -18;
+            const recentEnough = (n - 1 - lastC.troughIdx) <= 35;
+            if (isTightening && nearHigh && recentEnough && !lastC.isMax) {
+                vcpDetected = true;
+                vcpContractionCount = contractions.length;
             }
         }
 
-        // Fallback VCP tightness check: last 10D range <= 0.65 * prior 20D range & near 52W high
+        // Fallback VCP tightness check: last 10D range <= 0.68 * prior 20D range & near 52W high
         if (!vcpDetected && candles.length >= 35) {
             const recent10 = candles.slice(-10);
             const prev20 = candles.slice(-30, -10);
@@ -737,6 +845,7 @@
             const r20 = (Math.max(...prev20.map(c => c.high)) - Math.min(...prev20.map(c => c.low))) / last.close;
             if (r20 > 0 && r10 < r20 * 0.68 && (pctFrom52wHigh ?? -50) >= -12) {
                 vcpDetected = true;
+                vcpContractionCount = contractions.length >= 2 ? contractions.length : 0;
             }
         }
 
@@ -744,10 +853,12 @@
             turnoverCr,
             adrPct,
             vcpDetected,
+            vcpContractionCount,
             maxPullbackPct,
             recentPullbackPct,
             maxPullbackBar,
             recentPullbackBar,
+            contractions,
             hvyBar,
             hvyLabel: hvyBar ? `HVY ${fmtVolCompact(hvyBar.volume)}` : null,
             pctFrom52wHigh,
@@ -980,9 +1091,10 @@
                    <div class="mc-pro-hud-row"><span class="k">LC ${circ.bandPct}%</span><span class="v dn">₹${circ.lowerCircuit.toFixed(1)}</span></div>`
                 : (circ?.isFnoNoBand ? `<div class="mc-pro-hud-row"><span class="k">Band</span><span class="v flat">No Band (F&O)</span></div>` : '');
 
+            const vcpBadgeText = metrics.vcpContractionCount >= 2 ? `VCP ${metrics.vcpContractionCount}T` : 'VCP';
             hudEl.innerHTML = `
                 <div class="mc-pro-hud-tags">
-                    ${metrics.vcpDetected ? '<span class="mc-pro-hud-flag vcp">VCP</span>' : ''}
+                    ${metrics.vcpDetected ? `<span class="mc-pro-hud-flag vcp">${vcpBadgeText}</span>` : ''}
                     ${stageTag ? `<span class="mc-pro-hud-flag stg">${escapeHtml(stageTag)}</span>` : ''}
                 </div>
                 <div class="mc-pro-hud-grid mc-mono">
@@ -990,6 +1102,7 @@
                     ${metrics.adrPct != null ? `<div class="mc-pro-hud-row"><span class="k">ADR</span><span class="v ${metrics.adrPct <= 5 ? 'up' : 'warn'}">${metrics.adrPct.toFixed(2)}%</span></div>` : ''}
                     ${ucLine}
                     ${metrics.maxPullbackPct != null ? `<div class="mc-pro-hud-row"><span class="k">MAX DD</span><span class="v dn">${metrics.maxPullbackPct.toFixed(1)}%</span></div>` : ''}
+                    ${metrics.recentPullbackPct != null ? `<div class="mc-pro-hud-row"><span class="k">LAST DD</span><span class="v ${Math.abs(metrics.recentPullbackPct) <= 8 ? 'up' : 'dn'}">${metrics.recentPullbackPct.toFixed(1)}%</span></div>` : ''}
                 </div>
             `;
         }
@@ -1032,23 +1145,46 @@
             return { x, y };
         };
 
-        // 1. MAX base pullback callout
-        if (metrics.maxPullbackBar && metrics.maxPullbackPct != null) {
-            const pt = project(metrics.maxPullbackBar, metrics.maxPullbackBar.low);
-            if (pt) {
-                items.push(`<div class="mc-pro-callout dd-max mc-mono" style="left:${pt.x.toFixed(1)}px;top:${Math.min(h - 46, pt.y + 10).toFixed(1)}px;">▲ MAX ${metrics.maxPullbackPct.toFixed(1)}%</div>`);
+        // 1. Multi-swing VCP & MAX pullback callouts (placed with priority + anti-overlap)
+        const rawSwings = Array.isArray(metrics.contractions) && metrics.contractions.length
+            ? metrics.contractions
+            : [
+                ...(metrics.maxPullbackBar && metrics.maxPullbackPct != null ? [{ troughBar: metrics.maxPullbackBar, ddPct: metrics.maxPullbackPct, isMax: true, isTight: false }] : []),
+                ...(metrics.recentPullbackBar && metrics.recentPullbackPct != null ? [{ troughBar: metrics.recentPullbackBar, ddPct: metrics.recentPullbackPct, isMax: false, isTight: true }] : []),
+            ];
+
+        // Prioritize deepest (MAX) and rightmost contractions first if zoomed out & crowded
+        const prioritized = [...rawSwings].sort((a, b) => {
+            if (a.isMax !== b.isMax) return a.isMax ? -1 : 1;
+            return (b.troughIdx ?? 0) - (a.troughIdx ?? 0);
+        });
+
+        const placedBoxes = [];
+        for (const c of prioritized) {
+            const pt = project(c.troughBar, c.troughBar.low);
+            if (!pt) continue;
+            const label = c.isMax ? `▲ MAX ${c.ddPct.toFixed(1)}%` : `● ${c.ddPct.toFixed(1)}%`;
+            const estW = Math.max(54, label.length * 6.5 + 12);
+            const cls = c.isMax ? 'dd-max' : (c.isTight ? 'dd-vcp' : 'dd-tight');
+            let py = Math.min(h - 46, pt.y + 10);
+
+            const collides = (testY) => placedBoxes.some(b =>
+                Math.abs(pt.x - b.x) < (estW + b.w) * 0.52 && Math.abs(testY - b.y) < 20
+            );
+
+            if (collides(py)) {
+                const altY = Math.min(h - 46, py + 20);
+                if (!collides(altY) && altY <= h - 46) {
+                    py = altY;
+                } else {
+                    continue;
+                }
             }
+            placedBoxes.push({ x: pt.x, y: py, w: estW });
+            items.push(`<div class="mc-pro-callout ${cls} mc-mono" style="left:${pt.x.toFixed(1)}px;top:${py.toFixed(1)}px;">${label}</div>`);
         }
 
-        // 2. Tight right-side pullback callout
-        if (metrics.recentPullbackBar && metrics.recentPullbackPct != null) {
-            const pt = project(metrics.recentPullbackBar, metrics.recentPullbackBar.low);
-            if (pt) {
-                items.push(`<div class="mc-pro-callout dd-tight mc-mono" style="left:${pt.x.toFixed(1)}px;top:${Math.min(h - 46, pt.y + 10).toFixed(1)}px;">● ${metrics.recentPullbackPct.toFixed(1)}%</div>`);
-            }
-        }
-
-        // 3. HVY (Highest Volume in 1 Year) callout positioned above volume histogram region
+        // 2. HVY (Highest Volume in 1 Year) callout positioned above volume histogram region
         if (metrics.hvyBar && metrics.hvyLabel) {
             const x = ts.timeToCoordinate(metrics.hvyBar.time);
             if (x != null && isFinite(x) && x > 40 && x < w - 24) {
