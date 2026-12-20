@@ -22,6 +22,8 @@
     convExpanded: false,
     railTab: 'news',   // 'news' | 'watchlist' | 'alerts'
     lastFetchTs: 0,
+    partialRetryTimer: null,
+    partialRetryCount: 0,
   };
 
   window.dashboardSectorOverlay = window.dashboardSectorOverlay || {};
@@ -587,10 +589,27 @@
     dst.classList.toggle('has-alerts', count > 0);
   }
 
+  function renderSyncNote(syncStatus) {
+    const el = document.getElementById('dc-conv-sync-note');
+    if (!el) return;
+    if (syncStatus && syncStatus.isPartial && Array.isArray(syncStatus.missing) && syncStatus.missing.length > 0) {
+      el.textContent = `Still syncing ${syncStatus.missing.join(', ')} — counts will update automatically.`;
+      el.hidden = false;
+    } else {
+      el.textContent = '';
+      el.hidden = true;
+    }
+  }
+
   /* ---------- 6. Data Fetching ---------- */
   async function loadCommandCenter(force = false) {
     if (state.loading) return;
-    if (!force && state.loaded && Date.now() - state.lastFetchTs < 30_000) return;
+    const prevWasPartial = Boolean(state.data?.syncStatus?.isPartial);
+    if (!force && !prevWasPartial && state.loaded && Date.now() - state.lastFetchTs < 30_000) return;
+    if (state.partialRetryTimer) {
+      clearTimeout(state.partialRetryTimer);
+      state.partialRetryTimer = null;
+    }
     state.loading = true;
 
     const refreshBtn = document.getElementById('dc-refresh-all-btn');
@@ -610,6 +629,7 @@
       // Publish Sector RRG + News Buzz overlay globally for Sector Heatmap
       window.dashboardSectorOverlay = data.sectorOverlay || {};
 
+      renderSyncNote(data.syncStatus);
       renderBenchmarks(data.benchmarks || []);
       renderConvergenceCounts();
       renderConvergenceTable();
@@ -619,6 +639,18 @@
       // Re-render Sector Heatmap so RRG quadrants & news buzz immediately appear
       if (typeof window.renderBreadthSectorHeatmap === 'function') {
         window.renderBreadthSectorHeatmap();
+      }
+
+      if (data.syncStatus?.isPartial) {
+        if (state.partialRetryCount < 3) {
+          state.partialRetryCount += 1;
+          state.partialRetryTimer = setTimeout(() => {
+            state.partialRetryTimer = null;
+            loadCommandCenter(false);
+          }, 5000);
+        }
+      } else {
+        state.partialRetryCount = 0;
       }
     } catch (err) {
       console.warn('[Dashboard Command Center] Load notice:', err);

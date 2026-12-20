@@ -13659,7 +13659,9 @@ let newsdeskSignalCtxCache: { ts: number; ctx: SignalUniverseContext } | null = 
 const NEWSDESK_SIGNAL_CTX_TTL_MS = 30_000;
 
 async function buildNewsdeskSignalContext(force = false): Promise<SignalUniverseContext> {
-  if (!force && newsdeskSignalCtxCache && Date.now() - newsdeskSignalCtxCache.ts < NEWSDESK_SIGNAL_CTX_TTL_MS) {
+  const rrgNowAvailable = Array.isArray(cachedRrgSectorFrames) && cachedRrgSectorFrames.length > 0;
+  const cachedRrgMissing = Boolean(newsdeskSignalCtxCache && newsdeskSignalCtxCache.ctx.rrgSectorQuadrants.size === 0 && rrgNowAvailable);
+  if (!force && newsdeskSignalCtxCache && !cachedRrgMissing && Date.now() - newsdeskSignalCtxCache.ts < NEWSDESK_SIGNAL_CTX_TTL_MS) {
     return newsdeskSignalCtxCache.ctx;
   }
 
@@ -14067,13 +14069,19 @@ app.get(['/api/news/inspector/:symbol', '/api/v1/news/inspector/:symbol'], async
 });
 
 // 3e. Dashboard Institutional Command Center API (Benchmarks + Multi-Engine Convergence + RRG/News Sector Overlay + High-Impact News + Watchlist Pulse)
-let dashboardCommandCenterCache: { ts: number; data: any } | null = null;
+let dashboardCommandCenterCache: { ts: number; ttlMs: number; data: any } | null = null;
+let dashboardCommandCenterLkg: { ts: number; data: any } | null = null;
+let dashboardCommandCenterInFlight: Promise<any> | null = null;
+let dashboardEarningsLkg: any = null;
+let dashboardSurveillanceLkg: any = null;
 let dashboardBenchmarksCache: { ts: number; data: any[] } | null = null;
 let dashboardBenchmarkHistoryCache: { ts: number; map: Map<string, number[]> } | null = null;
 let dashboardBenchmarksInFlight: Promise<BenchmarkTapeItem[]> | null = null;
 const DASHBOARD_BENCHMARKS_TTL_MS = 4_000;
 const DASHBOARD_BENCHMARK_HISTORY_TTL_MS = 15 * 60_000;
 const DASHBOARD_COMMAND_TTL_MS = 45_000;
+const DASHBOARD_COMMAND_PARTIAL_TTL_MS = 4_000;
+const DASHBOARD_COMMAND_LKG_MAX_AGE_MS = 10 * 60_000;
 
 interface BenchmarkTapeItem {
   key: string;
@@ -14304,15 +14312,25 @@ app.get(['/api/dashboard/benchmarks-live', '/api/v1/dashboard/benchmarks-live'],
 app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], async (req, res) => {
   try {
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    if (!force && dashboardCommandCenterCache && Date.now() - dashboardCommandCenterCache.ts < DASHBOARD_COMMAND_TTL_MS) {
+    if (
+      !force &&
+      dashboardCommandCenterCache &&
+      Date.now() - dashboardCommandCenterCache.ts < dashboardCommandCenterCache.ttlMs
+    ) {
       return res.json(dashboardCommandCenterCache.data);
     }
 
-    // Ensure RRG sector frames are hydrated (bounded) so sector quadrants are live
+    if (dashboardCommandCenterInFlight) {
+      const sharedPayload = await dashboardCommandCenterInFlight;
+      return res.json(sharedPayload);
+    }
+
+    const computePromise = (async () => {
+    // Ensure RRG sector frames are hydrated (bounded more generously on cold start) so sector quadrants stay stable
     if (!Array.isArray(cachedRrgSectorFrames) || cachedRrgSectorFrames.length === 0) {
       await Promise.race([
         calculateRealSectorRrgFrames(false).catch(() => []),
-        new Promise(resolve => setTimeout(resolve, 2500))
+        new Promise(resolve => setTimeout(resolve, 6000))
       ]);
     }
 
@@ -14421,11 +14439,26 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
         new Promise<T>(resolve => setTimeout(() => resolve(fallback), ms))
       ]);
 
+    const earningsFallback = earningsDatasetCache || dashboardEarningsLkg || null;
+    const earningsTimeoutMs = earningsFallback ? 2000 : 6000;
+    const surveillanceTimeoutMs = dashboardSurveillanceLkg ? 1500 : 5000;
+
     const [earningsCacheEntry, surveillanceCompact] = await Promise.all([
-      withSoftTimeout(getOrBuildEarningsDataset(false), 1800, earningsDatasetCache || null),
-      withSoftTimeout(nseSurveillanceService.getCompactMap(false), 1200, null)
+      withSoftTimeout(getOrBuildEarningsDataset(false), earningsTimeoutMs, earningsFallback),
+      withSoftTimeout(nseSurveillanceService.getCompactMap(false), surveillanceTimeoutMs, dashboardSurveillanceLkg)
     ]);
-    const earningsDataset = earningsCacheEntry?.dataset || null;
+    const liveEarningsDataset = earningsCacheEntry?.dataset || null;
+    const liveEarningsValid = Boolean(
+      liveEarningsDataset &&
+      ((Array.isArray(liveEarningsDataset.reactions) && liveEarningsDataset.reactions.length > 0) ||
+        Object.keys(liveEarningsDataset.upcomingMap || {}).length > 0)
+    );
+    if (liveEarningsValid) {
+      dashboardEarningsLkg = earningsCacheEntry;
+    }
+    const earningsDataset = liveEarningsValid
+      ? liveEarningsDataset
+      : (dashboardEarningsLkg?.dataset || null);
 
     const reactionBySym = new Map<string, any>();
     if (earningsDataset && Array.isArray(earningsDataset.reactions)) {
@@ -14434,7 +14467,14 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       }
     }
     const upcomingEarningsMap = earningsDataset?.upcomingMap || {};
-    const surveillanceItems = surveillanceCompact?.items || {};
+
+    const liveSurveillanceValid = Boolean(surveillanceCompact?.items && Object.keys(surveillanceCompact.items).length > 0);
+    if (liveSurveillanceValid) {
+      dashboardSurveillanceLkg = surveillanceCompact;
+    }
+    const surveillanceItems = liveSurveillanceValid
+      ? surveillanceCompact.items
+      : (dashboardSurveillanceLkg?.items || {});
 
     // Fast lookup of full universe fields (SMA50/200, 52W High, RS Rating, MCS, RVOL, ROE/ROCE, D/E)
     const rawUniverseMap = new Map<string, any>();
@@ -14780,13 +14820,13 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       return Math.abs(b.change1d || 0) - Math.abs(a.change1d || 0);
     });
 
-    // Keep full qualifying convergence set (capped generously at 320) and preserve Watchlist, A+, Post-Earnings & Earnings-Risk matches
+    // Keep full qualifying convergence set (capped generously at 320) and preserve A+, Watchlist, News, Post-Earnings & Earnings-Risk matches
     let topConvergence = convergenceItems.slice(0, 320);
     if (convergenceItems.length > 320) {
       const includedSyms = new Set(topConvergence.map(x => x.symbol));
       for (const item of convergenceItems.slice(320)) {
         if (
-          (item.engines.watchlist || item.engines.newsCatalyst || item.engines.earningsMomentum || item.risks?.upcomingEarningsRisk7d) &&
+          (item.isAPlus || item.engines.watchlist || item.engines.newsCatalyst || item.engines.earningsMomentum || item.risks?.upcomingEarningsRisk7d) &&
           !includedSyms.has(item.symbol)
         ) {
           topConvergence.push(item);
@@ -14860,9 +14900,36 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
         return Math.abs(b.change1d || 0) - Math.abs(a.change1d || 0);
       });
 
+    const rrgReady = ctx.rrgSectorQuadrants.size > 0;
+    const earningsReady = Boolean(
+      earningsDataset &&
+      ((Array.isArray(earningsDataset.reactions) && earningsDataset.reactions.length > 0) ||
+        Object.keys(earningsDataset.upcomingMap || {}).length > 0)
+    );
+    const surveillanceReady = Object.keys(surveillanceItems).length > 0;
+    const newsReady = rawArticles.length > 0;
+    const universeReady = rawUniverseMap.size > 0;
+    const missingFeeds: string[] = [];
+    if (!universeReady) missingFeeds.push('Universe');
+    if (!rrgReady) missingFeeds.push('RRG');
+    if (!earningsReady) missingFeeds.push('Earnings');
+    if (!surveillanceReady) missingFeeds.push('Surveillance');
+    if (!newsReady) missingFeeds.push('News');
+
+    const syncStatus = {
+      rrgReady,
+      earningsReady,
+      surveillanceReady,
+      newsReady,
+      universeReady,
+      isPartial: missingFeeds.length > 0,
+      missing: missingFeeds
+    };
+
     const payload = {
       success: true,
       generatedAt: new Date(nowMs).toISOString(),
+      syncStatus,
       benchmarks,
       convergence: {
         counts: convergenceCounts,
@@ -14881,10 +14948,39 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       }
     };
 
-    dashboardCommandCenterCache = { ts: Date.now(), data: payload };
-    res.json(payload);
+    // Never poison the 45s cache with a partial snapshot; serve recent complete LKG if available
+    if (!syncStatus.isPartial) {
+      dashboardCommandCenterLkg = { ts: Date.now(), data: payload };
+      dashboardCommandCenterCache = { ts: Date.now(), ttlMs: DASHBOARD_COMMAND_TTL_MS, data: payload };
+      return payload;
+    }
+
+    if (
+      !force &&
+      dashboardCommandCenterLkg &&
+      Date.now() - dashboardCommandCenterLkg.ts < DASHBOARD_COMMAND_LKG_MAX_AGE_MS
+    ) {
+      return dashboardCommandCenterLkg.data;
+    }
+
+    dashboardCommandCenterCache = { ts: Date.now(), ttlMs: DASHBOARD_COMMAND_PARTIAL_TTL_MS, data: payload };
+    return payload;
+    })();
+
+    dashboardCommandCenterInFlight = computePromise;
+    try {
+      const payload = await computePromise;
+      return res.json(payload);
+    } finally {
+      if (dashboardCommandCenterInFlight === computePromise) {
+        dashboardCommandCenterInFlight = null;
+      }
+    }
   } catch (err: any) {
     console.warn('[Dashboard Command Center] Error:', err?.message || err);
+    if (dashboardCommandCenterLkg && Date.now() - dashboardCommandCenterLkg.ts < DASHBOARD_COMMAND_LKG_MAX_AGE_MS) {
+      return res.json(dashboardCommandCenterLkg.data);
+    }
     res.status(500).json({ success: false, error: err?.message || String(err) });
   }
 });
