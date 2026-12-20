@@ -43,7 +43,7 @@
         "flagColor": { "type": "string", "maxLength": 32 },
         "position": { "type": "number" },
         "symbolCount": { "type": "number" },
-        "symbols": { "type": "array", "description": "Unique uppercase NSE ticker symbols in this watchlist (max 150)" },
+        "symbols": { "type": "array", "description": "Unique uppercase NSE ticker symbols in this watchlist (max 250)" },
         "sections": { "type": "array", "description": "Ordered section objects with id, name, position, and tickers list (max 50 sections)" },
         "contentHash": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },

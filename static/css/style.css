@@ -14693,6 +14693,780 @@ select.eppf-tool-btn {
     color-scheme: dark;
 }
 
+/* Semantic EP Performance Table Row Styles (Dark Theme Defaults) */
+.eppf-row:hover {
+    background: rgba(39, 39, 42, 0.4);
+}
+
+.eppf-symbol-text {
+    font-weight: 700;
+    color: #f8fafc;
+    font-size: 0.84rem;
+}
+
+.eppf-cmp-price {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #f8fafc;
+}
+
+.eppf-sme-badge {
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.eppf-winner-score[data-tier="base"] {
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.eppf-winner-score[data-tier="mid"] {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.eppf-winner-score[data-tier="strong"] {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.eppf-winner-score[data-tier="elite"] {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.eppf-cat-pill {
+    font-size: 0.68rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: rgba(59, 130, 246, 0.14);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.eppf-cat-pill[data-cat="growth"] {
+    background: rgba(168, 85, 247, 0.14);
+    color: #c084fc;
+    border-color: rgba(168, 85, 247, 0.3);
+}
+
+.eppf-cat-pill[data-cat="story"] {
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.3);
+}
+
+.eppf-cat-pill[data-cat="volume"] {
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.3);
+}
+
+.eppf-cat-pill[data-cat="turnaround"] {
+    background: rgba(249, 115, 22, 0.14);
+    color: #fb923c;
+    border-color: rgba(249, 115, 22, 0.3);
+}
+
+.eppf-conf-tag {
+    font-size: 0.66rem;
+    font-weight: 700;
+}
+
+.eppf-ma-badge {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 0.68rem;
+    white-space: nowrap;
+}
+
+.eppf-ma-badge[data-ma="ABOVE_9EMA"] {
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.eppf-ma-badge[data-ma="BETWEEN_9_21"] {
+    background: rgba(168, 85, 247, 0.12);
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+.eppf-ma-badge[data-ma="BETWEEN_21_50"] {
+    background: rgba(56, 189, 248, 0.12);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.eppf-ma-badge[data-ma="NEAR_50SMA"] {
+    background: rgba(251, 191, 36, 0.12);
+    color: #fbbf24;
+    border: 1px solid rgba(251, 191, 36, 0.3);
+}
+
+.eppf-ma-badge[data-ma="BELOW_50SMA"] {
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    font-weight: 500;
+}
+
+.eppf-tag-high {
+    color: #34d399;
+    font-size: 0.66rem;
+    font-weight: 600;
+}
+
+.eppf-tag-near {
+    color: #38bdf8;
+    font-size: 0.66rem;
+    font-weight: 600;
+}
+
+.eppf-tone-pos { color: #34d399; }
+.eppf-tone-pos-strong { color: #10b981; }
+.eppf-tone-neg { color: #f87171; }
+.eppf-tone-info { color: #38bdf8; }
+.eppf-tone-warn { color: #fbbf24; }
+.eppf-tone-orange { color: #fb923c; }
+.eppf-tone-muted { color: var(--color-text-muted); }
+.eppf-tone-neutral { color: #e2e8f0; }
+.eppf-tone-1m-pos { color: #7dd3fc; }
+.eppf-tone-1m-neg { color: #fca5a5; }
+.eppf-star-win { color: #10b981; }
+
+/* ============================================================================
+   EP Performance & Scan History — Daylight Slate / Light Mode Overrides
+   ============================================================================ */
+body[data-theme="light"] .eppf-kpi-card,
+body[data-astryx-theme="daylight"] .eppf-kpi-card {
+    background: var(--surface-card, #ffffff);
+    border: 1px solid var(--border-hairline, rgba(15, 23, 42, 0.14));
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-theme="light"] .eppf-kpi-card--emerald,
+body[data-astryx-theme="daylight"] .eppf-kpi-card--emerald {
+    background: rgba(16, 185, 129, 0.06);
+    border-color: rgba(5, 150, 105, 0.3);
+}
+
+body[data-theme="light"] .eppf-kpi-label,
+body[data-astryx-theme="daylight"] .eppf-kpi-label {
+    color: var(--text-institutional-secondary, #475569);
+}
+
+body[data-theme="light"] .eppf-kpi-card--emerald .eppf-kpi-label,
+body[data-astryx-theme="daylight"] .eppf-kpi-card--emerald .eppf-kpi-label,
+body[data-theme="light"] #eppf-kpi-winrate,
+body[data-astryx-theme="daylight"] #eppf-kpi-winrate {
+    color: #047857 !important;
+}
+
+body[data-theme="light"] #eppf-kpi-maxgain,
+body[data-astryx-theme="daylight"] #eppf-kpi-maxgain {
+    color: #059669 !important;
+}
+
+body[data-theme="light"] #eppf-kpi-alpha,
+body[data-astryx-theme="daylight"] #eppf-kpi-alpha {
+    color: #0284c7 !important;
+}
+
+body[data-theme="light"] .eppf-kpi-value,
+body[data-astryx-theme="daylight"] .eppf-kpi-value {
+    color: var(--text-institutional-primary, #0f172a);
+}
+
+body[data-theme="light"] .eppf-kpi-sub,
+body[data-astryx-theme="daylight"] .eppf-kpi-sub {
+    color: var(--text-institutional-muted, #64748b);
+}
+
+body[data-theme="light"] .eppf-cockpit-rail,
+body[data-astryx-theme="daylight"] .eppf-cockpit-rail {
+    background: var(--surface-elevated, #f8fafd);
+    border: 1px solid var(--border-hairline, rgba(15, 23, 42, 0.14));
+}
+
+body[data-theme="light"] .eppf-preset-group,
+body[data-astryx-theme="daylight"] .eppf-preset-group {
+    background: var(--surface-soft, #eef2f7);
+    border: 1px solid var(--border-subtle, rgba(15, 23, 42, 0.1));
+}
+
+body[data-theme="light"] .eppf-preset-btn,
+body[data-astryx-theme="daylight"] .eppf-preset-btn {
+    color: var(--text-institutional-secondary, #475569);
+}
+
+body[data-theme="light"] .eppf-preset-btn:hover,
+body[data-astryx-theme="daylight"] .eppf-preset-btn:hover {
+    color: var(--text-institutional-primary, #0f172a);
+    background: rgba(15, 23, 42, 0.06);
+}
+
+body[data-theme="light"] .eppf-preset-btn.active,
+body[data-astryx-theme="daylight"] .eppf-preset-btn.active {
+    background: #ffffff;
+    border-color: rgba(37, 99, 235, 0.38);
+    color: #1d4ed8;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+body[data-theme="light"] .eppf-preset-btn--primary.active,
+body[data-astryx-theme="daylight"] .eppf-preset-btn--primary.active {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(5, 150, 105, 0.42);
+    color: #047857;
+}
+
+body[data-theme="light"] .eppf-search-input,
+body[data-astryx-theme="daylight"] .eppf-search-input {
+    background: var(--surface-input, #ffffff);
+    border: 1px solid var(--border-hairline, rgba(15, 23, 42, 0.18));
+    color: var(--text-institutional-primary, #0f172a);
+}
+
+body[data-theme="light"] .eppf-search-input::placeholder,
+body[data-astryx-theme="daylight"] .eppf-search-input::placeholder {
+    color: var(--text-institutional-muted, #64748b);
+}
+
+body[data-theme="light"] .eppf-search-input:focus,
+body[data-astryx-theme="daylight"] .eppf-search-input:focus {
+    border-color: var(--accent-primary, #2563eb);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+body[data-theme="light"] .eppf-sme-toggle,
+body[data-astryx-theme="daylight"] .eppf-sme-toggle {
+    background: #ffffff;
+    border: 1px solid var(--border-hairline, rgba(15, 23, 42, 0.15));
+    color: #334155;
+}
+
+body[data-theme="light"] .eppf-sme-toggle:hover,
+body[data-astryx-theme="daylight"] .eppf-sme-toggle:hover {
+    color: #0f172a;
+    border-color: var(--border-strong, rgba(15, 23, 42, 0.26));
+}
+
+body[data-theme="light"] .eppf-sme-toggle input[type="checkbox"],
+body[data-astryx-theme="daylight"] .eppf-sme-toggle input[type="checkbox"],
+body[data-theme="light"] input[type="checkbox"].ep-checkbox-input,
+body[data-astryx-theme="daylight"] input[type="checkbox"].ep-checkbox-input {
+    color-scheme: light;
+}
+
+body[data-theme="light"] .eppf-tool-btn,
+body[data-astryx-theme="daylight"] .eppf-tool-btn {
+    background: #ffffff;
+    border: 1px solid var(--border-hairline, rgba(15, 23, 42, 0.16));
+    color: #334155;
+}
+
+body[data-theme="light"] .eppf-tool-btn:hover,
+body[data-astryx-theme="daylight"] .eppf-tool-btn:hover {
+    color: #0f172a;
+    background: #f1f5f9;
+    border-color: var(--border-strong, rgba(15, 23, 42, 0.26));
+}
+
+body[data-theme="light"] .eppf-tool-btn.active,
+body[data-astryx-theme="daylight"] .eppf-tool-btn.active,
+body[data-theme="light"] .eppf-tool-btn[aria-expanded="true"],
+body[data-astryx-theme="daylight"] .eppf-tool-btn[aria-expanded="true"] {
+    background: rgba(37, 99, 235, 0.1);
+    border-color: rgba(37, 99, 235, 0.4);
+    color: #1d4ed8;
+}
+
+body[data-theme="light"] .eppf-filter-badge,
+body[data-astryx-theme="daylight"] .eppf-filter-badge {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+body[data-theme="light"] #eppf-month-filter-dropdown,
+body[data-astryx-theme="daylight"] #eppf-month-filter-dropdown,
+body[data-theme="light"] #eppf-volume-filter-dropdown,
+body[data-astryx-theme="daylight"] #eppf-volume-filter-dropdown {
+    background: #ffffff !important;
+    border-color: rgba(15, 23, 42, 0.15) !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14) !important;
+}
+
+body[data-theme="light"] #eppf-month-filter-dropdown .select-dropdown-header,
+body[data-astryx-theme="daylight"] #eppf-month-filter-dropdown .select-dropdown-header {
+    border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+    color: #475569 !important;
+}
+
+body[data-theme="light"] #btn-eppf-month-toggle-all,
+body[data-astryx-theme="daylight"] #btn-eppf-month-toggle-all {
+    color: #2563eb !important;
+}
+
+body[data-theme="light"] #eppf-month-filter-dropdown .select-dropdown-item,
+body[data-astryx-theme="daylight"] #eppf-month-filter-dropdown .select-dropdown-item,
+body[data-theme="light"] #eppf-volume-filter-dropdown .select-dropdown-item,
+body[data-astryx-theme="daylight"] #eppf-volume-filter-dropdown .select-dropdown-item {
+    color: #0f172a !important;
+}
+
+body[data-theme="light"] #eppf-month-filter-dropdown .select-dropdown-item:hover,
+body[data-astryx-theme="daylight"] #eppf-month-filter-dropdown .select-dropdown-item:hover,
+body[data-theme="light"] #eppf-volume-filter-dropdown .select-dropdown-item:hover,
+body[data-astryx-theme="daylight"] #eppf-volume-filter-dropdown .select-dropdown-item:hover {
+    background: rgba(15, 23, 42, 0.05);
+}
+
+body[data-theme="light"] .eppf-backfill-group,
+body[data-astryx-theme="daylight"] .eppf-backfill-group {
+    background: #ffffff;
+    border: 1px solid rgba(2, 132, 199, 0.35);
+}
+
+body[data-theme="light"] .eppf-backfill-select,
+body[data-astryx-theme="daylight"] .eppf-backfill-select {
+    color: #0f172a;
+    border-right-color: rgba(15, 23, 42, 0.12);
+    color-scheme: light;
+}
+
+body[data-theme="light"] .eppf-backfill-select:focus-visible,
+body[data-astryx-theme="daylight"] .eppf-backfill-select:focus-visible {
+    background: rgba(2, 132, 199, 0.1);
+}
+
+body[data-theme="light"] .eppf-backfill-select option,
+body[data-astryx-theme="daylight"] .eppf-backfill-select option {
+    background: #ffffff;
+    color: #0f172a;
+}
+
+body[data-theme="light"] .eppf-backfill-btn,
+body[data-astryx-theme="daylight"] .eppf-backfill-btn {
+    background: rgba(2, 132, 199, 0.1);
+    color: #0369a1;
+}
+
+body[data-theme="light"] .eppf-backfill-btn:hover:not(:disabled),
+body[data-astryx-theme="daylight"] .eppf-backfill-btn:hover:not(:disabled) {
+    background: rgba(2, 132, 199, 0.18);
+    color: #0c4a6e;
+}
+
+body[data-theme="light"] .eppf-backfill-spinner,
+body[data-astryx-theme="daylight"] .eppf-backfill-spinner {
+    border-color: rgba(2, 132, 199, 0.25);
+    border-top-color: #0284c7;
+}
+
+body[data-theme="light"] .eppf-backfill-strip,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip {
+    background: #f0f9ff;
+    border-color: rgba(2, 132, 199, 0.28);
+}
+
+body[data-theme="light"] .eppf-backfill-strip.is-done,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip.is-done {
+    background: #ecfdf5;
+    border-color: rgba(5, 150, 105, 0.35);
+}
+
+body[data-theme="light"] .eppf-backfill-strip.is-error,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip.is-error {
+    background: #fef2f2;
+    border-color: rgba(220, 38, 38, 0.35);
+}
+
+body[data-theme="light"] .eppf-backfill-stage,
+body[data-astryx-theme="daylight"] .eppf-backfill-stage {
+    color: #0f172a;
+}
+
+body[data-theme="light"] .eppf-backfill-strip.is-done .eppf-backfill-stage,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip.is-done .eppf-backfill-stage,
+body[data-theme="light"] .eppf-backfill-strip.is-done .eppf-backfill-pct,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip.is-done .eppf-backfill-pct {
+    color: #047857;
+}
+
+body[data-theme="light"] .eppf-backfill-strip.is-error .eppf-backfill-stage,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip.is-error .eppf-backfill-stage,
+body[data-theme="light"] .eppf-backfill-strip.is-error .eppf-backfill-pct,
+body[data-astryx-theme="daylight"] .eppf-backfill-strip.is-error .eppf-backfill-pct {
+    color: #b91c1c;
+}
+
+body[data-theme="light"] .eppf-backfill-stats,
+body[data-astryx-theme="daylight"] .eppf-backfill-stats {
+    color: #475569;
+}
+
+body[data-theme="light"] .eppf-backfill-track,
+body[data-astryx-theme="daylight"] .eppf-backfill-track {
+    background: rgba(15, 23, 42, 0.1);
+}
+
+body[data-theme="light"] .eppf-backfill-pct,
+body[data-astryx-theme="daylight"] .eppf-backfill-pct {
+    color: #0369a1;
+}
+
+body[data-theme="light"] .eppf-edge-panel,
+body[data-astryx-theme="daylight"] .eppf-edge-panel {
+    background: var(--surface-elevated, #f8fafd);
+    border-color: rgba(2, 132, 199, 0.24);
+}
+
+body[data-theme="light"] .eppf-edge-tab,
+body[data-astryx-theme="daylight"] .eppf-edge-tab {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #475569;
+}
+
+body[data-theme="light"] .eppf-edge-tab:hover,
+body[data-astryx-theme="daylight"] .eppf-edge-tab:hover {
+    color: #0f172a;
+}
+
+body[data-theme="light"] .eppf-edge-tab.active,
+body[data-astryx-theme="daylight"] .eppf-edge-tab.active {
+    background: rgba(2, 132, 199, 0.12);
+    border-color: rgba(2, 132, 199, 0.4);
+    color: #0369a1;
+}
+
+body[data-theme="light"] .eppf-edge-clear-btn,
+body[data-astryx-theme="daylight"] .eppf-edge-clear-btn {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.3);
+    color: #b91c1c;
+}
+
+body[data-theme="light"] .eppf-edge-table th,
+body[data-astryx-theme="daylight"] .eppf-edge-table th {
+    color: #475569;
+    border-bottom-color: rgba(15, 23, 42, 0.12);
+}
+
+body[data-theme="light"] .eppf-edge-table td,
+body[data-astryx-theme="daylight"] .eppf-edge-table td {
+    color: #1e293b;
+    border-bottom-color: rgba(15, 23, 42, 0.07);
+}
+
+body[data-theme="light"] .eppf-edge-row:hover,
+body[data-astryx-theme="daylight"] .eppf-edge-row:hover {
+    background: rgba(2, 132, 199, 0.07);
+}
+
+body[data-theme="light"] .eppf-edge-row.active,
+body[data-astryx-theme="daylight"] .eppf-edge-row.active {
+    background: rgba(16, 185, 129, 0.1);
+}
+
+body[data-theme="light"] .eppf-winbar-track,
+body[data-astryx-theme="daylight"] .eppf-winbar-track {
+    background: rgba(15, 23, 42, 0.12);
+}
+
+body[data-theme="light"] .eppf-advanced-drawer,
+body[data-astryx-theme="daylight"] .eppf-advanced-drawer {
+    background: var(--surface-elevated, #f8fafd);
+    border-color: var(--border-hairline, rgba(15, 23, 42, 0.14));
+}
+
+body[data-theme="light"] .eppf-drawer-group-title,
+body[data-astryx-theme="daylight"] .eppf-drawer-group-title {
+    color: #1d4ed8;
+    border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+body[data-theme="light"] .eppf-field label,
+body[data-astryx-theme="daylight"] .eppf-field label {
+    color: #475569;
+}
+
+body[data-theme="light"] .eppf-input,
+body[data-astryx-theme="daylight"] .eppf-input,
+body[data-theme="light"] select.eppf-tool-btn,
+body[data-astryx-theme="daylight"] select.eppf-tool-btn {
+    background: var(--surface-input, #ffffff);
+    border-color: var(--border-hairline, rgba(15, 23, 42, 0.18));
+    color: var(--text-institutional-primary, #0f172a);
+    color-scheme: light;
+}
+
+body[data-theme="light"] .eppf-input:focus,
+body[data-astryx-theme="daylight"] .eppf-input:focus {
+    border-color: var(--accent-primary, #2563eb);
+}
+
+body[data-theme="light"] .eppf-pair-sep,
+body[data-astryx-theme="daylight"] .eppf-pair-sep {
+    color: #64748b;
+}
+
+body[data-theme="light"] .eppf-hydrate-btn,
+body[data-astryx-theme="daylight"] .eppf-hydrate-btn {
+    background: rgba(5, 150, 105, 0.1);
+    border-color: rgba(5, 150, 105, 0.35);
+    color: #047857;
+}
+
+body[data-theme="light"] .eppf-hydrate-btn:hover,
+body[data-astryx-theme="daylight"] .eppf-hydrate-btn:hover {
+    background: rgba(5, 150, 105, 0.16);
+}
+
+body[data-theme="light"] .eppf-hydrate-status,
+body[data-astryx-theme="daylight"] .eppf-hydrate-status,
+body[data-theme="light"] .eppf-status-strip,
+body[data-astryx-theme="daylight"] .eppf-status-strip,
+body[data-theme="light"] .eppf-submeta,
+body[data-astryx-theme="daylight"] .eppf-submeta {
+    color: #64748b;
+}
+
+body[data-theme="light"] .eppf-active-factor-note,
+body[data-astryx-theme="daylight"] .eppf-active-factor-note {
+    color: #0369a1;
+}
+
+body[data-theme="light"] .eppf-leader-caption,
+body[data-astryx-theme="daylight"] .eppf-leader-caption {
+    color: #047857;
+}
+
+/* Light-mode EP Performance Table Rows & Badges */
+body[data-theme="light"] .eppf-row:hover,
+body[data-astryx-theme="daylight"] .eppf-row:hover {
+    background: rgba(15, 23, 42, 0.035);
+}
+
+body[data-theme="light"] .eppf-symbol-text,
+body[data-astryx-theme="daylight"] .eppf-symbol-text,
+body[data-theme="light"] .eppf-cmp-price,
+body[data-astryx-theme="daylight"] .eppf-cmp-price {
+    color: #0f172a;
+}
+
+body[data-theme="light"] .eppf-sme-badge,
+body[data-astryx-theme="daylight"] .eppf-sme-badge {
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.35);
+}
+
+body[data-theme="light"] .eppf-winner-score[data-tier="base"],
+body[data-astryx-theme="daylight"] .eppf-winner-score[data-tier="base"] {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: rgba(15, 23, 42, 0.16);
+}
+
+body[data-theme="light"] .eppf-winner-score[data-tier="mid"],
+body[data-astryx-theme="daylight"] .eppf-winner-score[data-tier="mid"] {
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.35);
+}
+
+body[data-theme="light"] .eppf-winner-score[data-tier="strong"],
+body[data-astryx-theme="daylight"] .eppf-winner-score[data-tier="strong"] {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+    border-color: rgba(2, 132, 199, 0.35);
+}
+
+body[data-theme="light"] .eppf-winner-score[data-tier="elite"],
+body[data-astryx-theme="daylight"] .eppf-winner-score[data-tier="elite"] {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.38);
+}
+
+body[data-theme="light"] .eppf-cat-pill,
+body[data-astryx-theme="daylight"] .eppf-cat-pill {
+    background: rgba(37, 99, 235, 0.1);
+    color: #1d4ed8;
+    border-color: rgba(37, 99, 235, 0.28);
+}
+
+body[data-theme="light"] .eppf-cat-pill[data-cat="growth"],
+body[data-astryx-theme="daylight"] .eppf-cat-pill[data-cat="growth"] {
+    background: rgba(124, 58, 237, 0.1);
+    color: #6d28d9;
+    border-color: rgba(124, 58, 237, 0.28);
+}
+
+body[data-theme="light"] .eppf-cat-pill[data-cat="story"],
+body[data-astryx-theme="daylight"] .eppf-cat-pill[data-cat="story"] {
+    background: rgba(217, 119, 6, 0.12);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.3);
+}
+
+body[data-theme="light"] .eppf-cat-pill[data-cat="volume"],
+body[data-astryx-theme="daylight"] .eppf-cat-pill[data-cat="volume"] {
+    background: rgba(5, 150, 105, 0.11);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.3);
+}
+
+body[data-theme="light"] .eppf-cat-pill[data-cat="turnaround"],
+body[data-astryx-theme="daylight"] .eppf-cat-pill[data-cat="turnaround"] {
+    background: rgba(234, 88, 12, 0.11);
+    color: #c2410c;
+    border-color: rgba(234, 88, 12, 0.3);
+}
+
+body[data-theme="light"] .eppf-ma-badge[data-ma="ABOVE_9EMA"],
+body[data-astryx-theme="daylight"] .eppf-ma-badge[data-ma="ABOVE_9EMA"] {
+    background: rgba(5, 150, 105, 0.1);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.28);
+}
+
+body[data-theme="light"] .eppf-ma-badge[data-ma="BETWEEN_9_21"],
+body[data-astryx-theme="daylight"] .eppf-ma-badge[data-ma="BETWEEN_9_21"] {
+    background: rgba(124, 58, 237, 0.1);
+    color: #6d28d9;
+    border-color: rgba(124, 58, 237, 0.28);
+}
+
+body[data-theme="light"] .eppf-ma-badge[data-ma="BETWEEN_21_50"],
+body[data-astryx-theme="daylight"] .eppf-ma-badge[data-ma="BETWEEN_21_50"] {
+    background: rgba(2, 132, 199, 0.1);
+    color: #0369a1;
+    border-color: rgba(2, 132, 199, 0.28);
+}
+
+body[data-theme="light"] .eppf-ma-badge[data-ma="NEAR_50SMA"],
+body[data-astryx-theme="daylight"] .eppf-ma-badge[data-ma="NEAR_50SMA"] {
+    background: rgba(217, 119, 6, 0.12);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.3);
+}
+
+body[data-theme="light"] .eppf-ma-badge[data-ma="BELOW_50SMA"],
+body[data-astryx-theme="daylight"] .eppf-ma-badge[data-ma="BELOW_50SMA"] {
+    background: rgba(220, 38, 38, 0.08);
+    color: #b91c1c;
+    border-color: rgba(220, 38, 38, 0.25);
+}
+
+body[data-theme="light"] .eppf-tag-high,
+body[data-astryx-theme="daylight"] .eppf-tag-high,
+body[data-theme="light"] .eppf-tone-pos,
+body[data-astryx-theme="daylight"] .eppf-tone-pos,
+body[data-theme="light"] .eppf-tone-pos-strong,
+body[data-astryx-theme="daylight"] .eppf-tone-pos-strong,
+body[data-theme="light"] .eppf-star-win,
+body[data-astryx-theme="daylight"] .eppf-star-win {
+    color: #047857;
+}
+
+body[data-theme="light"] .eppf-tag-near,
+body[data-astryx-theme="daylight"] .eppf-tag-near,
+body[data-theme="light"] .eppf-tone-info,
+body[data-astryx-theme="daylight"] .eppf-tone-info,
+body[data-theme="light"] .eppf-tone-1m-pos,
+body[data-astryx-theme="daylight"] .eppf-tone-1m-pos {
+    color: #0369a1;
+}
+
+body[data-theme="light"] .eppf-tone-neg,
+body[data-astryx-theme="daylight"] .eppf-tone-neg,
+body[data-theme="light"] .eppf-tone-1m-neg,
+body[data-astryx-theme="daylight"] .eppf-tone-1m-neg {
+    color: #b91c1c;
+}
+
+body[data-theme="light"] .eppf-tone-warn,
+body[data-astryx-theme="daylight"] .eppf-tone-warn {
+    color: #b45309;
+}
+
+body[data-theme="light"] .eppf-tone-orange,
+body[data-astryx-theme="daylight"] .eppf-tone-orange {
+    color: #c2410c;
+}
+
+body[data-theme="light"] .eppf-tone-neutral,
+body[data-astryx-theme="daylight"] .eppf-tone-neutral {
+    color: #1e293b;
+}
+
+body[data-theme="light"] .eppf-tone-muted,
+body[data-astryx-theme="daylight"] .eppf-tone-muted {
+    color: #64748b;
+}
+
+body[data-theme="light"] #eppf-table .vol-capsule--ppv,
+body[data-astryx-theme="daylight"] #eppf-table .vol-capsule--ppv {
+    background: rgba(37, 99, 235, 0.1);
+    color: #1d4ed8;
+    border-color: rgba(37, 99, 235, 0.28);
+}
+
+body[data-theme="light"] #eppf-table .vol-capsule--vol-surge,
+body[data-astryx-theme="daylight"] #eppf-table .vol-capsule--vol-surge {
+    background: rgba(5, 150, 105, 0.11);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.3);
+}
+
+body[data-theme="light"] #eppf-table .vol-capsule--dry-vol,
+body[data-astryx-theme="daylight"] #eppf-table .vol-capsule--dry-vol {
+    background: rgba(234, 88, 12, 0.11);
+    color: #c2410c;
+    border-color: rgba(234, 88, 12, 0.3);
+}
+
+body[data-theme="light"] #eppf-table .lowest-vol-tag--month,
+body[data-astryx-theme="daylight"] #eppf-table .lowest-vol-tag--month {
+    background: rgba(124, 58, 237, 0.12);
+    color: #6d28d9;
+    border-color: rgba(124, 58, 237, 0.35);
+}
+
+body[data-theme="light"] #eppf-table .lowest-vol-tag--quarter,
+body[data-astryx-theme="daylight"] #eppf-table .lowest-vol-tag--quarter {
+    background: rgba(234, 88, 12, 0.12);
+    color: #c2410c;
+    border-color: rgba(234, 88, 12, 0.35);
+}
+
+body[data-theme="light"] #eppf-table .lowest-vol-tag--year,
+body[data-astryx-theme="daylight"] #eppf-table .lowest-vol-tag--year {
+    background: rgba(202, 138, 4, 0.14);
+    color: #a16207;
+    border-color: rgba(202, 138, 4, 0.38);
+}
+
+body[data-theme="light"] .eppf-table th span,
+body[data-astryx-theme="daylight"] .eppf-table th span {
+    color: inherit;
+}
+
 .bspf-table th {
     padding: 0.68rem 0.52rem;
     font-size: 0.68rem;

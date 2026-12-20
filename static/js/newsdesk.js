@@ -1129,7 +1129,7 @@
           <div class="nd-stock-name">${escHtml(s.name !== s.symbol ? s.name : s.sector)} · ${escHtml(s.sector)}${s.rrgQuadrant ? ` · <span class="${quadColor}">RRG ${escHtml(s.rrgQuadrant)}</span>` : ''}</div>
         </div>
         <div style="text-align:right;">
-          <div class="nd-mono" style="font-size:1.05rem;font-weight:700;color:#f8fafc;">${escHtml(formatPrice(s.close))}</div>
+          <div class="nd-mono" style="font-size:1.05rem;font-weight:700;color:var(--text-institutional-primary,#f8fafc);">${escHtml(formatPrice(s.close))}</div>
           <div class="nd-mono ${chgCls}" style="font-size:0.76rem;font-weight:600;">${escHtml(formatPct(s.change1d))} 1D</div>
         </div>
       </div>
@@ -1297,7 +1297,7 @@
           <span>Session Intelligence Summary</span>
           <span class="nd-pane-meta nd-mono">${k.totalIndia} India · ${k.totalGlobal} Global</span>
         </div>
-        <p style="margin:0;font-size:0.8rem;line-height:1.55;color:#cbd5e1;">
+        <p style="margin:0;font-size:0.8rem;line-height:1.55;color:var(--text-institutional-secondary,#cbd5e1);">
           Directional tone across active dispatches is <strong class="${k.bullishPct >= 50 ? 'nd-text-green' : 'nd-text-red'}">${k.bullishPct}% Bullish / ${k.bearishPct}% Bearish</strong>, with <strong class="nd-text-amber">${k.highImpactCount}</strong> high-impact catalysts and <strong class="nd-text-blue">${k.uniqueSignalHits ?? (k.watchlistHits + k.epHits + k.bullSnortHits)}</strong> unique Watchlist, EP, and Bull Snort hits.
         </p>
       </div>

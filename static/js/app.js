@@ -7671,21 +7671,21 @@ function updateWatchlistHeaderUI() {
     const capEl = document.getElementById('tv-watchlist-capacity');
     if (capEl) {
         const count = watchlistStocks.length;
-        capEl.textContent = `${count} / 150`;
+        capEl.textContent = `${count} / 250`;
         capEl.className = 'tv-wl-capacity-pill';
-        if (count >= 150) {
+        if (count >= 250) {
             capEl.classList.add('at-limit');
-            capEl.title = 'Watchlist limit reached (150/150)';
-        } else if (count >= 140) {
+            capEl.title = 'Watchlist limit reached (250/250)';
+        } else if (count >= 240) {
             capEl.classList.add('near-limit');
-            capEl.title = `${150 - count} slots remaining`;
+            capEl.title = `${250 - count} slots remaining`;
         } else {
-            capEl.title = `${150 - count} slots remaining`;
+            capEl.title = `${250 - count} slots remaining`;
         }
     }
     const legacyCount = document.getElementById('watchlist-count');
     if (legacyCount) {
-        legacyCount.textContent = `${watchlistStocks.length} / 150`;
+        legacyCount.textContent = `${watchlistStocks.length} / 250`;
     }
 }
 
@@ -7914,7 +7914,7 @@ function renderWatchlistItemRowHtml(item) {
                 ${isActive ? '<span style="color: #2962ff; font-size: 0.72rem; font-weight: 700; margin-left: 4px;">✓</span>' : ''}
             </div>
             <div class="tv-list-item-right">
-                <span class="tv-list-sym-count">${symCount} / 150</span>
+                <span class="tv-list-sym-count">${symCount} / 250</span>
                 <div class="tv-list-row-actions">
                     <button class="tv-list-row-act-btn" onclick="event.stopPropagation(); window.promptRenameWatchlistModal('${item.id}', '${escapeHtml(item.name).replace(/'/g, "\\'")}')" title="Rename">
                         <i data-lucide="edit-2" style="width: 13px; height: 13px;"></i>
@@ -9038,13 +9038,13 @@ window.handleBatchTextareaInput = function() {
     }
 
     if (capSpan) {
-        capSpan.textContent = projectedTotal > 150 ? `${currentFlat.length} (+${trulyNewCount} > cap 150)` : `${currentFlat.length} → ${projectedTotal}`;
+        capSpan.textContent = projectedTotal > 250 ? `${currentFlat.length} (+${trulyNewCount} > cap 250)` : `${currentFlat.length} → ${projectedTotal}`;
     }
 
     if (dupWarning) {
         const inSecCount = parsed.filter(s => existingInSec.has(s)).length;
-        if (projectedTotal > 150) {
-            dupWarning.textContent = `⚠️ Capacity limit 150 reached (${trulyNewCount} new will fill up to 150)`;
+        if (projectedTotal > 250) {
+            dupWarning.textContent = `⚠️ Capacity limit 250 reached (${trulyNewCount} new will fill up to 250)`;
             dupWarning.classList.remove('hidden');
         } else if (inSecCount > 0) {
             dupWarning.textContent = `ℹ️ ${inSecCount} symbol${inSecCount > 1 ? 's' : ''} already in this section`;
@@ -9149,7 +9149,7 @@ window.promptRenameWatchlistModal = (id, curName) => {
     input.type = 'text';
     input.className = 'search-input';
     input.value = initialName;
-    input.style.cssText = 'padding: 2px 6px; font-size: 0.82rem; width: 170px; height: 24px; background: #0f172a; border: 1px solid #3b82f6; color: #f8fafc; border-radius: 4px;';
+    input.style.cssText = 'padding: 2px 6px; font-size: 0.82rem; width: 170px; height: 24px; background: var(--surface-input, #0f172a); border: 1px solid #3b82f6; color: var(--text-institutional-primary, #f8fafc); border-radius: 4px;';
     input.addEventListener('click', (e) => e.stopPropagation());
 
     nameSpan.replaceWith(input);
@@ -9193,7 +9193,7 @@ window.promptRenameActiveWatchlist = () => {
     input.type = 'text';
     input.className = 'search-input';
     input.value = currentName;
-    input.style.cssText = 'padding: 2px 6px; font-size: 0.82rem; width: 150px; height: 24px; background: #0f172a; border: 1px solid #3b82f6; color: #f8fafc; border-radius: 4px;';
+    input.style.cssText = 'padding: 2px 6px; font-size: 0.82rem; width: 150px; height: 24px; background: var(--surface-input, #0f172a); border: 1px solid #3b82f6; color: var(--text-institutional-primary, #f8fafc); border-radius: 4px;';
     input.addEventListener('click', (e) => e.stopPropagation());
 
     nameEl.style.display = 'none';
@@ -9876,10 +9876,10 @@ function addStocksToSectionBatch(sectionId, rawTickers) {
 
     const currentFlat = Array.from(new Set(watchlistSections.flatMap(s => (s.stocks || []).filter(Boolean).map(x => String(x).toUpperCase()))));
     const trulyNew = tickers.filter(t => !currentFlat.includes(t));
-    const available = Math.max(0, 150 - currentFlat.length);
+    const available = Math.max(0, 250 - currentFlat.length);
 
     if (available === 0 && trulyNew.length > 0) {
-        showToast("Watchlist limit reached. Maximum 150 unique stocks allowed across sections.", "error");
+        showToast("Watchlist limit reached. Maximum 250 unique stocks allowed across sections.", "error");
         return;
     }
 
@@ -10000,8 +10000,8 @@ function addStockToSection(sectionId, ticker) {
     }
     
     const currentFlat = Array.from(new Set(watchlistSections.flatMap(s => s.stocks)));
-    if (currentFlat.length >= 150) {
-        showToast("Watchlist limit reached. You can add up to 150 unique stocks across all sections.", 'error');
+    if (currentFlat.length >= 250) {
+        showToast("Watchlist limit reached. You can add up to 250 unique stocks across all sections.", 'error');
         return;
     }
     
@@ -11099,7 +11099,7 @@ function renderWatchlist() {
     if (!sectionsContainer) return;
     sectionsContainer.innerHTML = '';
     
-    if (watchlistCount) watchlistCount.textContent = `${watchlistStocks.length} / 150`;
+    if (watchlistCount) watchlistCount.textContent = `${watchlistStocks.length} / 250`;
 
     // Tally Strong Start Confirmed & Forming setups
     updateStrongStartBannerStats();
@@ -12543,8 +12543,8 @@ function renderNewsSectionHtml() {
 
         if (news.summary) {
             summaryHtml = `
-                <div class="announcement-summary" style="margin-top: 0.5rem; font-size: 0.75rem; color: #cbd5e1; background: rgba(251, 191, 36, 0.05); border-left: 2px solid #fbbf24; padding: 0.4rem 0.6rem; border-radius: 0 6px 6px 0; line-height: 1.4;">
-                    <span style="font-weight: 600; color: #fbbf24; display: flex; align-items: center; gap: 4px; margin-bottom: 2px;">
+                <div class="announcement-summary" style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-institutional-secondary, #cbd5e1); background: rgba(251, 191, 36, 0.08); border-left: 2px solid #d97706; padding: 0.4rem 0.6rem; border-radius: 0 6px 6px 0; line-height: 1.4;">
+                    <span style="font-weight: 600; color: var(--color-amber, #fbbf24); display: flex; align-items: center; gap: 4px; margin-bottom: 2px;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z"/><path d="m5 3 1 2.5L8.5 6 6 7 5 9.5 4 7 1.5 6 4 5Z"/><path d="m19 17 1 2.5 2.5.5-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1Z"/></svg>
                         AI Summary & Catalyst Insight
                     </span>
@@ -19150,8 +19150,8 @@ function loadBacktestingMetrics(symbol) {
             const dirColor = latest.direction_accuracy >= 55 ? '#10b981' : '#f59e0b';
             const hitColor = latest.band_hit_rate >= 70 ? '#10b981' : '#f59e0b';
             metricsContainer.innerHTML = `
-                <div style="font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 1rem; color: #fff; margin-bottom: 0.5rem;">Latest Model Performance</div>
-                <div style="display:flex; justify-content:space-between; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 0.4rem;">
+                <div style="font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 1rem; color: var(--text-institutional-primary, #fff); margin-bottom: 0.5rem;">Latest Model Performance</div>
+                <div style="display:flex; justify-content:space-between; border-bottom: 1px solid var(--border-hairline, rgba(255,255,255,0.05)); padding-bottom: 0.4rem;">
                     <span style="color:var(--color-text-secondary); font-size: 0.85rem;">Directional Accuracy</span>
                     <span style="font-weight: 700; color:${dirColor};">${latest.direction_accuracy}%</span>
                 </div>
@@ -19987,9 +19987,9 @@ function updateRRGResultsUI(leaders, improving, type) {
                 : `openTradingView('${item.ticker}')`);
             
         return `
-            <li class="rrg-result-item" style="display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.6rem; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 6px; font-size: 0.8rem; gap: 0.5rem;">
+            <li class="rrg-result-item" style="display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.6rem; background: var(--surface-soft, rgba(255, 255, 255, 0.02)); border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.04)); border-radius: 6px; font-size: 0.8rem; gap: 0.5rem;">
                 <div style="display: flex; flex-direction: column; gap: 2px;">
-                    <div style="font-weight: 600; color: #fff; display: flex; align-items: center; gap: 0.4rem; font-family: 'Outfit', sans-serif;">
+                    <div style="font-weight: 600; color: var(--text-institutional-primary, #fff); display: flex; align-items: center; gap: 0.4rem; font-family: 'Outfit', sans-serif;">
                         ${displayLabel} ${screenerBadge}
                     </div>
                     <div style="font-size: 0.72rem; color: var(--color-text-muted);">${subtext}</div>
@@ -23878,15 +23878,15 @@ function renderEPWatchlistTable() {
         const rHtml = `<span style="color: ${rColor}; font-weight: 700;">${rSign}${rAchVal.toFixed(2)}R</span>`;
         
         const riskQtyHtml = item.risk_per_share != null && item.suggested_quantity != null 
-            ? `<div style="font-size: 0.75rem; color: var(--color-text-secondary);">₹${item.risk_per_share.toFixed(1)} / <strong style="color: #fff;">${item.suggested_quantity}</strong></div>`
+            ? `<div style="font-size: 0.75rem; color: var(--color-text-secondary);">₹${item.risk_per_share.toFixed(1)} / <strong style="color: var(--text-institutional-primary, #fff);">${item.suggested_quantity}</strong></div>`
             : '-';
         
         return `
-            <tr style="border-bottom: 1px solid rgba(255,255,255,0.03); cursor: pointer;" onclick="if(!event.target.closest('button') && !event.target.closest('input') && !event.target.closest('.ticker-box')) openEPDetailModal('${item.symbol}')">
+            <tr style="border-bottom: 1px solid var(--border-hairline, rgba(255,255,255,0.03)); cursor: pointer;" onclick="if(!event.target.closest('button') && !event.target.closest('input') && !event.target.closest('.ticker-box')) openEPDetailModal('${item.symbol}')">
                 <td style="text-align: center;" onclick="event.stopPropagation()">
                     <input type="checkbox" class="ep-watchlist-row-select" data-symbol="${item.symbol}" style="cursor: pointer; transform: scale(1.15);" onchange="updateWatchlistSelectionCount()">
                 </td>
-                <td style="font-weight: 600; color: #fff; font-family: 'Outfit', sans-serif;">
+                <td style="font-weight: 600; color: var(--text-institutional-primary, #fff); font-family: 'Outfit', sans-serif;">
                     <span class="ticker-box" style="cursor: pointer;" onclick="openTradingView('${item.symbol}.NS')">${item.symbol}</span>
                 </td>
                 <td style="font-weight: 500;">${item.ep_type}</td>
@@ -24068,8 +24068,8 @@ function renderEPSugarTable() {
     
     tbody.innerHTML = sorted.map(item => {
         return `
-            <tr style="border-bottom: 1px solid rgba(255,255,255,0.03); cursor: pointer;" onclick="openEPDetailModal('${item.symbol}')">
-                <td style="font-weight: 600; color: #fff; font-family: 'Outfit', sans-serif;">
+            <tr style="border-bottom: 1px solid var(--border-hairline, rgba(255,255,255,0.03)); cursor: pointer;" onclick="openEPDetailModal('${item.symbol}')">
+                <td style="font-weight: 600; color: var(--text-institutional-primary, #fff); font-family: 'Outfit', sans-serif;">
                     <span class="ticker-box" style="cursor: pointer;" onclick="openTradingView('${item.symbol}.NS')">${item.symbol}</span>
                 </td>
                 <td>${item.exchange}</td>
@@ -24207,13 +24207,13 @@ function loadEPThemesAndRotation() {
             themesContainer.innerHTML = themes.map(t => {
                 const scoreStyle = t.avg_score >= 0.72 ? 'color: var(--accent-green, #10b981); font-weight:700;' : t.avg_score >= 0.55 ? 'color: var(--accent-blue, #3b82f6); font-weight:700;' : 'color: var(--color-text-secondary);';
                 const symbolsHtml = t.symbols.map(sym => 
-                    `<span class="ticker-box" style="cursor: pointer; background: rgba(255,255,255,0.04); padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; border: 1px solid rgba(255,255,255,0.06); color: #fff;" onclick="openTradingView('${sym}.NS')">${sym}</span>`
+                    `<span class="ticker-box" style="cursor: pointer; background: var(--surface-soft, rgba(255,255,255,0.04)); padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; border: 1px solid var(--border-hairline, rgba(255,255,255,0.06)); color: var(--text-institutional-primary, #fff);" onclick="openTradingView('${sym}.NS')">${sym}</span>`
                 ).join(' ');
                 
                 return `
-                    <div class="glass-panel" style="padding: 1rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 0.5rem; transition: transform 0.2s, border-color 0.2s;" onmouseenter="this.style.borderColor='rgba(59,130,246,0.3)'; this.style.transform='translateY(-2px)';" onmouseleave="this.style.borderColor='rgba(255,255,255,0.05)'; this.style.transform='translateY(0)';">
+                    <div class="glass-panel" style="padding: 1rem; border-radius: 8px; border: 1px solid var(--border-hairline, rgba(255,255,255,0.05)); display: flex; flex-direction: column; gap: 0.5rem; transition: transform 0.2s, border-color 0.2s;" onmouseenter="this.style.borderColor='rgba(59,130,246,0.3)'; this.style.transform='translateY(-2px)';" onmouseleave="this.style.borderColor='var(--border-hairline, rgba(255,255,255,0.05))'; this.style.transform='translateY(0)';">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-weight: 700; color: #fff; font-size: 0.9rem;">${t.theme}</span>
+                            <span style="font-weight: 700; color: var(--text-institutional-primary, #fff); font-size: 0.9rem;">${t.theme}</span>
                             <span class="badge" style="background: rgba(59, 130, 246, 0.1); color: var(--accent-blue, #60a5fa); border: 1px solid rgba(59, 130, 246, 0.2); font-size: 0.75rem; padding: 2px 6px; font-weight: 600;">${t.count} Stocks</span>
                         </div>
                         <div style="font-size: 0.8rem; color: var(--color-text-secondary); display: flex; align-items: center; gap: 0.5rem;">
@@ -24266,8 +24266,8 @@ function loadEPThemesAndRotation() {
                     : `<span style="color: var(--color-text-muted); font-size: 0.75rem;">0</span>`;
                     
                 return `
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                        <td style="padding: 10px 8px; font-weight: 600; color: #fff;">${r.sector}</td>
+                    <tr style="border-bottom: 1px solid var(--border-hairline, rgba(255,255,255,0.03));">
+                        <td style="padding: 10px 8px; font-weight: 600; color: var(--text-institutional-primary, #fff);">${r.sector}</td>
                         <td style="padding: 10px 8px;">
                             <span style="color: ${quadColor}; background: ${quadBg}; border: 1px solid ${quadColor}40; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">
                                 ${r.quadrant}
@@ -24275,7 +24275,7 @@ function loadEPThemesAndRotation() {
                         </td>
                         <td style="padding: 10px 8px;" class="text-right">${r.jdk_rs.toFixed(2)}</td>
                         <td style="padding: 10px 8px;" class="text-right">${r.jdk_rs_momentum.toFixed(2)}</td>
-                        <td style="padding: 10px 8px;" class="text-center font-weight-bold" style="color:#fff;">${r.score.toFixed(1)}</td>
+                        <td style="padding: 10px 8px; color: var(--text-institutional-primary, #fff);" class="text-center font-weight-bold">${r.score.toFixed(1)}</td>
                         <td style="padding: 10px 8px;" class="text-center">${wlBadge}</td>
                     </tr>
                 `;
@@ -25357,7 +25357,7 @@ function renderBullSnortTable() {
             <tr style="cursor: pointer;" onclick="if(!event.target.closest('.ticker-symbol') && !event.target.closest('button')) window.openBullSnortAnalysis('${row.symbol}')">
                 <td>
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
-                        <span class="ticker-symbol" style="cursor: pointer; font-weight: 700; color: #f8fafc; font-size: 0.84rem;" onclick="event.stopPropagation(); openTradingView('${row.symbol}.NS')">${row.symbol}</span>
+                        <span class="ticker-symbol" style="cursor: pointer; font-weight: 700; color: var(--text-institutional-primary, #f8fafc); font-size: 0.84rem;" onclick="event.stopPropagation(); openTradingView('${row.symbol}.NS')">${row.symbol}</span>
                         <div style="display: flex; gap: 0.25rem;">
                             <button class="table-action-icon-btn" onclick="event.stopPropagation(); navigateToScreenerWithTicker('${row.symbol}', 'Bull Snort')" title="Isolate in Screener">
                                 <i data-lucide="filter" style="width: 12px; height: 12px;"></i>
@@ -26132,17 +26132,17 @@ function drawInteractiveCandlestick(bars, row) {
 
             if (tooltip) {
                 tooltip.innerHTML = `
-                    <div style="font-weight: 700; color: #fff; margin-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 3px;">
+                    <div style="font-weight: 700; color: var(--text-institutional-primary, #fff); margin-bottom: 5px; border-bottom: 1px solid var(--border-hairline, rgba(255,255,255,0.1)); padding-bottom: 3px;">
                         ${dateStr}
                     </div>
-                    <div>O: <span style="color: #fff">₹${d.open != null ? d.open.toFixed(2) : '—'}</span></div>
-                    <div>H: <span style="color: #fff">₹${d.high != null ? d.high.toFixed(2) : '—'}</span></div>
-                    <div>L: <span style="color: #fff">₹${d.low != null ? d.low.toFixed(2) : '—'}</span></div>
-                    <div>C: <span style="color: #fff; font-weight: bold;">₹${d.close != null ? d.close.toFixed(2) : '—'}</span></div>
+                    <div>O: <span style="color: var(--text-institutional-primary, #fff)">₹${d.open != null ? d.open.toFixed(2) : '—'}</span></div>
+                    <div>H: <span style="color: var(--text-institutional-primary, #fff)">₹${d.high != null ? d.high.toFixed(2) : '—'}</span></div>
+                    <div>L: <span style="color: var(--text-institutional-primary, #fff)">₹${d.low != null ? d.low.toFixed(2) : '—'}</span></div>
+                    <div>C: <span style="color: var(--text-institutional-primary, #fff); font-weight: bold;">₹${d.close != null ? d.close.toFixed(2) : '—'}</span></div>
                     <div>DMA: <span style="color: #3b82f6">${d.dma200 != null ? '₹' + d.dma200.toFixed(2) : 'N/A'}</span></div>
-                    <div style="margin-top: 5px;">Vol: <span style="color: #fff">${d.volume != null ? d.volume.toLocaleString() : '—'}</span></div>
+                    <div style="margin-top: 5px;">Vol: <span style="color: var(--text-institutional-primary, #fff)">${d.volume != null ? d.volume.toLocaleString() : '—'}</span></div>
                     <div>Deliv %: <span style="color: #3b82f6">${d.deliveryPct != null ? d.deliveryPct.toFixed(1) + '%' : 'N/A'}</span></div>
-                    ${signalFlags.length > 0 ? `<div style='margin-top: 5px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 3px;'>${signalFlags.join(' ')}</div>` : ''}
+                    ${signalFlags.length > 0 ? `<div style='margin-top: 5px; border-top: 1px solid var(--border-hairline, rgba(255,255,255,0.1)); padding-top: 3px;'>${signalFlags.join(' ')}</div>` : ''}
                 `;
 
                 const parentRect = container.getBoundingClientRect();
@@ -26662,17 +26662,17 @@ function renderBspfFactorEdgePanel(basePicks) {
                 data-bs-edge-label="${escapeBspfHtml(r.label)}"
                 data-bs-edge-key="${escapeBspfHtml(r.filter_key)}"
                 data-bs-edge-val="${escapeBspfHtml(r.filter_value)}">
-                <td class="text-left" style="font-weight: 600; color: #f8fafc;">${escapeBspfHtml(r.label)}</td>
+                <td class="text-left" style="font-weight: 600; color: var(--text-institutional-primary, #f8fafc);">${escapeBspfHtml(r.label)}</td>
                 <td class="text-right">${Number(r.count || 0).toLocaleString()}</td>
                 <td class="text-right">
                     <span class="eppf-winbar-track"><span class="eppf-winbar-fill" style="width: ${winPct}%;"></span></span>
-                    <span style="color: ${winPct >= 50 ? '#34d399' : (winPct >= 30 ? '#fbbf24' : '#f87171')}; font-weight: 600;">${winPct.toFixed(1)}%</span>
+                    <span style="color: ${winPct >= 50 ? 'var(--color-bull, #34d399)' : (winPct >= 30 ? 'var(--color-amber, #fbbf24)' : 'var(--color-bear, #f87171)')}; font-weight: 600;">${winPct.toFixed(1)}%</span>
                 </td>
-                <td class="text-right" style="color: ${r.bagger_rate_pct >= 25 ? '#34d399' : '#cbd5e1'};">${Number(r.bagger_rate_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: #10b981; font-weight: 600;">${gainSign}${Number(r.avg_max_gain_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: ${r.avg_return_pct >= 0 ? '#34d399' : '#f87171'}; font-weight: 600;">${retSign}${Number(r.avg_return_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: ${r.avg_alpha_pct >= 0 ? '#38bdf8' : '#f87171'}; font-weight: 600;">${alphaSign}${Number(r.avg_alpha_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: #e2e8f0;">${Number(r.active_leaders || 0).toLocaleString()}</td>
+                <td class="text-right" style="color: ${r.bagger_rate_pct >= 25 ? 'var(--color-bull, #34d399)' : 'var(--text-institutional-secondary, #cbd5e1)'};">${Number(r.bagger_rate_pct || 0).toFixed(1)}%</td>
+                <td class="text-right" style="color: var(--color-bull, #10b981); font-weight: 600;">${gainSign}${Number(r.avg_max_gain_pct || 0).toFixed(1)}%</td>
+                <td class="text-right" style="color: ${r.avg_return_pct >= 0 ? 'var(--color-bull, #34d399)' : 'var(--color-bear, #f87171)'}; font-weight: 600;">${retSign}${Number(r.avg_return_pct || 0).toFixed(1)}%</td>
+                <td class="text-right" style="color: ${r.avg_alpha_pct >= 0 ? 'var(--accent-blue, #38bdf8)' : 'var(--color-bear, #f87171)'}; font-weight: 600;">${alphaSign}${Number(r.avg_alpha_pct || 0).toFixed(1)}%</td>
+                <td class="text-right" style="color: var(--text-institutional-primary, #e2e8f0);">${Number(r.active_leaders || 0).toLocaleString()}</td>
             </tr>
         `;
     }).join('');
@@ -27018,7 +27018,7 @@ function renderBullSnortPerformanceTable(picks) {
             <tr data-ticker="${escapeBspfHtml(p.symbol)}" style="cursor: pointer;" onclick="if(!event.target.closest('button') && !event.target.closest('a')) window.openBullSnortAnalysis('${symJs}', '${dateJs}')">
                 <td class="text-left" data-column="ticker">
                     <div style="display: flex; align-items: center; gap: 5px;">
-                        <span class="ticker-symbol" style="font-weight: 700; color: #f8fafc; font-size: 0.84rem;">${escapeBspfHtml(p.symbol)}</span>
+                        <span class="ticker-symbol" style="font-weight: 700; color: var(--text-institutional-primary, #f8fafc); font-size: 0.84rem;">${escapeBspfHtml(p.symbol)}</span>
                         ${p.is_sme ? `<span style="font-size: 0.62rem; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3);" title="NSE Emerge / SME">SME</span>` : ''}
                         <button type="button" onclick="event.stopPropagation(); window.openBullSnortAnalysis('${symJs}', '${dateJs}')" style="background: transparent; border: none; padding: 0; cursor: pointer; color: var(--color-text-muted); display: inline-flex; align-items: center;" title="Open Chart & Entry Analysis">
                             <i data-lucide="bar-chart-2" style="width: 12px; height: 12px;"></i>
@@ -27036,15 +27036,15 @@ function renderBullSnortPerformanceTable(picks) {
                     </div>
                 </td>
                 <td class="text-left" style="white-space: nowrap;">
-                    <div style="font-family: var(--font-mono, 'IBM Plex Mono', monospace); font-size: 0.78rem; color: #e2e8f0;">${escapeBspfHtml(p.scan_date)}</div>
+                    <div style="font-family: var(--font-mono, 'IBM Plex Mono', monospace); font-size: 0.78rem; color: var(--text-institutional-primary, #e2e8f0);">${escapeBspfHtml(p.scan_date)}</div>
                     <div class="bspf-submeta" style="color: ${statusColor}; font-weight: 600;">${statusText}</div>
                 </td>
                 <td class="text-left">
-                    <div style="font-weight: 600; color: #e2e8f0; font-size: 0.78rem; white-space: nowrap;">${baseM} base · ${surgeR}</div>
+                    <div style="font-weight: 600; color: var(--text-institutional-primary, #e2e8f0); font-size: 0.78rem; white-space: nowrap;">${baseM} base · ${surgeR}</div>
                     <div class="bspf-submeta" style="color: ${dist200Color};">${dist200}</div>
                 </td>
                 <td class="text-right" style="font-family: var(--font-mono, 'IBM Plex Mono', monospace);">
-                    <div style="font-weight: 600; color: #f8fafc;">₹${p.current_price ? p.current_price.toFixed(2) : '—'}</div>
+                    <div style="font-weight: 600; color: var(--text-institutional-primary, #f8fafc);">₹${p.current_price ? p.current_price.toFixed(2) : '—'}</div>
                     <div class="bspf-submeta">Entry ₹${p.entry_price ? p.entry_price.toFixed(2) : '—'}${highTagHtml ? ' · ' + highTagHtml : ''}</div>
                 </td>
                 <td class="text-right" style="font-family: var(--font-mono, 'IBM Plex Mono', monospace);">
@@ -27897,8 +27897,8 @@ function addMultipleStocksToSection(sectionId, tickersArray) {
     
     const currentFlat = Array.from(new Set(watchlistSections.flatMap(s => s.stocks)));
     const newUniqueCount = toAdd.filter(t => !currentFlat.includes(t)).length;
-    if (currentFlat.length + newUniqueCount > 150) {
-        showToast(`Adding these stocks would exceed the 150-stock watchlist limit. (Currently: ${currentFlat.length} unique stocks)`, 'error');
+    if (currentFlat.length + newUniqueCount > 250) {
+        showToast(`Adding these stocks would exceed the 250-stock watchlist limit. (Currently: ${currentFlat.length} unique stocks)`, 'error');
         return;
     }
     
@@ -28308,8 +28308,8 @@ function renderEPLeadersTable() {
                         <i data-lucide="chevron-down" style="width: 16px; height: 16px;"></i>
                     </button>
                 </td>
-                <td style="padding: var(--space-3); font-weight: 600; color: #fff;">
-                    <a href="https://in.tradingview.com/chart/?symbol=NSE:${row.symbol}" target="_blank" style="color: #60a5fa; text-decoration: none;">${row.symbol}</a>
+                <td style="padding: var(--space-3); font-weight: 600; color: var(--text-institutional-primary, #fff);">
+                    <a href="https://in.tradingview.com/chart/?symbol=NSE:${row.symbol}" target="_blank" style="color: var(--accent-blue, #60a5fa); text-decoration: none;">${row.symbol}</a>
                 </td>
                 <td style="padding: var(--space-3); color: var(--color-text-secondary); font-size: 0.8rem;">${row.sector}</td>
                 <td style="padding: var(--space-3); text-align: right; font-family: monospace;">${row.market_cap ? (row.market_cap / 1).toFixed(0) + ' Cr' : '-'}</td>
@@ -28319,12 +28319,12 @@ function renderEPLeadersTable() {
                 <td style="padding: var(--space-3); text-align: right; font-family: monospace; color: ${winRateColor}; font-weight: 600;">${row.winRatePct.toFixed(1)}%</td>
                 <td style="padding: var(--space-3); text-align: right; font-family: monospace;">${row.avgEpScore.toFixed(1)}</td>
             </tr>
-            <tr id="leader-events-${row.symbol}" style="display: none; background: rgba(0,0,0,0.2);">
+            <tr id="leader-events-${row.symbol}" style="display: none; background: var(--surface-soft, rgba(0,0,0,0.2));">
                 <td colspan="9" style="padding: 1rem 2rem;">
                     <h4 style="margin: 0 0 0.75rem 0; font-size: 0.85rem; color: var(--color-text-secondary);">Historical EP Events for ${row.symbol}</h4>
                     <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
                         <thead>
-                            <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); color: var(--color-text-muted);">
+                            <tr style="border-bottom: 1px solid var(--border-hairline, rgba(255,255,255,0.05)); color: var(--color-text-muted);">
                                 <th style="text-align: left; padding: 0.25rem;">Date</th>
                                 <th style="text-align: right; padding: 0.25rem;">EP Score</th>
                                 <th style="text-align: right; padding: 0.25rem;">Volume Ratio</th>
@@ -28336,7 +28336,7 @@ function renderEPLeadersTable() {
                                 const retColor = ev.returnPct > 0 ? '#10b981' : (ev.returnPct < 0 ? '#ef4444' : 'inherit');
                                 return `
                                 <tr>
-                                    <td style="padding: 0.25rem; font-family: monospace; color: #fff;">${ev.date}</td>
+                                    <td style="padding: 0.25rem; font-family: monospace; color: var(--text-institutional-primary, #fff);">${ev.date}</td>
                                     <td style="padding: 0.25rem; text-align: right; font-family: monospace;">${(ev.epScore || 0).toFixed(1)}</td>
                                     <td style="padding: 0.25rem; text-align: right; font-family: monospace;">${(ev.volRatio || 0).toFixed(1)}x</td>
                                     <td style="padding: 0.25rem; text-align: right; font-family: monospace; color: ${retColor}; font-weight: 600;">${ev.returnPct > 0 ? '+' : ''}${(ev.returnPct || 0).toFixed(2)}%</td>
@@ -30822,17 +30822,17 @@ function renderEPFactorEdgePanel(basePicks) {
                 data-edge-label="${escapeEppfHtml(r.label)}"
                 data-edge-key="${escapeEppfHtml(r.filter_key)}"
                 data-edge-val="${escapeEppfHtml(r.filter_value)}">
-                <td class="text-left" style="font-weight: 600; color: #f8fafc;">${escapeEppfHtml(r.label)}</td>
+                <td class="text-left eppf-symbol-text" style="font-size: inherit;">${escapeEppfHtml(r.label)}</td>
                 <td class="text-right">${Number(r.count || 0).toLocaleString()}</td>
                 <td class="text-right">
                     <span class="eppf-winbar-track"><span class="eppf-winbar-fill" style="width: ${winPct}%;"></span></span>
-                    <span style="color: ${winPct >= 45 ? '#34d399' : (winPct >= 30 ? '#fbbf24' : '#cbd5e1')}; font-weight: 600;">${winPct.toFixed(1)}%</span>
+                    <span class="${winPct >= 45 ? 'eppf-tone-pos' : (winPct >= 30 ? 'eppf-tone-warn' : 'eppf-tone-neutral')}" style="font-weight: 600;">${winPct.toFixed(1)}%</span>
                 </td>
-                <td class="text-right" style="color: ${r.big_win_rate_pct >= 20 ? '#34d399' : '#cbd5e1'};">${Number(r.big_win_rate_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: #10b981; font-weight: 600;">${gainSign}${Number(r.avg_max_gain_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: ${r.avg_current_return_pct >= 0 ? '#34d399' : '#f87171'};">${retSign}${Number(r.avg_current_return_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: ${r.avg_alpha_pct >= 0 ? '#38bdf8' : '#f87171'}; font-weight: 600;">${alphaSign}${Number(r.avg_alpha_pct || 0).toFixed(1)}%</td>
-                <td class="text-right" style="color: #e2e8f0;">${Number(r.active_leaders || 0).toLocaleString()}</td>
+                <td class="text-right ${r.big_win_rate_pct >= 20 ? 'eppf-tone-pos' : 'eppf-tone-neutral'}">${Number(r.big_win_rate_pct || 0).toFixed(1)}%</td>
+                <td class="text-right eppf-tone-pos-strong" style="font-weight: 600;">${gainSign}${Number(r.avg_max_gain_pct || 0).toFixed(1)}%</td>
+                <td class="text-right ${r.avg_current_return_pct >= 0 ? 'eppf-tone-pos' : 'eppf-tone-neg'}">${retSign}${Number(r.avg_current_return_pct || 0).toFixed(1)}%</td>
+                <td class="text-right ${r.avg_alpha_pct >= 0 ? 'eppf-tone-info' : 'eppf-tone-neg'}" style="font-weight: 600;">${alphaSign}${Number(r.avg_alpha_pct || 0).toFixed(1)}%</td>
+                <td class="text-right eppf-tone-neutral">${Number(r.active_leaders || 0).toLocaleString()}</td>
             </tr>
         `;
     });
@@ -31902,10 +31902,11 @@ function renderEPPerformanceHeader(thead) {
     cols.forEach(col => {
         const isSorted = epPerformanceSort.field === col.key;
         const arrow = isSorted ? (epPerformanceSort.dir === 'asc' ? ' ▲' : ' ▼') : ' ↕';
-        const arrowOpacity = isSorted ? '1; color: #38bdf8;' : '0.35;';
+        const arrowStyle = isSorted ? 'opacity: 1;' : 'opacity: 0.35;';
+        const arrowClass = isSorted ? 'eppf-tone-info' : '';
         const titleAttr = col.title ? ` title="${escapeEppfHtml(col.title)}"` : '';
         const textAlignCss = col.align.includes('text-center') ? 'text-align: center;' : (col.align.includes('text-right') ? 'text-align: right;' : 'text-align: left;');
-        html += `<th class="${col.align} sortable cursor-pointer select-none" data-sort="${col.key}"${titleAttr} style="padding: 0.7rem 0.65rem; font-size: 0.69rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); cursor: pointer; user-select: none; white-space: nowrap; ${textAlignCss}">${col.label} <span style="font-size: 0.68rem; opacity: ${arrowOpacity}">${arrow}</span></th>`;
+        html += `<th class="${col.align} sortable cursor-pointer select-none" data-sort="${col.key}"${titleAttr} style="padding: 0.7rem 0.65rem; font-size: 0.69rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); cursor: pointer; user-select: none; white-space: nowrap; ${textAlignCss}">${col.label} <span class="${arrowClass}" style="font-size: 0.68rem; ${arrowStyle}">${arrow}</span></th>`;
     });
     html += '</tr>';
     thead.innerHTML = html;
@@ -31936,24 +31937,20 @@ function renderEPPerformanceBody(tbody, picks) {
     picks.forEach(p => {
         // Winner Score styling
         const ws = Number(p.winner_score || 0);
-        let wsBg = 'rgba(148, 163, 184, 0.14)', wsColor = '#cbd5e1', wsBorder = 'rgba(148, 163, 184, 0.28)';
-        if (ws >= 75) {
-            wsBg = 'rgba(16, 185, 129, 0.18)'; wsColor = '#34d399'; wsBorder = 'rgba(16, 185, 129, 0.45)';
-        } else if (ws >= 60) {
-            wsBg = 'rgba(56, 189, 248, 0.16)'; wsColor = '#7dd3fc'; wsBorder = 'rgba(56, 189, 248, 0.4)';
-        } else if (ws >= 45) {
-            wsBg = 'rgba(245, 158, 11, 0.15)'; wsColor = '#fbbf24'; wsBorder = 'rgba(245, 158, 11, 0.35)';
-        }
+        let wsTier = 'base';
+        if (ws >= 75) wsTier = 'elite';
+        else if (ws >= 60) wsTier = 'strong';
+        else if (ws >= 45) wsTier = 'mid';
         const wsTooltip = `Winner Score: ${ws}/100${p.is_active_leader ? ' · Active Leader' : ''} | EP Score: ${p.ep_score ?? '—'} | Peak DD: ${p.drawdown_from_peak_pct ?? 0}%`;
 
         // 1-Month High status tag
         let highTagHtml = '';
         if (p.is_1m_high) {
             const highVal = p.high_1m ? `₹${p.high_1m.toFixed(2)}` : '1M High';
-            highTagHtml = `<span style="color: #34d399; font-size: 0.66rem; font-weight: 600;" title="New 1-Month High (${highVal})">1M High ↗</span>`;
+            highTagHtml = `<span class="eppf-tag-high" title="New 1-Month High (${highVal})">1M High ↗</span>`;
         } else if (p.is_near_1m_high || (p.dist_high_1m_pct !== null && p.dist_high_1m_pct !== undefined && p.dist_high_1m_pct >= -3.0)) {
             const distStr = p.dist_high_1m_pct != null ? `${p.dist_high_1m_pct.toFixed(1)}%` : '≤3%';
-            highTagHtml = `<span style="color: #38bdf8; font-size: 0.66rem; font-weight: 600;" title="Within 3% of 1M High">Near 1M (${distStr})</span>`;
+            highTagHtml = `<span class="eppf-tag-near" title="Within 3% of 1M High">Near 1M (${distStr})</span>`;
         }
 
         // Lowest volume tags: M*, Q*, Y*
@@ -31983,23 +31980,23 @@ function renderEPPerformanceBody(tbody, picks) {
 
         const changeVal = p.day_change_pct != null ? Number(p.day_change_pct) : (p.change_pct != null ? Number(p.change_pct) : null);
         const changeSubStr = changeVal != null && !isNaN(changeVal)
-            ? `<span style="color: ${changeVal >= 0 ? '#34d399' : '#f87171'}; font-weight: 600;">${changeVal >= 0 ? '+' : ''}${changeVal.toFixed(1)}%</span>`
+            ? `<span class="${changeVal >= 0 ? 'eppf-tone-pos' : 'eppf-tone-neg'}" style="font-weight: 600;">${changeVal >= 0 ? '+' : ''}${changeVal.toFixed(1)}%</span>`
             : '—';
-        let rvolColor = 'var(--color-text-muted)';
-        if (rvol50Val >= 2.0) rvolColor = '#34d399';
-        else if (rvol50Val >= 1.2) rvolColor = '#38bdf8';
-        else if (rvol50Val != null && rvol50Val < 0.6) rvolColor = '#fb923c';
+        let rvolTone = 'eppf-tone-muted';
+        if (rvol50Val >= 2.0) rvolTone = 'eppf-tone-pos';
+        else if (rvol50Val >= 1.2) rvolTone = 'eppf-tone-info';
+        else if (rvol50Val != null && rvol50Val < 0.6) rvolTone = 'eppf-tone-orange';
 
         // Catalyst styling
-        let catBg = 'rgba(59, 130, 246, 0.14)', catColor = '#60a5fa', catBorder = 'rgba(59, 130, 246, 0.3)';
-        if ((p.ep_type || '').includes('Growth')) { catBg = 'rgba(168, 85, 247, 0.14)'; catColor = '#c084fc'; catBorder = 'rgba(168, 85, 247, 0.3)'; }
-        else if ((p.ep_type || '').includes('Story')) { catBg = 'rgba(245, 158, 11, 0.14)'; catColor = '#fbbf24'; catBorder = 'rgba(245, 158, 11, 0.3)'; }
-        else if ((p.ep_type || '').includes('Volume')) { catBg = 'rgba(16, 185, 129, 0.14)'; catColor = '#34d399'; catBorder = 'rgba(16, 185, 129, 0.3)'; }
-        else if ((p.ep_type || '').includes('Turnaround')) { catBg = 'rgba(249, 115, 22, 0.14)'; catColor = '#fb923c'; catBorder = 'rgba(249, 115, 22, 0.3)'; }
+        let catKey = 'default';
+        if ((p.ep_type || '').includes('Growth')) catKey = 'growth';
+        else if ((p.ep_type || '').includes('Story')) catKey = 'story';
+        else if ((p.ep_type || '').includes('Volume')) catKey = 'volume';
+        else if ((p.ep_type || '').includes('Turnaround')) catKey = 'turnaround';
 
-        let confColor = '#94a3b8';
-        if (p.confidence === 'HIGH') confColor = '#34d399';
-        else if (p.confidence === 'MEDIUM') confColor = '#fbbf24';
+        let confTone = 'eppf-tone-muted';
+        if (p.confidence === 'HIGH') confTone = 'eppf-tone-pos';
+        else if (p.confidence === 'MEDIUM') confTone = 'eppf-tone-warn';
 
         // Trigger Quality unboxed metadata sub-line
         const trigParts = [];
@@ -32016,61 +32013,63 @@ function renderEPPerformanceBody(tbody, picks) {
         const metaSubLine = [secPart, mcapPart, toPart].filter(Boolean).join(' · ');
 
         // MA Structure badge
-        let maBadge = `<span style="color: var(--color-text-muted); font-size: 0.72rem;">—</span>`;
+        let maBadge = `<span class="eppf-tone-muted" style="font-size: 0.72rem;">—</span>`;
         const dma200Str = (p.dma_200 || p.ema_200) ? ` | 200 DMA: ₹${p.dma_200 || p.ema_200}` : '';
         if (p.ma_structure === 'ABOVE_9EMA') {
-            maBadge = `<span class="badge" title="Above 9 EMA${dma200Str}" style="background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 0.68rem; white-space: nowrap;">Above 9 EMA</span>`;
+            maBadge = `<span class="badge eppf-ma-badge" data-ma="ABOVE_9EMA" title="Above 9 EMA${dma200Str}">Above 9 EMA</span>`;
         } else if (p.ma_structure === 'BETWEEN_9_21') {
-            maBadge = `<span class="badge" title="Between 9–21 EMA${dma200Str}" style="background: rgba(168, 85, 247, 0.12); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 0.68rem; white-space: nowrap;">9–21 Flag</span>`;
+            maBadge = `<span class="badge eppf-ma-badge" data-ma="BETWEEN_9_21" title="Between 9–21 EMA${dma200Str}">9–21 Flag</span>`;
         } else if (p.ma_structure === 'BETWEEN_21_50') {
-            maBadge = `<span class="badge" title="Between 21–50 MA${dma200Str}" style="background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 0.68rem; white-space: nowrap;">21–50 Base</span>`;
+            maBadge = `<span class="badge eppf-ma-badge" data-ma="BETWEEN_21_50" title="Between 21–50 MA${dma200Str}">21–50 Base</span>`;
         } else if (p.ma_structure === 'NEAR_50SMA') {
-            maBadge = `<span class="badge" title="Testing 50 SMA${dma200Str}" style="background: rgba(251, 191, 36, 0.12); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.3); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 0.68rem; white-space: nowrap;">50 SMA Test</span>`;
+            maBadge = `<span class="badge eppf-ma-badge" data-ma="NEAR_50SMA" title="Testing 50 SMA${dma200Str}">50 SMA Test</span>`;
         } else if (p.ma_structure === 'BELOW_50SMA') {
-            maBadge = `<span class="badge" title="Below 50 SMA${dma200Str}" style="background: rgba(239, 68, 68, 0.1); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25); padding: 2px 6px; border-radius: 4px; font-weight: 500; font-size: 0.68rem; white-space: nowrap;">Below 50 MA</span>`;
+            maBadge = `<span class="badge eppf-ma-badge" data-ma="BELOW_50SMA" title="Below 50 SMA${dma200Str}">Below 50 MA</span>`;
         }
 
         // Peak Drawdown sub-line
         const ddVal = p.drawdown_from_peak_pct != null ? Number(p.drawdown_from_peak_pct) : null;
         const ddHtml = ddVal != null && !isNaN(ddVal)
-            ? `<span style="color: ${ddVal >= -5 ? '#34d399' : (ddVal >= -15 ? '#94a3b8' : '#f87171')};">DD ${ddVal.toFixed(1)}%</span>`
+            ? `<span class="${ddVal >= -5 ? 'eppf-tone-pos' : (ddVal >= -15 ? 'eppf-tone-muted' : 'eppf-tone-neg')}">DD ${ddVal.toFixed(1)}%</span>`
             : 'DD —';
 
         // 1W / 1M returns
         const r1w = p.ret_1w != null && !isNaN(Number(p.ret_1w)) ? Number(p.ret_1w) : null;
         const r1m = p.ret_1m != null && !isNaN(Number(p.ret_1m)) ? Number(p.ret_1m) : null;
         const r1wHtml = r1w !== null
-            ? `<span style="color: ${r1w >= 0 ? '#34d399' : '#f87171'}; font-weight: 600;">${r1w >= 0 ? '+' : ''}${r1w.toFixed(1)}%</span>`
-            : `<span style="color: var(--color-text-muted);">—</span>`;
+            ? `<span class="${r1w >= 0 ? 'eppf-tone-pos' : 'eppf-tone-neg'}" style="font-weight: 600;">${r1w >= 0 ? '+' : ''}${r1w.toFixed(1)}%</span>`
+            : `<span class="eppf-tone-muted">—</span>`;
         const r1mHtml = r1m !== null
-            ? `<span style="color: ${r1m >= 0 ? '#7dd3fc' : '#fca5a5'};">1M ${r1m >= 0 ? '+' : ''}${r1m.toFixed(1)}%</span>`
+            ? `<span class="${r1m >= 0 ? 'eppf-tone-1m-pos' : 'eppf-tone-1m-neg'}">1M ${r1m >= 0 ? '+' : ''}${r1m.toFixed(1)}%</span>`
             : `1M —`;
 
         // Screener Fundamentals cell
-        let fundHtml = `<span style="color: var(--color-text-muted); font-size: 0.72rem;" title="Click 'Load Visible Fundamentals' in Filters or row to inspect Screener.in ratios">—</span>`;
+        let fundHtml = `<span class="eppf-tone-muted" style="font-size: 0.72rem;" title="Click 'Load Visible Fundamentals' in Filters or row to inspect Screener.in ratios">—</span>`;
         if (p.fundamentals_loaded) {
             const sYoy = p.sales_yoy_pct != null ? `${p.sales_yoy_pct >= 0 ? '+' : ''}${Number(p.sales_yoy_pct).toFixed(0)}%` : '—';
             const pYoy = p.pat_yoy_pct != null ? `${p.pat_yoy_pct >= 0 ? '+' : ''}${Number(p.pat_yoy_pct).toFixed(0)}%` : '—';
             const roe = p.roe_pct != null ? `ROE ${Number(p.roe_pct).toFixed(0)}%` : (p.roce_pct != null ? `ROCE ${Number(p.roce_pct).toFixed(0)}%` : '');
             const pe = p.pe_ratio != null ? `PE ${Number(p.pe_ratio).toFixed(1)}` : '';
-            const sColor = (p.sales_yoy_pct || 0) >= 15 ? '#34d399' : ((p.sales_yoy_pct || 0) < 0 ? '#f87171' : '#e2e8f0');
-            const pColor = (p.pat_yoy_pct || 0) >= 20 ? '#34d399' : ((p.pat_yoy_pct || 0) < 0 ? '#f87171' : '#e2e8f0');
+            const sTone = (p.sales_yoy_pct || 0) >= 15 ? 'eppf-tone-pos' : ((p.sales_yoy_pct || 0) < 0 ? 'eppf-tone-neg' : 'eppf-tone-neutral');
+            const pTone = (p.pat_yoy_pct || 0) >= 20 ? 'eppf-tone-pos' : ((p.pat_yoy_pct || 0) < 0 ? 'eppf-tone-neg' : 'eppf-tone-neutral');
             fundHtml = `
                 <div style="font-size: 0.74rem; font-family: var(--font-mono, 'IBM Plex Mono', monospace); white-space: nowrap;">
-                    <span style="color: ${sColor};" title="Quarterly Sales YoY">S:${sYoy}</span>
-                    <span style="color: var(--color-text-muted);"> · </span>
-                    <span style="color: ${pColor};" title="Quarterly PAT YoY">P:${pYoy}</span>
+                    <span class="${sTone}" title="Quarterly Sales YoY">S:${sYoy}</span>
+                    <span class="eppf-tone-muted"> · </span>
+                    <span class="${pTone}" title="Quarterly PAT YoY">P:${pYoy}</span>
                 </div>
                 <div class="eppf-submeta">${[roe, pe].filter(Boolean).join(' · ') || 'Screener Cached'}</div>
             `;
         }
 
+        const maxGainTone = p.max_gain_pct >= 10 ? 'eppf-tone-pos-strong' : (p.max_gain_pct >= 0 ? 'eppf-tone-pos' : 'eppf-tone-muted');
+
         html += `
-            <tr class="hover:bg-zinc-800/40 transition-colors" data-ticker="${escapeEppfHtml(p.symbol)}" style="cursor: pointer;" onclick="if(typeof openEPDetailModal === 'function') openEPDetailModal('${escapeEppfHtml(p.symbol)}'); else window.openMCSDrawer('${escapeEppfHtml(p.symbol)}', '${escapeEppfHtml(p.exchange || 'NSE')}');">
+            <tr class="eppf-row transition-colors" data-ticker="${escapeEppfHtml(p.symbol)}" style="cursor: pointer;" onclick="if(typeof openEPDetailModal === 'function') openEPDetailModal('${escapeEppfHtml(p.symbol)}'); else window.openMCSDrawer('${escapeEppfHtml(p.symbol)}', '${escapeEppfHtml(p.exchange || 'NSE')}');">
                 <td data-column="ticker">
                     <div style="display: flex; align-items: center; gap: 5px;">
-                        <span class="ticker-symbol" style="font-weight: 700; color: #f8fafc; font-size: 0.84rem;">${escapeEppfHtml(p.symbol)}</span>
-                        ${p.is_sme ? `<span style="font-size: 0.62rem; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3);" title="NSE Emerge / SME">SME</span>` : ''}
+                        <span class="ticker-symbol eppf-symbol-text">${escapeEppfHtml(p.symbol)}</span>
+                        ${p.is_sme ? `<span class="eppf-sme-badge" title="NSE Emerge / SME">SME</span>` : ''}
                         <button type="button" onclick="event.stopPropagation(); window.openMCSDrawer('${escapeEppfHtml(p.symbol)}', '${escapeEppfHtml(p.exchange || 'NSE')}')" style="background: transparent; border: none; padding: 0; cursor: pointer; color: var(--color-text-muted); display: inline-flex; align-items: center;" title="Open Chart Drawer">
                             <i data-lucide="bar-chart-2" style="width: 12px; height: 12px;"></i>
                         </button>
@@ -32082,8 +32081,8 @@ function renderEPPerformanceBody(tbody, picks) {
                 </td>
                 <td class="text-center eppf-score-col">
                     <div class="eppf-score-wrap">
-                        <span class="eppf-winner-score" style="background: ${wsBg}; color: ${wsColor}; border: 1px solid ${wsBorder};" title="${escapeEppfHtml(wsTooltip)}">${ws}</span>
-                        ${p.is_post_ep_breakout ? `<span class="eppf-leader-caption" style="color: #34d399;">Breakout</span>` : (p.is_active_leader ? `<span class="eppf-leader-caption">Leader</span>` : '')}
+                        <span class="eppf-winner-score" data-tier="${wsTier}" title="${escapeEppfHtml(wsTooltip)}">${ws}</span>
+                        ${p.is_post_ep_breakout ? `<span class="eppf-leader-caption">Breakout</span>` : (p.is_active_leader ? `<span class="eppf-leader-caption">Leader</span>` : '')}
                     </div>
                 </td>
                 <td class="font-mono" style="font-size: 0.76rem; color: var(--color-text-secondary); white-space: nowrap;">
@@ -32092,40 +32091,40 @@ function renderEPPerformanceBody(tbody, picks) {
                 </td>
                 <td>
                     <div style="display: flex; align-items: center; gap: 4px;">
-                        <span style="font-size: 0.68rem; padding: 1px 6px; border-radius: 4px; font-weight: 600; background: ${catBg}; color: ${catColor}; border: 1px solid ${catBorder}; white-space: nowrap;">${escapeEppfHtml(p.ep_type)}</span>
-                        <span style="font-size: 0.66rem; font-weight: 700; color: ${confColor};">${escapeEppfHtml(p.confidence)}</span>
+                        <span class="eppf-cat-pill" data-cat="${catKey}">${escapeEppfHtml(p.ep_type)}</span>
+                        <span class="eppf-conf-tag ${confTone}">${escapeEppfHtml(p.confidence)}</span>
                     </div>
                     <div class="eppf-submeta">${escapeEppfHtml(trigSubLine)}</div>
                 </td>
                 <td class="text-right font-mono" style="white-space: nowrap;">
-                    <div style="font-size: 0.82rem; font-weight: 700; color: #f8fafc;">₹${(p.current_price || 0).toFixed(2)}</div>
+                    <div class="eppf-cmp-price">₹${(p.current_price || 0).toFixed(2)}</div>
                     <div class="eppf-submeta">EP ₹${(p.entry_price || 0).toFixed(2)}${highTagHtml ? ' · ' + highTagHtml : ''}</div>
                 </td>
                 <td class="text-right font-mono" style="white-space: nowrap;">
-                    <div style="font-size: 0.82rem; font-weight: 700; color: ${p.max_gain_pct >= 10 ? '#10b981' : (p.max_gain_pct >= 0 ? '#34d399' : '#94a3b8')};">
-                        ${p.max_gain_pct >= 0 ? '+' : ''}${(p.max_gain_pct || 0).toFixed(1)}%${(p.is_win || p.max_gain_pct >= 10) ? ' <span style="color:#10b981;">★</span>' : ''}
+                    <div class="${maxGainTone}" style="font-size: 0.82rem; font-weight: 700;">
+                        ${p.max_gain_pct >= 0 ? '+' : ''}${(p.max_gain_pct || 0).toFixed(1)}%${(p.is_win || p.max_gain_pct >= 10) ? ' <span class="eppf-star-win">★</span>' : ''}
                     </div>
                     <div class="eppf-submeta">${ddHtml}</div>
                 </td>
-                <td class="text-right font-mono font-bold" style="font-size: 0.82rem; color: ${(p.current_return_pct || 0) >= 0 ? '#34d399' : '#f87171'}; white-space: nowrap;">
+                <td class="text-right font-mono font-bold ${(p.current_return_pct || 0) >= 0 ? 'eppf-tone-pos' : 'eppf-tone-neg'}" style="font-size: 0.82rem; white-space: nowrap;">
                     ${(p.current_return_pct || 0) >= 0 ? '+' : ''}${(p.current_return_pct || 0).toFixed(1)}%
                 </td>
                 <td class="text-right font-mono" style="font-size: 0.78rem; white-space: nowrap;">
                     <div>${r1wHtml}</div>
                     <div class="eppf-submeta">${r1mHtml}</div>
                 </td>
-                <td class="text-right font-mono font-bold" style="font-size: 0.82rem; color: ${(p.nifty_alpha_pct || 0) >= 0 ? '#38bdf8' : '#f87171'}; white-space: nowrap;">
+                <td class="text-right font-mono font-bold ${(p.nifty_alpha_pct || 0) >= 0 ? 'eppf-tone-info' : 'eppf-tone-neg'}" style="font-size: 0.82rem; white-space: nowrap;">
                     ${(p.nifty_alpha_pct || 0) >= 0 ? '+' : ''}${(p.nifty_alpha_pct || 0).toFixed(1)}%
                 </td>
                 <td class="text-right" style="font-family: var(--font-mono, 'IBM Plex Mono', monospace); white-space: nowrap;">
                     <div>${volContent}</div>
-                    <div class="eppf-submeta"><span style="color: ${rvolColor}; font-weight: 600;">${rvolStr}</span> · ${changeSubStr}</div>
+                    <div class="eppf-submeta"><span class="${rvolTone}" style="font-weight: 600;">${rvolStr}</span> · ${changeSubStr}</div>
                 </td>
                 <td class="text-center">${maBadge}</td>
                 <td class="text-right">${fundHtml}</td>
                 <td class="text-right font-mono" style="font-size: 0.76rem; color: var(--color-text-muted); white-space: nowrap;">
                     <div>${p.days_tracked || 0}d</div>
-                    ${p.range_5d_pct != null ? `<div class="eppf-submeta" title="Trailing 5D High-Low Range${p.pre_breakout_range_5d_pct != null ? ` (Prior 5D Base: ${Number(p.pre_breakout_range_5d_pct).toFixed(1)}%)` : ''}" style="color: ${Number(p.range_5d_pct) <= 8 ? '#34d399' : 'var(--color-text-muted)'};">5D ${Number(p.range_5d_pct).toFixed(1)}%</div>` : ''}
+                    ${p.range_5d_pct != null ? `<div class="eppf-submeta ${Number(p.range_5d_pct) <= 8 ? 'eppf-tone-pos' : ''}" title="Trailing 5D High-Low Range${p.pre_breakout_range_5d_pct != null ? ` (Prior 5D Base: ${Number(p.pre_breakout_range_5d_pct).toFixed(1)}%)` : ''}">5D ${Number(p.range_5d_pct).toFixed(1)}%</div>` : ''}
                 </td>
             </tr>
         `;
@@ -32303,7 +32302,7 @@ window.openNewsdeskSummary = async function(encodedUrl, encodedTitle, encodedDes
         
         body.innerHTML = `
             <div class="newsdesk-summary-box">
-                <div style="font-size: 1.05rem; font-weight: 700; color: #f8fafc; line-height: 1.4;">
+                <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-institutional-primary, #f8fafc); line-height: 1.4;">
                     ${title}
                 </div>
                 <div style="font-size: 0.75rem; color: #64748b; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
@@ -32557,7 +32556,7 @@ function renderSectionNewsModalArticles() {
         `).join('');
 
         return `
-            <div class="stock-modal-item" style="border: 1px solid #2a2e39; background: #181b24; padding: 0.85rem; border-radius: 8px;">
+            <div class="stock-modal-item" style="border: 1px solid var(--border-hairline, #2a2e39); background: var(--surface-card, #181b24); padding: 0.85rem; border-radius: 8px;">
                 <div class="stock-modal-item-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <span class="newsdesk-source-badge" style="background: ${srcColor}20; color: ${srcColor}; border: 1px solid ${srcColor}40; font-size: 0.7rem; padding: 1px 6px;">
@@ -32566,14 +32565,14 @@ function renderSectionNewsModalArticles() {
                         ${companyBadges}
                         ${item.sentimentName ? `<span class="sentiment-badge ${item.sentiment || ''}" style="font-size: 0.68rem;">${item.sentimentName}</span>` : ''}
                     </div>
-                    <span style="font-size: 0.72rem; color: #94a3b8; font-family: 'IBM Plex Mono', monospace;">${timeAgo}</span>
+                    <span style="font-size: 0.72rem; color: var(--text-institutional-muted, #94a3b8); font-family: 'IBM Plex Mono', monospace;">${timeAgo}</span>
                 </div>
                 <div class="stock-modal-item-title" style="font-size: 0.88rem; font-weight: 600; line-height: 1.35; margin-bottom: 4px;">
-                    <a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color: #f1f5f9; text-decoration: none;">
+                    <a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color: var(--text-institutional-primary, #f1f5f9); text-decoration: none;">
                         ${rawTitle}
                     </a>
                 </div>
-                ${rawDesc ? `<div style="font-size: 0.78rem; color: #94a3b8; line-height: 1.4; margin-bottom: 8px;">${rawDesc}</div>` : ''}
+                ${rawDesc ? `<div style="font-size: 0.78rem; color: var(--text-institutional-muted, #94a3b8); line-height: 1.4; margin-bottom: 8px;">${rawDesc}</div>` : ''}
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px;">
                     <button class="newsdesk-summary-btn" onclick="window.openNewsdeskSummary('${encLink}', '${encTitle}', '${encDesc}')">
                         ⚡ AI Takeaways
@@ -33136,6 +33135,198 @@ document.addEventListener('keydown', (e) => {
         `;
     }
 
+    const inspectorCatalystState = {
+        symbol: '',
+        expandedIdx: null,
+        showAll: false,
+        events: [],
+        rawCount: 0,
+    };
+
+    function safeFilingUrl(url) {
+        if (!url || typeof url !== 'string') return '';
+        const trimmed = url.trim();
+        try {
+            const parsed = new URL(trimmed, window.location.origin);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                return parsed.href;
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    function fmtShortFilingDate(dateStr) {
+        const s = String(dateStr || '').slice(0, 10);
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return s || '—';
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const mon = months[Number(m[2]) - 1];
+        return mon ? `${Number(m[3])} ${mon}` : s;
+    }
+
+    function normalizeCatalystForInspector(ev) {
+        if (!ev || typeof ev !== 'object') return null;
+        const rawHeadline = String(ev.headline || ev.summary || '').replace(/\s+/g, ' ').trim();
+        let displayHeadline = ev.display_headline ? String(ev.display_headline).trim() : '';
+        if (!displayHeadline) {
+            displayHeadline = rawHeadline
+                .replace(/^(?:announcement|intimation|disclosure|update)?\s*(?:under|pursuant to)\s+reg(?:ulation|\.)?\s*30\s*(?:\(\s*lodr\s*\))?\s*[-–:]\s*/i, '')
+                .replace(/^(?:analyst\s*\/\s*investor\s*meet(?:\s*[-–]\s*(?:intimation|outcome|presentation|transcript))?|press\s*release(?:\s*\/\s*media\s*release)?|conversion\s+of\s+securities|allotment\s+of\s+(?:equity\s+)?shares|bagging\s*\/\s*receiving\s+of\s+orders?\s*\/\s*contracts?|outcome\s+of\s+board\s+meeting|board\s+meeting\s+intimation)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, '')
+                .replace(/^\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?\s*[-–:]\s*/i, '')
+                .trim();
+            if (!displayHeadline) displayHeadline = rawHeadline || 'Exchange filing';
+            displayHeadline = displayHeadline.charAt(0).toUpperCase() + displayHeadline.slice(1);
+        }
+
+        const scoreRaw = typeof ev.impact_score_pct === 'number'
+            ? ev.impact_score_pct
+            : (typeof ev.catalyst_score === 'number' ? Math.round(ev.catalyst_score <= 1 ? ev.catalyst_score * 100 : ev.catalyst_score) : 50);
+        const impactScore = Math.max(0, Math.min(100, Math.round(scoreRaw)));
+
+        const categoryLabel = String(ev.category_label || (ev.nlp_category && !/^(announcement|other|filing)$/i.test(ev.nlp_category) ? ev.nlp_category : '') || ev.event_type || 'Filing').trim();
+        const sentimentLabel = ev.sentiment_label || (ev.sentiment > 0 ? 'Positive' : ev.sentiment < 0 ? 'Negative' : 'Neutral');
+        const isRoutine = Boolean(ev.is_routine);
+        const cleanSummary = typeof ev.clean_summary === 'string'
+            ? ev.clean_summary
+            : (() => {
+                const s = String(ev.summary || '').replace(/\s+/g, ' ').trim();
+                if (!s || /^nse filing:/i.test(s) || /^corporate announcement filed with nse/i.test(s)) return '';
+                if (s.toLowerCase() === rawHeadline.toLowerCase() || s.toLowerCase() === displayHeadline.toLowerCase()) return '';
+                return s;
+            })();
+
+        return {
+            eventDate: String(ev.event_date || ''),
+            shortDate: fmtShortFilingDate(ev.event_date),
+            displayHeadline,
+            rawHeadline,
+            categoryLabel,
+            impactScore,
+            sentimentLabel,
+            isRoutine,
+            cleanSummary,
+            url: safeFilingUrl(ev.raw_url),
+            sourceLabel: String(ev.event_type || 'ANNOUNCEMENT').replace(/_/g, ' '),
+        };
+    }
+
+    function buildInspectorCatalystsInnerHtml(symbol, events, isLoading) {
+        const headerCount = isLoading && events.length === 0 ? '—' : String(events.length);
+        let inner = `<div class="astryx-inspector-section-title"><span>Recent Catalysts &amp; Filings</span><span class="astryx-cat-count">${headerCount}</span></div>`;
+
+        if (isLoading && events.length === 0) {
+            inner += `
+                <div class="astryx-cat-skeleton-list">
+                    <div class="astryx-cat-skeleton-row"><div class="astryx-inspector-skeleton" style="width:48%; height:10px;"></div><div class="astryx-inspector-skeleton" style="width:94%; height:12px;"></div></div>
+                    <div class="astryx-cat-skeleton-row"><div class="astryx-inspector-skeleton" style="width:42%; height:10px;"></div><div class="astryx-inspector-skeleton" style="width:82%; height:12px;"></div></div>
+                    <div class="astryx-cat-skeleton-row"><div class="astryx-inspector-skeleton" style="width:52%; height:10px;"></div><div class="astryx-inspector-skeleton" style="width:76%; height:12px;"></div></div>
+                </div>
+            `;
+            return inner;
+        }
+
+        if (events.length === 0) {
+            inner += `<div class="astryx-cat-empty">No recent exchange filings cached for ${esc(symbol)}.</div>`;
+            return inner;
+        }
+
+        const visibleLimit = inspectorCatalystState.showAll ? events.length : 4;
+        const visibleEvents = events.slice(0, visibleLimit);
+
+        inner += `<div class="astryx-cat-list">`;
+        visibleEvents.forEach((ev, idx) => {
+            const isExpanded = inspectorCatalystState.expandedIdx === idx;
+            const sentTone = ev.sentimentLabel === 'Positive'
+                ? 'is-pos'
+                : ev.sentimentLabel === 'Negative'
+                    ? 'is-neg'
+                    : (ev.isRoutine ? 'is-routine' : 'is-neu');
+            const sentDisplay = ev.isRoutine && ev.sentimentLabel === 'Neutral' ? 'Routine' : ev.sentimentLabel;
+            const scoreTone = ev.impactScore >= 70 ? 'is-high' : (ev.impactScore <= 35 ? 'is-low' : '');
+            const drawerId = `astryx-cat-drawer-${idx}`;
+
+            inner += `
+                <div class="astryx-cat-row ${isExpanded ? 'is-expanded' : ''}">
+                    <button type="button" class="astryx-cat-toggle" data-cat-idx="${idx}" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-controls="${drawerId}">
+                        <div class="astryx-cat-meta">
+                            <span class="astryx-cat-meta-left">
+                                <span class="astryx-cat-date" title="${esc(ev.eventDate)}">${esc(ev.shortDate)}</span>
+                                <span class="astryx-cat-sep" aria-hidden="true">&middot;</span>
+                                <span class="astryx-cat-category">${esc(ev.categoryLabel)}</span>
+                            </span>
+                            <span class="astryx-cat-meta-right">
+                                <span class="astryx-cat-signal ${sentTone}">${esc(sentDisplay)}</span>
+                                <span class="astryx-cat-sep" aria-hidden="true">&middot;</span>
+                                <span class="astryx-cat-score ${scoreTone}" title="Catalyst impact score: ${ev.impactScore}/100">${ev.impactScore}</span>
+                                <svg class="astryx-cat-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </span>
+                        </div>
+                        <div class="astryx-cat-title">${esc(ev.displayHeadline)}</div>
+                    </button>
+                    ${isExpanded ? `
+                        <div class="astryx-cat-drawer" id="${drawerId}">
+                            ${ev.cleanSummary ? `<div class="astryx-cat-summary">${esc(ev.cleanSummary)}</div>` : ''}
+                            <div class="astryx-cat-drawer-footer">
+                                <span class="astryx-cat-drawer-meta">${esc(ev.eventDate || 'Undated')} &middot; Impact ${ev.impactScore}/100</span>
+                                ${ev.url
+                                    ? `<a class="astryx-cat-open-btn" href="${esc(ev.url)}" target="_blank" rel="noopener noreferrer" data-cat-external="1">Open Filing <span aria-hidden="true">&#8599;</span></a>`
+                                    : `<span class="astryx-cat-no-link">No attachment URL</span>`
+                                }
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        });
+        inner += `</div>`;
+
+        if (events.length > 4) {
+            const remaining = events.length - 4;
+            inner += `
+                <button type="button" class="astryx-cat-more-btn" id="astryx-cat-more-btn">
+                    ${inspectorCatalystState.showAll ? 'Show less' : `Show ${remaining} more filing${remaining === 1 ? '' : 's'}`}
+                </button>
+            `;
+        }
+
+        return inner;
+    }
+
+    function bindInspectorCatalystEvents(symbol) {
+        const sectionEl = document.getElementById('astryx-insp-catalysts-section');
+        if (!sectionEl) return;
+
+        sectionEl.querySelectorAll('.astryx-cat-toggle').forEach((btn) => {
+            btn.onclick = () => {
+                const idx = Number(btn.getAttribute('data-cat-idx'));
+                if (Number.isNaN(idx)) return;
+                inspectorCatalystState.expandedIdx = inspectorCatalystState.expandedIdx === idx ? null : idx;
+                sectionEl.innerHTML = buildInspectorCatalystsInnerHtml(symbol, inspectorCatalystState.events, false);
+                bindInspectorCatalystEvents(symbol);
+            };
+        });
+
+        sectionEl.querySelectorAll('[data-cat-external="1"]').forEach((link) => {
+            link.onclick = (e) => {
+                e.stopPropagation();
+            };
+        });
+
+        const moreBtn = document.getElementById('astryx-cat-more-btn');
+        if (moreBtn) {
+            moreBtn.onclick = () => {
+                inspectorCatalystState.showAll = !inspectorCatalystState.showAll;
+                if (!inspectorCatalystState.showAll && inspectorCatalystState.expandedIdx !== null && inspectorCatalystState.expandedIdx >= 4) {
+                    inspectorCatalystState.expandedIdx = null;
+                }
+                sectionEl.innerHTML = buildInspectorCatalystsInnerHtml(symbol, inspectorCatalystState.events, false);
+                bindInspectorCatalystEvents(symbol);
+            };
+        }
+    }
+
     function renderInspectorContent(symbol, snapshot, stockData, epData, isLoading, candles = null) {
         const symEl = document.getElementById('astryx-insp-symbol');
         const badgeEl = document.getElementById('astryx-insp-badge');
@@ -33359,27 +33550,18 @@ document.addEventListener('keydown', (e) => {
             </div>
         `;
 
-        // 4. Corporate Catalysts & Filings
-        const events = Array.isArray(epData?.corporate_events) ? epData.corporate_events.slice(0, 4) : [];
-        html += `<div class="astryx-inspector-section"><div class="astryx-inspector-section-title"><span>Recent Catalysts &amp; Filings</span><span>${events.length}</span></div>`;
-        if (isLoading && events.length === 0) {
-            html += `<div style="display:flex; flex-direction:column; gap:8px;"><div class="astryx-inspector-skeleton" style="width:92%;"></div><div class="astryx-inspector-skeleton" style="width:74%;"></div></div>`;
-        } else if (events.length === 0) {
-            html += `<div style="font-size:0.76rem; color: var(--text-institutional-muted);">No recent exchange filings cached for ${esc(symbol)}.</div>`;
-        } else {
-            events.forEach((evItem) => {
-                const evDate = evItem.event_date || '';
-                const evType = evItem.event_type || 'FILING';
-                const evHeadline = evItem.headline || evItem.summary || 'Exchange announcement';
-                html += `
-                    <div class="astryx-inspector-feed-item">
-                        <div class="astryx-inspector-feed-meta">${esc(evDate)} &middot; ${esc(evType)}</div>
-                        <div class="astryx-inspector-feed-title">${esc(evHeadline)}</div>
-                    </div>
-                `;
-            });
+        // 4. Corporate Catalysts & Filings (cleaned, deduplicated, expandable)
+        if (inspectorCatalystState.symbol !== symbol) {
+            inspectorCatalystState.symbol = symbol;
+            inspectorCatalystState.expandedIdx = null;
+            inspectorCatalystState.showAll = false;
         }
-        html += `</div>`;
+        const rawEvents = Array.isArray(epData?.corporate_events) ? epData.corporate_events.slice(0, 12) : [];
+        const normalizedEvents = rawEvents.map(normalizeCatalystForInspector).filter(Boolean);
+        inspectorCatalystState.events = normalizedEvents;
+        inspectorCatalystState.rawCount = rawEvents.length;
+
+        html += `<div class="astryx-inspector-section" id="astryx-insp-catalysts-section">${buildInspectorCatalystsInnerHtml(symbol, normalizedEvents, isLoading)}</div>`;
 
         // NSE Surveillance, Circuit Band, Series & MTF Risk Profile
         if (window.NseRisk && typeof window.NseRisk.renderInspectorCard === 'function') {
@@ -33387,6 +33569,7 @@ document.addEventListener('keydown', (e) => {
         }
 
         bodyEl.innerHTML = html;
+        bindInspectorCatalystEvents(symbol);
     }
 
     function bindInspectorFooterActions(ticker) {

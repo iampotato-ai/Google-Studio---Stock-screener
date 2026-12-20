@@ -80,9 +80,9 @@ service cloud.firestore {
              data.position <= 10000 &&
              data.symbolCount is number &&
              data.symbolCount >= 0 &&
-             data.symbolCount <= 150 &&
+             data.symbolCount <= 250 &&
              data.symbols is list &&
-             data.symbols.size() <= 150 &&
+             data.symbols.size() <= 250 &&
              (data.symbols.size() == 0 || data.symbols[0] is string) &&
              data.sections is list &&
              data.sections.size() <= 50 &&

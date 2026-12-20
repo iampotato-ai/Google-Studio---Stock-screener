@@ -1463,7 +1463,7 @@
                 </div>
                 <div class="bs2-chart-box">
                     <div class="bs2-chart-legend">
-                        <span><strong style="color:#f1f5f9">—</strong> Price</span>
+                        <span><strong style="color:var(--text-institutional-primary)">—</strong> Price</span>
                         <span><strong style="color:#f59e0b">--</strong> 200D</span>
                         <span><strong style="color:#38bdf8">—</strong> 50S</span>
                         <span><strong style="color:#34d399">—</strong> 21E</span>
@@ -2093,13 +2093,13 @@
 
         const bar = document.createElement('div');
         bar.id = 'bs2-insp-inline-alert';
-        bar.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid rgba(148,163,184,0.16);background:#0b111b;';
+        bar.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid var(--border-subtle,rgba(148,163,184,0.16));background:var(--surface-elevated,#0b111b);';
         bar.innerHTML = `
-            <select id="bs2-alert-cond" style="height:28px;background:#0f172a;border:1px solid rgba(148,163,184,0.22);border-radius:5px;color:#f1f5f9;font-size:0.72rem;padding:0 6px;">
+            <select id="bs2-alert-cond" style="height:28px;background:var(--surface-input,#0f172a);border:1px solid var(--border-hairline,rgba(148,163,184,0.22));border-radius:5px;color:var(--text-institutional-primary,#f1f5f9);font-size:0.72rem;padding:0 6px;">
                 <option value="PRICE_ABOVE">Above ≥</option>
                 <option value="PRICE_BELOW">Below ≤</option>
             </select>
-            <input type="number" id="bs2-alert-price" step="0.05" value="${esc(defaultPrice)}" placeholder="Price ₹" style="flex:1;min-width:0;height:28px;background:#0f172a;border:1px solid rgba(148,163,184,0.22);border-radius:5px;color:#f1f5f9;font-family:var(--bs-font-mono);font-size:0.76rem;padding:0 8px;">
+            <input type="number" id="bs2-alert-price" step="0.05" value="${esc(defaultPrice)}" placeholder="Price ₹" style="flex:1;min-width:0;height:28px;background:var(--surface-input,#0f172a);border:1px solid var(--border-hairline,rgba(148,163,184,0.22));border-radius:5px;color:var(--text-institutional-primary,#f1f5f9);font-family:var(--bs-font-mono);font-size:0.76rem;padding:0 8px;">
             <button type="button" id="bs2-alert-save" class="bs2-btn bs2-btn-sm bs2-btn-primary" style="height:28px;padding:0 10px;">Set Alert</button>
         `;
         insp.insertBefore(bar, foot);

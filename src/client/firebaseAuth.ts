@@ -221,7 +221,7 @@ function normalizeLocalWatchlist(
       : (Array.isArray(sec?.stocks) ? sec.stocks : []);
     const tickers: string[] = [];
     for (const t of rawList) {
-      if (seenTickers.size >= 150) break;
+      if (seenTickers.size >= 250) break;
       const cleaned = cleanTicker(t);
       if (cleaned && !seenTickers.has(cleaned)) {
         seenTickers.add(cleaned);
@@ -240,7 +240,7 @@ function normalizeLocalWatchlist(
   if (sections.length === 0 && Array.isArray(wl.symbols)) {
     const tickers: string[] = [];
     for (const t of wl.symbols) {
-      if (seenTickers.size >= 150) break;
+      if (seenTickers.size >= 250) break;
       const cleaned = cleanTicker(t);
       if (cleaned && !seenTickers.has(cleaned)) {
         seenTickers.add(cleaned);
@@ -255,7 +255,7 @@ function normalizeLocalWatchlist(
     });
   }
 
-  const symbols = Array.from(seenTickers).slice(0, 150);
+  const symbols = Array.from(seenTickers).slice(0, 250);
   const position =
     typeof wl.position === 'number' && Number.isFinite(wl.position)
       ? Math.max(0, Math.min(10000, Math.floor(wl.position)))

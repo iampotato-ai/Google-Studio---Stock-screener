@@ -1700,13 +1700,13 @@
             <div class="rrg-trans-row" data-rrg-focus="${escapeHtml(it.id)}">
               <div style="display:flex;align-items:center;gap:7px;min-width:0">
                 <span class="rrg-qdot" style="background:${getItemColor(it.id)};margin:0"></span>
-                <strong style="color:#f8fafc">${escapeHtml(it.name)}</strong>
+                <strong style="color:var(--text-institutional-primary,#f8fafc)">${escapeHtml(it.name)}</strong>
                 <span class="rrg-quad-pill ${quadPillClass(it.quadrant)}">${it.quadrant}</span>
               </div>
               <div style="display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:0.72rem">
-                <span style="color:#34d399">Vel ${it.velocity.toFixed(2)}</span>
-                <span style="color:#94a3b8">${it.heading}° ${it.headingArrow}</span>
-                <span style="color:#cbd5e1">RS ${it.jdk_rs.toFixed(1)}</span>
+                <span style="color:var(--color-bull,#34d399)">Vel ${it.velocity.toFixed(2)}</span>
+                <span style="color:var(--text-institutional-muted,#94a3b8)">${it.heading}° ${it.headingArrow}</span>
+                <span style="color:var(--text-institutional-secondary,#cbd5e1)">RS ${it.jdk_rs.toFixed(1)}</span>
               </div>
             </div>
           `
@@ -1746,7 +1746,7 @@
                 <div style="display:flex;align-items:center;gap:7px;min-width:0">
                   <span style="font-family:var(--font-mono);color:#7c8aa0;font-size:0.69rem">${escapeHtml(t.key)}</span>
                   <span class="rrg-qdot" style="background:${getItemColor(t.id)};margin:0"></span>
-                  <strong style="color:#f8fafc">${escapeHtml(t.name)}</strong>
+                  <strong style="color:var(--text-institutional-primary,#f8fafc)">${escapeHtml(t.name)}</strong>
                   ${isCur ? '<span class="rrg-sig-tag rrg-sig-sw" style="font-size:0.56rem;padding:1px 4px">FRESH</span>' : ''}
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
@@ -1793,7 +1793,7 @@
       return `
         <div class="rrg-edge-cell">
           <div class="rrg-edge-nums">
-            <strong style="color:#f8fafc">${h.winRate.toFixed(0)}%</strong>
+            <strong style="color:var(--text-institutional-primary,#f8fafc)">${h.winRate.toFixed(0)}%</strong>
             <span class="${h.avgReturn >= 0 ? 'rrg-val-pos' : 'rrg-val-neg'}">${formatSigned(h.avgReturn, 1, '%')}</span>
             <span class="${h.avgAlpha >= 0 ? 'rrg-val-pos' : 'rrg-val-neg'}" title="Average Alpha vs Benchmark">(${formatSigned(h.avgAlpha, 1, '%')})</span>
           </div>
@@ -1908,11 +1908,11 @@
             </div>
             <div style="margin: 3px 0; display:flex; align-items:center; justify-content:space-between;">
               <span class="quadrant-badge ${quadClass}">${s.quadrant}</span>
-              <span style="font-family:var(--font-mono);font-size:0.7rem;color:#cbd5e1">RS ${Number(s.jdk_rs || 100).toFixed(1)}</span>
+              <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-institutional-secondary,#cbd5e1)">RS ${Number(s.jdk_rs || 100).toFixed(1)}</span>
             </div>
             <div class="sector-tile-stats">
               <span>Score: ${s.score}</span>
-              <span>A/D: <span style="color:#34d399">${s.breadthAdv || 0}</span>/<span style="color:#f87171">${s.breadthDec || 0}</span></span>
+              <span>A/D: <span style="color:var(--color-bull,#34d399)">${s.breadthAdv || 0}</span>/<span style="color:var(--color-bear,#f87171)">${s.breadthDec || 0}</span></span>
             </div>
             ${sigHtml}
           </div>

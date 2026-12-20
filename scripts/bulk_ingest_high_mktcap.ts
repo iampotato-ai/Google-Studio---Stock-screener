@@ -1,18 +1,8 @@
-import { PrismaClient } from '@prisma/client';
 import yahooFinanceModule from 'yahoo-finance2';
+import { prisma } from '../src/db/prisma.js';
 
 const YahooFinance = (yahooFinanceModule as any).default || yahooFinanceModule;
 const yahooFinance = new YahooFinance();
-
-const resolvedDbUrl = process.env.DATABASE_URL || `postgresql://${process.env.SQL_USER}:${encodeURIComponent(process.env.SQL_PASSWORD || '')}@localhost/${process.env.SQL_DB_NAME}?host=${encodeURIComponent(process.env.SQL_HOST || '')}`;
-
-const prisma = new PrismaClient({
-  datasources: {
-    db: {
-      url: resolvedDbUrl
-    }
-  }
-});
 
 const COLUMNS = [
   "name",
@@ -189,9 +179,6 @@ async function fetchAndSaveHistoricalBars(sym: string): Promise<any[]> {
     }
 
     if (barsToInsert.length > 0) {
-      await prisma.dailyBar.deleteMany({
-        where: { symbol: cleanSym }
-      });
       await prisma.dailyBar.createMany({
         data: barsToInsert,
         skipDuplicates: true
@@ -265,22 +252,26 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`Querying existing DailyBar symbols from Cloud SQL database...`);
-  const existingSymbolsResult = await prisma.dailyBar.findMany({
-    select: { symbol: true },
-    distinct: ['symbol']
+  console.log(`Querying existing DailyBar coverage from PostgreSQL database...`);
+  const existingCounts = await prisma.dailyBar.groupBy({
+    by: ['symbol'],
+    _count: { tradeDate: true }
   });
-  const existingSymbols = new Set(existingSymbolsResult.map(r => r.symbol.toUpperCase()));
-  console.log(`Found ${existingSymbols.size} symbols currently in local database.`);
+  const fullyCachedSymbols = new Set(
+    existingCounts
+      .filter(r => r._count.tradeDate >= 240)
+      .map(r => r.symbol.toUpperCase())
+  );
+  console.log(`Found ${existingCounts.length} symbols in DB (${fullyCachedSymbols.size} with >= 240 bars).`);
 
   const symbolsToProcess = force
     ? tvSymbols
-    : tvSymbols.filter(sym => !existingSymbols.has(sym.toUpperCase()));
+    : tvSymbols.filter(sym => !fullyCachedSymbols.has(sym.toUpperCase()));
 
-  console.log(`Symbols to process: ${symbolsToProcess.length} (Skipped ${tvSymbols.length - symbolsToProcess.length} already-cached symbols)`);
+  console.log(`Symbols to process: ${symbolsToProcess.length} (Skipped ${tvSymbols.length - symbolsToProcess.length} symbols already having >= 240 bars)`);
 
   if (symbolsToProcess.length === 0) {
-    console.log(`✔ All high market cap symbols are already cached. Use --force to re-cache.`);
+    console.log(`✔ All high market cap symbols already have >= 240 bars. Use --force to top up.`);
     return;
   }
 

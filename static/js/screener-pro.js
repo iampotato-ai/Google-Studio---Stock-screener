@@ -1044,11 +1044,11 @@
         bar.id = 'sp-insp-inline-alert';
         bar.style.cssText = 'display:flex;align-items:center;gap:5px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.14);';
         bar.innerHTML = `
-            <select id="sp-alert-cond" style="height:26px;background:#090d16;border:1px solid rgba(148,163,184,0.2);border-radius:4px;color:#f1f5f9;font-size:11px;padding:0 5px;">
+            <select id="sp-alert-cond" style="height:26px;background:var(--surface-input,#090d16);border:1px solid var(--border-hairline,rgba(148,163,184,0.2));border-radius:4px;color:var(--text-institutional-primary,#f1f5f9);font-size:11px;padding:0 5px;">
                 <option value="PRICE_ABOVE">Above ≥</option>
                 <option value="PRICE_BELOW">Below ≤</option>
             </select>
-            <input type="number" id="sp-alert-price" step="0.05" value="${esc(defaultPrice)}" placeholder="Price ₹" style="flex:1;min-width:0;height:26px;background:#090d16;border:1px solid rgba(148,163,184,0.2);border-radius:4px;color:#f1f5f9;font-family:var(--sp-font-mono);font-size:11.5px;padding:0 6px;">
+            <input type="number" id="sp-alert-price" step="0.05" value="${esc(defaultPrice)}" placeholder="Price ₹" style="flex:1;min-width:0;height:26px;background:var(--surface-input,#090d16);border:1px solid var(--border-hairline,rgba(148,163,184,0.2));border-radius:4px;color:var(--text-institutional-primary,#f1f5f9);font-family:var(--sp-font-mono);font-size:11.5px;padding:0 6px;">
             <button type="button" id="sp-alert-save" class="sp-insp-btn primary" style="flex:0 0 auto;height:26px;padding:0 10px;">Set</button>
         `;
         header.appendChild(bar);
@@ -1143,7 +1143,7 @@
                             <span class="sp-chart-card-ticker">${esc(sym)}</span>
                         </div>
                         <div class="sp-chart-card-price">
-                            <span style="color:#f1f5f9;">${esc(fmtPrice(stock.close))}</span>
+                            <span style="color:var(--text-institutional-primary,#f1f5f9);">${esc(fmtPrice(stock.close))}</span>
                             <span style="color:${chgClr};margin-left:5px;">${chgSign}${chg.toFixed(2)}%</span>
                         </div>
                     </div>

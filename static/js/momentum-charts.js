@@ -4689,17 +4689,17 @@
                     <span class="mc-ai-verdict">${escapeHtml(data.verdict || 'Structure Read')}</span>
                     <span class="mc-ai-bias ${escapeHtml(bias)}">${escapeHtml(bias)}</span>
                 </div>
-                <div style="font-size:11px;color:#94a3b8;">${escapeHtml(data.stage || '')}</div>
-                <div style="color:#e2e8f0;">${escapeHtml(data.structure_summary || '')}</div>
+                <div style="font-size:11px;color:var(--text-institutional-muted,#94a3b8);">${escapeHtml(data.stage || '')}</div>
+                <div style="color:var(--text-institutional-primary,#e2e8f0);">${escapeHtml(data.structure_summary || '')}</div>
                 <div class="mc-ai-levels">
                     <div><span style="color:#64748b;display:block;">Pivot</span><strong>${kl.pivot ? '₹' + Number(kl.pivot).toFixed(2) : '--'}</strong></div>
                     <div><span style="color:#64748b;display:block;">Support</span><strong style="color:#10b981;">${kl.support ? '₹' + Number(kl.support).toFixed(2) : '--'}</strong></div>
                     <div><span style="color:#64748b;display:block;">Resistance</span><strong style="color:#ef4444;">${kl.resistance ? '₹' + Number(kl.resistance).toFixed(2) : '--'}</strong></div>
                 </div>
                 <div style="font-size:11.5px;display:flex;flex-direction:column;gap:3px;">
-                    <div style="font-weight:700;color:#f1f5f9;">Plan: ${escapeHtml(tp.setup_type || 'Structured Entry')} (${escapeHtml(tp.rr_ratio || '--')})</div>
-                    <div class="mc-mono" style="font-size:11px;color:#cbd5e1;">Entry ₹${tp.entry_price ?? '--'} · SL ₹${tp.stop_loss ?? '--'} · T1 ₹${tp.target_1 ?? '--'} · T2 ₹${tp.target_2 ?? '--'}</div>
-                    <div style="font-size:11px;color:#94a3b8;">Invalidation: ${escapeHtml(tp.invalidation || '--')}</div>
+                    <div style="font-weight:700;color:var(--text-institutional-primary,#f1f5f9);">Plan: ${escapeHtml(tp.setup_type || 'Structured Entry')} (${escapeHtml(tp.rr_ratio || '--')})</div>
+                    <div class="mc-mono" style="font-size:11px;color:var(--text-institutional-secondary,#cbd5e1);">Entry ₹${tp.entry_price ?? '--'} · SL ₹${tp.stop_loss ?? '--'} · T1 ₹${tp.target_1 ?? '--'} · T2 ₹${tp.target_2 ?? '--'}</div>
+                    <div style="font-size:11px;color:var(--text-institutional-muted,#94a3b8);">Invalidation: ${escapeHtml(tp.invalidation || '--')}</div>
                 </div>
                 ${Array.isArray(data.strengths) && data.strengths.length ? `
                     <div>

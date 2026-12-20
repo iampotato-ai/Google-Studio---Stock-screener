@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const MAX_CAPACITY = 150;
+  const MAX_CAPACITY = 250;
   const NEW_WATCHLIST_SENTINEL = '__create_new__';
 
   const contextProviders = new Map();
@@ -591,7 +591,7 @@
 
     renderQuickSections(effectiveWl);
 
-    // Compute exact merge + 150-unique-stock cap math
+    // Compute exact merge + 250-unique-stock cap math
     const selectedTickers = activeDraft.allTickers.filter((s) => activeDraft.selectedSet.has(s));
     const secTickerSet = new Set(matchedSec ? matchedSec.tickers : []);
     const wlSymbolSet = new Set(effectiveWl ? effectiveWl.symbols : []);
@@ -641,17 +641,17 @@
 
     if (capMeterEl) {
       capMeterEl.textContent = `${projectedCount} / ${MAX_CAPACITY} cap`;
-      capMeterEl.classList.toggle('is-warn', projectedCount >= 140 || overflowCount > 0);
+      capMeterEl.classList.toggle('is-warn', projectedCount >= 240 || overflowCount > 0);
     }
 
     if (capAlertEl) {
       const totalAvail = activeDraft.totalAvailableCount || activeDraft.allTickers.length;
       const truncatedNote = !activeDraft.isSingle && totalAvail > MAX_CAPACITY
-        ? `Showing top ${MAX_CAPACITY} of ${totalAvail} setups${activeDraft.sortLabel ? ` by ${activeDraft.sortLabel}` : ''} (150-stock watchlist cap).`
+        ? `Showing top ${MAX_CAPACITY} of ${totalAvail} setups${activeDraft.sortLabel ? ` by ${activeDraft.sortLabel}` : ''} (250-stock watchlist cap).`
         : '';
       if (overflowCount > 0) {
         const overflowMsg = remainingSlots === 0
-          ? `Watchlist is at its 150-stock limit. Switch watchlists or create a new one above.`
+          ? `Watchlist is at its 250-stock limit. Switch watchlists or create a new one above.`
           : `Only ${remainingSlots} slot${remainingSlots === 1 ? '' : 's'} remaining — first ${totalSavable} will save and ${overflowCount} will be skipped.`;
         capAlertEl.textContent = truncatedNote ? `${overflowMsg} ${truncatedNote}` : overflowMsg;
         capAlertEl.classList.remove('hidden');

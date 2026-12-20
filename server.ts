@@ -7120,7 +7120,7 @@ app.all(['/api/watchlist/open_15m_volume', '/api/v1/watchlist/open_15m_volume'],
       symbols = req.query.symbols.split(',').map(s => s.trim()).filter(Boolean);
     }
     const forceRefresh = req.body?.force === true || req.query.force === '1';
-    const cleanSymbols = Array.from(new Set(symbols.map(cleanSym).filter(Boolean))).slice(0, 150);
+    const cleanSymbols = Array.from(new Set(symbols.map(cleanSym).filter(Boolean))).slice(0, 250);
 
     const clock = getIstSessionClock();
     if (cleanSymbols.length === 0) {
@@ -10722,7 +10722,7 @@ app.post(['/api/watchlist/lists', '/api/v1/watchlist/lists'], async (req, res) =
     const rawSymbolPayload = Array.isArray(initialSymbols)
       ? initialSymbols
       : (Array.isArray(symbols) ? symbols : parseRawSymbolString(initialSymbols || symbols));
-    const parsedInitial = parseRawSymbolString(rawSymbolPayload).slice(0, 150);
+    const parsedInitial = parseRawSymbolString(rawSymbolPayload).slice(0, 250);
 
     for (let i = 0; i < parsedInitial.length; i++) {
       const t = parsedInitial[i];
@@ -10746,7 +10746,7 @@ app.post(['/api/watchlist/lists', '/api/v1/watchlist/lists'], async (req, res) =
         ...newList,
         symbolCount: parsedInitial.length,
         symbols: parsedInitial,
-        maxCapacity: 150
+        maxCapacity: 250
       },
       message: 'Watchlist created'
     });
@@ -10788,7 +10788,7 @@ app.post(['/api/watchlist/cloud-import', '/api/v1/watchlist/cloud-import'], asyn
       const listId = rawId || ('wl-cloud-' + Date.now() + '-' + idx);
       const existing = existingById.get(listId) || existingByName.get(rawName.toLowerCase()) || null;
 
-      // Normalize sections & deduplicate tickers up to 150 per watchlist
+      // Normalize sections & deduplicate tickers up to 250 per watchlist
       const seenTickers = new Set<string>();
       const normalizedSections: Array<{ id: string; name: string; position: number; tickers: string[] }> = [];
       const rawSections = Array.isArray(raw.sections) ? raw.sections.slice(0, 50) : [];
@@ -10802,7 +10802,7 @@ app.post(['/api/watchlist/cloud-import', '/api/v1/watchlist/cloud-import'], asyn
           : (Array.isArray(sec.stocks) ? sec.stocks : []);
         const tickers: string[] = [];
         for (const t of rawSecTickers) {
-          if (seenTickers.size >= 150) break;
+          if (seenTickers.size >= 250) break;
           const clean = parseRawSymbolString(t)[0];
           if (clean && !seenTickers.has(clean)) {
             seenTickers.add(clean);
@@ -10821,7 +10821,7 @@ app.post(['/api/watchlist/cloud-import', '/api/v1/watchlist/cloud-import'], asyn
         const flatTickers: string[] = [];
         const rawFlat = Array.isArray(raw.symbols) ? raw.symbols : [];
         for (const t of rawFlat) {
-          if (seenTickers.size >= 150) break;
+          if (seenTickers.size >= 250) break;
           const clean = parseRawSymbolString(t)[0];
           if (clean && !seenTickers.has(clean)) {
             seenTickers.add(clean);
@@ -11003,7 +11003,7 @@ app.post(['/api/watchlist/lists/:id/duplicate', '/api/v1/watchlist/lists/:id/dup
       let posIdx = 0;
       for (const item of sec.items) {
         const cleanT = String(item.ticker || '').trim().toUpperCase();
-        if (cleanT && !copiedTickers.has(cleanT) && copiedTickers.size < 150) {
+        if (cleanT && !copiedTickers.has(cleanT) && copiedTickers.size < 250) {
           try {
             await prisma.watchlistItem.create({
               data: {
@@ -11026,7 +11026,7 @@ app.post(['/api/watchlist/lists/:id/duplicate', '/api/v1/watchlist/lists/:id/dup
         ...copy,
         symbolCount: symbolsList.length,
         symbols: symbolsList,
-        maxCapacity: 150
+        maxCapacity: 250
       },
       message: 'Watchlist duplicated'
     });
@@ -11121,7 +11121,7 @@ app.get(['/api/watchlist', '/api/v1/watchlist'], async (req, res) => {
           isFlagged: cachedTarget.isFlagged,
           flagColor: cachedTarget.flagColor,
           symbolCount: cachedTarget.symbolCount ?? (Array.isArray(cachedTarget.symbols) ? cachedTarget.symbols.length : 0),
-          maxCapacity: 150
+          maxCapacity: 250
         }
       });
     }
@@ -11192,7 +11192,7 @@ app.get(['/api/watchlist', '/api/v1/watchlist'], async (req, res) => {
           isFlagged: false,
           flagColor: null,
           symbolCount: 0,
-          maxCapacity: 150
+          maxCapacity: 250
         }
       });
     }
@@ -11245,7 +11245,7 @@ app.get(['/api/watchlist', '/api/v1/watchlist'], async (req, res) => {
         isFlagged: targetWatchlist.isFlagged,
         flagColor: targetWatchlist.flagColor,
         symbolCount: totalSymbols,
-        maxCapacity: 150
+        maxCapacity: 250
       }
     });
   } catch (error: any) {
@@ -11262,7 +11262,7 @@ app.get(['/api/watchlist', '/api/v1/watchlist'], async (req, res) => {
         isFlagged: false,
         flagColor: null,
         symbolCount: 0,
-        maxCapacity: 150
+        maxCapacity: 250
       }
     });
   }
@@ -11346,7 +11346,7 @@ app.post(['/api/watchlist/sections', '/api/v1/watchlist/sections'], async (req, 
           continue;
         }
         const isNewToWatchlist = !existingInWlSet.has(sym);
-        if (targetWlId && isNewToWatchlist && existingInWlSet.size >= 150) {
+        if (targetWlId && isNewToWatchlist && existingInWlSet.size >= 250) {
           limitReached = true;
           skipped.push(sym);
           continue;
@@ -11375,7 +11375,7 @@ app.post(['/api/watchlist/sections', '/api/v1/watchlist/sections'], async (req, 
         limit_reached: limitReached,
         message: added.length > 0
           ? `Saved ${added.length} stock${added.length === 1 ? '' : 's'} to "${cleanName}"`
-          : (limitReached ? 'Watchlist 150-stock limit reached' : `All selected stocks are already in "${cleanName}"`)
+          : (limitReached ? 'Watchlist 250-stock limit reached' : `All selected stocks are already in "${cleanName}"`)
       });
     }
 
@@ -11534,7 +11534,7 @@ app.post(['/api/watchlist/smart-save', '/api/v1/watchlist/smart-save'], async (r
         continue;
       }
       const isNewToWatchlist = !existingInWlSet.has(sym);
-      if (isNewToWatchlist && existingInWlSet.size >= 150) {
+      if (isNewToWatchlist && existingInWlSet.size >= 250) {
         limitReached = true;
         limitSkipped.push(sym);
         continue;
@@ -11564,12 +11564,12 @@ app.post(['/api/watchlist/smart-save', '/api/v1/watchlist/smart-save'], async (r
       const actionVerb = sectionCreated ? 'Saved' : 'Merged';
       message = `${actionVerb} ${noun} → ${targetWl.name} / ${targetSection.name}`;
       if (limitReached) {
-        message += ` (${limitSkipped.length} skipped — 150 cap)`;
+        message += ` (${limitSkipped.length} skipped — 250 cap)`;
       } else if (alreadyInSection.length > 0) {
         message += ` (${alreadyInSection.length} already present)`;
       }
     } else if (limitReached) {
-      message = `"${targetWl.name}" reached the 150-stock limit`;
+      message = `"${targetWl.name}" reached the 250-stock limit`;
     } else {
       message = cleanTickers.length === 1
         ? `${cleanTickers[0]} is already in "${targetSection.name}"`
@@ -11592,7 +11592,7 @@ app.post(['/api/watchlist/smart-save', '/api/v1/watchlist/smart-save'], async (r
       skipped_count: skippedCount,
       limit_reached: limitReached,
       watchlist_symbol_count: existingInWlSet.size,
-      max_capacity: 150,
+      max_capacity: 250,
       message
     });
   } catch (error: any) {
@@ -11803,7 +11803,7 @@ app.post(['/api/watchlist/items', '/api/v1/watchlist/items', '/api/watchlist/ite
   }
   
   try {
-    // Find associated watchlist and enforce up to 150 unique stocks across all sections
+    // Find associated watchlist and enforce up to 250 unique stocks across all sections
     const sec = await prisma.watchlistSection.findUnique({
       where: { id: targetSectionId },
       select: { watchlistId: true }
@@ -11825,15 +11825,15 @@ app.post(['/api/watchlist/items', '/api/v1/watchlist/items', '/api/watchlist/ite
       existingWlTickers = new Set(existingInWl.map(i => i.ticker.toUpperCase()));
       totalInWl = existingWlTickers.size;
       const trulyNewTickers = cleanTickers.filter(t => !existingWlTickers.has(t));
-      const availableSlots = Math.max(0, 150 - totalInWl);
+      const availableSlots = Math.max(0, 250 - totalInWl);
 
       if (trulyNewTickers.length > 0 && availableSlots === 0) {
         return res.status(400).json({
           success: false,
-          error: 'Limit reached: A watchlist can contain up to 150 stocks.',
+          error: 'Limit reached: A watchlist can contain up to 250 stocks.',
           limitReached: true,
           count: totalInWl,
-          max: 150
+          max: 250
         });
       }
     }
@@ -11856,7 +11856,7 @@ app.post(['/api/watchlist/items', '/api/v1/watchlist/items', '/api/watchlist/ite
         continue;
       }
 
-      if (targetWlId && totalInWl >= 150) {
+      if (targetWlId && totalInWl >= 250) {
         skipped.push(sym);
         continue;
       }
@@ -11969,7 +11969,7 @@ app.put(['/api/watchlist/sync', '/api/v1/watchlist/sync'], async (req, res) => {
         const rawStocks = Array.isArray(sec.stocks) ? sec.stocks : (Array.isArray(sec.items) ? sec.items : []);
         const cleanStocks: string[] = [];
         for (const raw of rawStocks) {
-          if (seenTickersGlobal.size >= 150) break;
+          if (seenTickersGlobal.size >= 250) break;
           const parsed = parseRawSymbolString(raw)[0];
           if (parsed && !seenTickersGlobal.has(parsed)) {
             seenTickersGlobal.add(parsed);
@@ -23248,6 +23248,36 @@ function getHeuristicCatalystScore(headline: string): { catalystScore: number, s
      nlpSentimentScore = 0.6;
      nlpCategory = "Acquisition";
      summary = `M&A Activity: ${headline}`;
+  } else if (h.includes("warrant") && h.includes("conversion")) {
+     catalystScore = 0.74;
+     sentiment = 0;
+     nlpSentimentScore = 0.1;
+     nlpCategory = "Warrant Conv";
+     summary = `Warrant conversion disclosure filed with NSE.`;
+  } else if (h.includes("allot") || h.includes("preferential") || h.includes("qip")) {
+     catalystScore = 0.70;
+     sentiment = 0;
+     nlpSentimentScore = 0.1;
+     nlpCategory = "Allotment";
+     summary = `Equity allotment / capital raise disclosure filed with NSE.`;
+  } else if (h.includes("analyst") || h.includes("investor meet") || h.includes("investor conference") || h.includes("earnings call") || h.includes("concall")) {
+     catalystScore = 0.32;
+     sentiment = 0;
+     nlpSentimentScore = 0.0;
+     nlpCategory = "Investor Meet";
+     summary = `Scheduled analyst or investor interaction notice.`;
+  } else if (h.includes("trading window")) {
+     catalystScore = 0.20;
+     sentiment = 0;
+     nlpSentimentScore = 0.0;
+     nlpCategory = "Trading Window";
+     summary = `Routine insider trading window closure notice.`;
+  } else if (h.includes("board meeting")) {
+     catalystScore = 0.40;
+     sentiment = 0;
+     nlpSentimentScore = 0.0;
+     nlpCategory = "Board Meeting";
+     summary = `Board meeting intimation or routine outcome.`;
   } else if (h.includes("resignation") || h.includes("auditor")) {
      catalystScore = 0.35;
      sentiment = -1;
@@ -23260,9 +23290,332 @@ function getHeuristicCatalystScore(headline: string): { catalystScore: number, s
      nlpSentimentScore = -0.7;
      nlpCategory = "Regulatory";
      summary = "Regulatory action, penalty, or tax notice filed.";
+  } else if (h.includes("credit rating")) {
+     catalystScore = 0.50;
+     sentiment = 0;
+     nlpSentimentScore = 0.0;
+     nlpCategory = "Credit Rating";
+     summary = "Credit rating disclosure filed with the exchange.";
   }
   
   return { catalystScore, sentiment, nlpSentimentScore, nlpCategory, summary };
+}
+
+function normalizeCorporateEventHeadline(rawHeadline: string): { displayHeadline: string; subtype: string; isStub: boolean } {
+  const original = String(rawHeadline || '').replace(/\s+/g, ' ').trim();
+  if (!original) return { displayHeadline: 'Exchange filing', subtype: '', isStub: true };
+
+  let text = original;
+  let subtype = '';
+
+  // Strip verbose Regulation 30 (LODR) boilerplate
+  const regPrefixRe = /^(?:announcement|intimation|disclosure|update)?\s*(?:under|pursuant to)\s+reg(?:ulation|\.)?\s*30\s*(?:\(\s*lodr\s*\))?\s*[-–:]\s*/i;
+  text = text.replace(regPrefixRe, '');
+  text = text.replace(/^reg(?:ulation|\.)?\s*30\s*(?:\(\s*lodr\s*\))?\s*[-–:]\s*/i, '');
+
+  // Extract common NSE/BSE subtype lead-ins
+  const subtypePatterns: Array<{ re: RegExp; label: string }> = [
+    { re: /^(analyst\s*\/\s*investor\s*meet(?:\s*[-–]\s*(?:intimation|outcome|presentation|transcript|schedule))?)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Investor Meet' },
+    { re: /^(press\s*release(?:\s*\/\s*media\s*release)?|media\s*release)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Press Release' },
+    { re: /^(conversion\s+of\s+securities|warrant\s+conversion)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Warrant Conv' },
+    { re: /^(allotment\s+of\s+(?:equity\s+)?shares|allotment\s+of\s+securities)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Allotment' },
+    { re: /^(bagging\s*\/\s*receiving\s+of\s+orders?\s*\/\s*contracts?)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Order Win' },
+    { re: /^(outcome\s+of\s+board\s+meeting|board\s+meeting\s+intimation)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Board Meeting' },
+    { re: /^(credit\s+rating)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Credit Rating' },
+    { re: /^(closure\s+of\s+trading\s+window|trading\s+window)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Trading Window' },
+    { re: /^(change\s+in\s+directors?(?:\s*\/\s*key\s+managerial\s+personnel)?)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: 'Leadership' },
+    { re: /^(general\s+updates?|updates?|corporate\s+announcements?|intimation)\s*(?:[-–:]|\b\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*[-–:])\s*/i, label: '' },
+  ];
+
+  for (const sp of subtypePatterns) {
+    if (sp.re.test(text)) {
+      if (sp.label) subtype = sp.label;
+      const stripped = text.replace(sp.re, '').trim();
+      if (stripped.length >= 10) {
+        text = stripped;
+      }
+      break;
+    }
+  }
+
+  // Strip leading date stamp like "11 Dec - " or "18 Nov 2026 - "
+  text = text.replace(/^\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?\s*[-–:]\s*/i, '').trim();
+  text = text.replace(/^[-–:•·\s]+/, '').trim();
+
+  if (text.length < 4) text = original;
+  // Capitalize leading lowercase character cleanly
+  text = text.charAt(0).toUpperCase() + text.slice(1);
+
+  const bareStubRe = /^(?:conversion|warrant\s+conversion|allotment|credit\s+rating|general\s+updates?|updates?|press\s+release|media\s+release|analyst\s*\/?\s*investor\s+meet|bagging\s*\/\s*receiving\s+of\s+orders?\s*\/\s*contracts?|board\s+meeting(?:\s+intimation)?|outcome\s+of\s+board\s+meeting|trading\s+window|closure\s+of\s+trading\s+window|intimation|announcement|agm|egm|dividend|copy\s+of\s+newspaper\s+publication|newspaper\s+publication|shareholders?\s+meeting|investor\s+presentation|transcript)$/i;
+  const isStub = bareStubRe.test(original) || (original.length <= 32 && bareStubRe.test(text));
+
+  return { displayHeadline: text, subtype, isStub };
+}
+
+function classifyCorporateEvent(
+  rawHeadline: string,
+  subtype: string,
+  existingCategory?: string | null,
+  existingScore?: number | null,
+  existingSentiment?: number | null,
+  existingNlpSentiment?: number | null
+): {
+  categoryLabel: string;
+  impactScorePct: number;
+  sentimentLabel: 'Positive' | 'Negative' | 'Neutral';
+  sentimentVal: number;
+  isRoutine: boolean;
+  topicKey: string;
+} {
+  const combined = `${rawHeadline} ${subtype}`.toLowerCase();
+  const hasExplicitScore = typeof existingScore === 'number' && !Number.isNaN(existingScore) && Math.abs(existingScore - 0.5) > 0.01;
+  const rawScorePct = hasExplicitScore ? Math.round(existingScore! <= 1 ? existingScore! * 100 : existingScore!) : null;
+  const rawSent = typeof existingSentiment === 'number' && !Number.isNaN(existingSentiment) ? existingSentiment : null;
+  const nlpSent = typeof existingNlpSentiment === 'number' && !Number.isNaN(existingNlpSentiment) ? existingNlpSentiment : 0;
+
+  let topicKey = 'general';
+  let categoryLabel = 'Filing';
+  let defaultScorePct = 45;
+  let defaultSent = 0;
+  let isRoutine = false;
+
+  if (/\bwarrant/.test(combined) || (/\bconversion\b/.test(combined) && !/currency|convertibility/.test(combined))) {
+    topicKey = 'warrant_conversion';
+    categoryLabel = 'Warrant Conv';
+    defaultScorePct = /\b(crore|cr\b|lakh|allot|rais|receiv)/.test(combined) ? 74 : 58;
+    defaultSent = 0;
+  } else if (/\b(order\s*win|bagging|receiving\s+of\s+order|contract\s+award|work\s+order|\bloa\b|\bepc\b|signed\s+mou|letter\s+of\s+award)/.test(combined)) {
+    topicKey = 'order_win';
+    categoryLabel = 'Order Win';
+    defaultScorePct = 82;
+    defaultSent = 1;
+  } else if (/\b(bonus\s+issue|bonus\s+share)/.test(combined)) {
+    topicKey = 'bonus';
+    categoryLabel = 'Bonus Issue';
+    defaultScorePct = 84;
+    defaultSent = 1;
+  } else if (/\b(stock\s+split|sub-division|subdivision)/.test(combined)) {
+    topicKey = 'split';
+    categoryLabel = 'Stock Split';
+    defaultScorePct = 80;
+    defaultSent = 1;
+  } else if (/\bbuy-?back\b/.test(combined)) {
+    topicKey = 'buyback';
+    categoryLabel = 'Buyback';
+    defaultScorePct = 82;
+    defaultSent = 1;
+  } else if (/\b(interim|special|final)?\s*dividend\b/.test(combined)) {
+    topicKey = 'dividend';
+    categoryLabel = 'Dividend';
+    defaultScorePct = 72;
+    defaultSent = 1;
+  } else if (/\b(financial\s+results?|quarterly\s+results?|audited\s+financial|unaudited\s+financial|earnings\s+release|net\s+profit|ebitda)\b/.test(combined)) {
+    topicKey = 'earnings';
+    categoryLabel = 'Earnings';
+    defaultScorePct = 74;
+    defaultSent = rawSent ?? (nlpSent > 0.2 ? 1 : nlpSent < -0.2 ? -1 : 0);
+  } else if (/\b(acquisition|acquire|amalgamation|merger|joint\s+venture|stake\s+sale|divest)/.test(combined)) {
+    topicKey = 'acquisition';
+    categoryLabel = 'M&A';
+    defaultScorePct = 78;
+    defaultSent = 1;
+  } else if (/\b(qip|preferential\s+issue|rights\s+issue|fund\s*rais|ncd|debenture|allotment|allotted)\b/.test(combined)) {
+    topicKey = 'allotment';
+    categoryLabel = /\b(qip|preferential|fund\s*rais|rights)\b/.test(combined) ? 'Fundraise' : 'Allotment';
+    defaultScorePct = /\b(crore|cr\b|lakh)/.test(combined) ? 72 : 60;
+    defaultSent = 0;
+  } else if (/\b(credit\s+rating|crisil|icra|care\s+ratings|india\s+ratings)\b/.test(combined)) {
+    topicKey = 'credit_rating';
+    categoryLabel = 'Credit Rating';
+    if (/\bupgrad/.test(combined)) {
+      defaultScorePct = 78;
+      defaultSent = 1;
+    } else if (/\bdowngrad|default|watch\s+negative/.test(combined)) {
+      defaultScorePct = 30;
+      defaultSent = -1;
+    } else {
+      defaultScorePct = 50;
+      defaultSent = 0;
+    }
+  } else if (/\b(capex|expansion|commissioning|commercial\s+production|greenfield|brownfield|new\s+plant)\b/.test(combined)) {
+    topicKey = 'capex';
+    categoryLabel = 'Capex';
+    defaultScorePct = 76;
+    defaultSent = 1;
+  } else if (/\b(sebi|penalty|fine|tax\s+demand|show\s+cause|litigation|gst\s+notice|search\s+and\s+seizure|enforcement)\b/.test(combined)) {
+    topicKey = 'regulatory';
+    categoryLabel = 'Regulatory';
+    defaultScorePct = 30;
+    defaultSent = -1;
+  } else if (/\b(resignation|auditor\s+resign|cessation|termination)\b/.test(combined)) {
+    topicKey = 'personnel';
+    categoryLabel = 'Leadership';
+    defaultScorePct = 36;
+    defaultSent = -1;
+  } else if (/\b(appointment|re-appointment|change\s+in\s+director|key\s+managerial|cfo|ceo|md)\b/.test(combined)) {
+    topicKey = 'personnel';
+    categoryLabel = 'Leadership';
+    defaultScorePct = 52;
+    defaultSent = 0;
+  } else if (/\b(analyst|investor\s+meet|investor\s+conference|investor\s+presentation|earnings\s+call|concall|roadshow)\b/.test(combined)) {
+    topicKey = 'investor_meet';
+    categoryLabel = 'Investor Meet';
+    defaultScorePct = 32;
+    defaultSent = 0;
+    isRoutine = true;
+  } else if (/\btrading\s+window\b/.test(combined)) {
+    topicKey = 'trading_window';
+    categoryLabel = 'Trading Window';
+    defaultScorePct = 20;
+    defaultSent = 0;
+    isRoutine = true;
+  } else if (/\b(newspaper\s+publication|record\s+date|book\s+closure|loss\s+of\s+share|duplicate\s+share|postal\s+ballot|compliance\s+certificate)\b/.test(combined)) {
+    topicKey = 'newspaper';
+    categoryLabel = 'Routine Notice';
+    defaultScorePct = 18;
+    defaultSent = 0;
+    isRoutine = true;
+  } else if (/\b(agm|egm|annual\s+general|extraordinary\s+general|shareholders?\s+meeting)\b/.test(combined)) {
+    topicKey = 'agm_egm';
+    categoryLabel = 'AGM / EGM';
+    defaultScorePct = 34;
+    defaultSent = 0;
+    isRoutine = true;
+  } else if (/\bboard\s+meeting\b/.test(combined)) {
+    topicKey = 'board_meeting';
+    categoryLabel = 'Board Meeting';
+    defaultScorePct = 40;
+    defaultSent = 0;
+    isRoutine = true;
+  } else if (/\b(press\s+release|media\s+release)\b/.test(combined) || subtype === 'Press Release') {
+    topicKey = 'press_release';
+    categoryLabel = 'Press Release';
+    defaultScorePct = 56;
+    defaultSent = rawSent ?? 0;
+  } else if (subtype) {
+    categoryLabel = subtype;
+  } else if (existingCategory && !/^(announcement|other|filing|general)$/i.test(existingCategory.trim())) {
+    categoryLabel = existingCategory.trim();
+  }
+
+  // Prefer calibrated neutral for routine/bare credit-rating filings so noisy LLM output doesn't inflate them
+  let impactScorePct = rawScorePct ?? defaultScorePct;
+  if (topicKey === 'credit_rating' && defaultSent === 0) {
+    impactScorePct = Math.min(impactScorePct, 50);
+  } else if (isRoutine) {
+    impactScorePct = Math.min(impactScorePct, 42);
+  } else if (topicKey === 'warrant_conversion' && !hasExplicitScore) {
+    impactScorePct = defaultScorePct;
+  }
+  impactScorePct = Math.max(0, Math.min(100, impactScorePct));
+
+  let sentimentVal = defaultSent;
+  if (topicKey === 'credit_rating' && defaultSent === 0) {
+    sentimentVal = 0;
+  } else if (isRoutine) {
+    sentimentVal = 0;
+  } else if (rawSent !== null && rawSent !== 0) {
+    sentimentVal = rawSent > 0 ? 1 : -1;
+  } else if (nlpSent >= 0.35) {
+    sentimentVal = 1;
+  } else if (nlpSent <= -0.35) {
+    sentimentVal = -1;
+  }
+
+  const sentimentLabel: 'Positive' | 'Negative' | 'Neutral' =
+    sentimentVal > 0 ? 'Positive' : sentimentVal < 0 ? 'Negative' : 'Neutral';
+
+  return { categoryLabel, impactScorePct, sentimentLabel, sentimentVal, isRoutine, topicKey };
+}
+
+function dedupeAndEnrichCorporateEvents(rawEvents: any[]): any[] {
+  const alphaNorm = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const toMs = (d: string) => {
+    const parsed = Date.parse(`${String(d || '').slice(0, 10)}T00:00:00Z`);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+
+  const enriched = rawEvents.map((e) => {
+    const rawHeadline = String(e.headline || e.summary || '').trim();
+    const norm = normalizeCorporateEventHeadline(rawHeadline);
+    const cls = classifyCorporateEvent(
+      rawHeadline,
+      norm.subtype,
+      e.nlp_category,
+      e.catalyst_score,
+      e.sentiment,
+      e.nlp_sentiment_score
+    );
+
+    const rawSummary = String(e.summary || '').replace(/\s+/g, ' ').trim();
+    const isRedundantSummary =
+      !rawSummary ||
+      /^nse filing:/i.test(rawSummary) ||
+      /^corporate announcement filed with nse/i.test(rawSummary) ||
+      (cls.topicKey === 'credit_rating' && /upgrade\/assignment|assignment\/upgrade/i.test(rawSummary)) ||
+      alphaNorm(rawSummary) === alphaNorm(rawHeadline) ||
+      alphaNorm(rawSummary) === alphaNorm(norm.displayHeadline) ||
+      rawSummary.toLowerCase().includes(norm.displayHeadline.toLowerCase().slice(0, 32));
+
+    return {
+      ...e,
+      display_headline: norm.displayHeadline,
+      category_label: cls.categoryLabel,
+      impact_score_pct: cls.impactScorePct,
+      sentiment_label: cls.sentimentLabel,
+      sentiment_val: cls.sentimentVal,
+      is_routine: cls.isRoutine,
+      is_stub: norm.isStub,
+      clean_summary: isRedundantSummary ? '' : rawSummary,
+      _topicKey: cls.topicKey,
+      _dateMs: toMs(e.event_date),
+    };
+  });
+
+  // Collect detailed events for ±1 day same-topic stub suppression
+  const detailed = enriched.filter((ev) => !ev.is_stub && ev.display_headline.length > 28);
+
+  const withoutStubs = enriched.filter((ev) => {
+    if (!ev.is_stub) return true;
+    const hasDetailedMatch = detailed.some((det) => {
+      if (det === ev) return false;
+      const diffMs = Math.abs(det._dateMs - ev._dateMs);
+      if (ev._topicKey === 'general') {
+        return diffMs === 0;
+      }
+      return det._topicKey === ev._topicKey && diffMs <= 86400_000;
+    });
+    return !hasDetailedMatch;
+  });
+
+  // Deduplicate near-identical normalized headlines on the same calendar date
+  const byKey = new Map<string, any>();
+  for (const ev of withoutStubs) {
+    const key = `${String(ev.event_date || '').slice(0, 10)}|${alphaNorm(ev.display_headline).slice(0, 80)}`;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, ev);
+      continue;
+    }
+    const scoreItem = (x: any) =>
+      (x.raw_url ? 100 : 0) +
+      (x.clean_summary ? 40 : 0) +
+      (!x.is_stub ? 30 : 0) +
+      Math.min(25, Math.floor((x.display_headline || '').length / 10)) +
+      (x.impact_score_pct || 0) * 0.1;
+    if (scoreItem(ev) > scoreItem(prev)) {
+      byKey.set(key, ev);
+    }
+  }
+
+  return Array.from(byKey.values())
+    .sort((a, b) => {
+      const da = String(a.event_date || '');
+      const db = String(b.event_date || '');
+      if (da !== db) return db.localeCompare(da);
+      return (b.impact_score_pct || 0) - (a.impact_score_pct || 0);
+    })
+    .map(({ _topicKey, _dateMs, ...publicFields }) => publicFields);
 }
 
 function cleanAndParseJson(raw: string): any {
@@ -24193,18 +24546,20 @@ app.get(['/api/ep/:symbol/detail', '/api/v1/ep/:symbol/detail'], async (req, res
       return true;
     });
 
-    detail.corporate_events = events.map(e => ({
-      event_date: e.eventDate,
-      event_type: e.eventType,
-      headline: e.headline,
-      sentiment: e.sentiment,
-      catalyst_score: e.catalystScore || 0.5,
-      raw_url: e.rawUrl,
-      nlp_sentiment_score: e.nlpSentimentScore,
-      nlp_category: e.nlpCategory,
-      summary: e.summary,
-      impact_magnitude: e.impactMagnitude
-    }));
+    detail.corporate_events = dedupeAndEnrichCorporateEvents(
+      events.map(e => ({
+        event_date: e.eventDate,
+        event_type: e.eventType,
+        headline: e.headline,
+        sentiment: e.sentiment,
+        catalyst_score: e.catalystScore || 0.5,
+        raw_url: e.rawUrl,
+        nlp_sentiment_score: e.nlpSentimentScore,
+        nlp_category: e.nlpCategory,
+        summary: e.summary,
+        impact_magnitude: e.impactMagnitude
+      }))
+    );
 
     // 6. Load Quarterly Fundamentals (fetch 12 quarters for QoQ/YoY lookback, display top 8)
     let funds = await prisma.fundamental.findMany({
@@ -24356,25 +24711,8 @@ app.get(['/api/ep/:symbol/detail', '/api/v1/ep/:symbol/detail'], async (req, res
     const rawRep = detail.repricing_score ?? detail.repricingScore;
     const rep = typeof rawRep === 'number' && !isNaN(rawRep) ? (rawRep <= 1.0 ? Math.round(rawRep * 100) : Math.round(rawRep)) : 60;
 
-    // Deduplicate generic bare NSE "Credit Rating" / "General Updates" stubs when detailed BSE filings exist on the same date
-    const allEvs = detail.corporate_events || [];
-    const detailedCreditDates = new Set(
-      allEvs
-        .filter((e: any) => /credit\s+rating/i.test(e.headline || '') && String(e.headline || '').trim().length > 25)
-        .map((e: any) => e.event_date)
-    );
-    const detailedOrderDates = new Set(
-      allEvs
-        .filter((e: any) => /order|contract|loa|epc|mwp/i.test(e.headline || '') && String(e.headline || '').trim().length > 45)
-        .map((e: any) => e.event_date)
-    );
-    const cleanPromptEvents = allEvs.filter((e: any) => {
-      const h = String(e.headline || '').trim();
-      if (/^credit\s+rating$/i.test(h) && detailedCreditDates.has(e.event_date)) return false;
-      if (/^bagging\/receiving of orders\/contracts$/i.test(h) && detailedOrderDates.has(e.event_date)) return false;
-      if (/^general\s+updates$/i.test(h)) return false;
-      return true;
-    });
+    // Events are already deduplicated and enriched by dedupeAndEnrichCorporateEvents
+    const cleanPromptEvents = detail.corporate_events || [];
 
     const latestEvSig = cleanPromptEvents.length > 0 ? `${cleanPromptEvents[0].event_date}_${cleanPromptEvents.length}` : '0';
     const latestFundSig = (detail.fundamentals || []).length > 0 ? `${detail.fundamentals[0].quarter}_${detail.fundamentals[0].net_profit_yoy_pct ?? 'x'}` : '0';
@@ -28365,7 +28703,7 @@ app.get(['/api/bull_snort/watchlist', '/api/v1/bull_snort/watchlist'], async (re
     if (typeof req.query.symbols === 'string' && req.query.symbols.trim()) {
       watchlistedTickers = Array.from(new Set(
         req.query.symbols.split(',').map(s => s.replace(/^NSE:|^BSE:/i, '').trim().toUpperCase()).filter(Boolean)
-      )).slice(0, 150);
+      )).slice(0, 250);
     } else if (targetWatchlistId) {
       const sections = await safeDbQuery(
         () => prisma.watchlistSection.findMany({
@@ -28381,7 +28719,7 @@ app.get(['/api/bull_snort/watchlist', '/api/v1/bull_snort/watchlist'], async (re
           if (t) tickerSet.add(t);
         }
       }
-      watchlistedTickers = Array.from(tickerSet).slice(0, 150);
+      watchlistedTickers = Array.from(tickerSet).slice(0, 250);
     }
 
     if (watchlistedTickers.length === 0) {
