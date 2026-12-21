@@ -2313,6 +2313,8 @@ body.mc-chart-fullscreen .app-container,
 .mc-vol-sig-tag.sig-hve { color: #c084fc; }
 .mc-vol-sig-tag.sig-hv1 { color: #818cf8; }
 .mc-vol-sig-tag.sig-proj { color: #7dd3fc; font-weight: 600; }
+body[data-theme="light"] #view-charts .mc-vol-sig-tag.sig-proj,
+body[data-astryx-theme="daylight"] #view-charts .mc-vol-sig-tag.sig-proj { color: #0369a1; font-weight: 700; }
 .mc-vol-sig-tag.sig-rvol { color: var(--mc-text-secondary); font-weight: 500; }
 
 /* ATR / EMA Extension Meter Row inside Chart HUD */

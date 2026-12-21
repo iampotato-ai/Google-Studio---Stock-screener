@@ -67,6 +67,7 @@
     { re: /^\/api(?:\/v1)?\/score/i, domains: ['mcs'] },
     { re: /^\/api(?:\/v1)?\/bull_snort/i, domains: ['bull-snort'] },
     { re: /^\/api(?:\/v1)?\/rrg/i, domains: ['rrg'] },
+    { re: /^\/api(?:\/v1)?\/dashboard\/command-center\/ai-score/i, domains: ['dashboard'] },
     { re: /^\/api(?:\/v1)?\/breadth/i, domains: ['breadth', 'dashboard'] },
     { re: /^\/api(?:\/v1)?\/screener\/refresh/i, domains: ['screener', 'dashboard', 'breadth'] }
   ];
@@ -232,7 +233,8 @@
       }
       return res.text().then(function (text) {
         try {
-          if (text && text.indexOf('"success":false') === -1 && text.indexOf('"success": false') === -1) {
+          var isPartial = text && (text.indexOf('"isPartial":true') !== -1 || text.indexOf('"isPartial": true') !== -1);
+          if (text && !isPartial && text.indexOf('"success":false') === -1 && text.indexOf('"success": false') === -1) {
             setCachedEntry(meta.cacheKey, text, meta.rule.domain, meta.rule.persist);
           }
         } catch (_) {}
@@ -253,7 +255,7 @@
   }
 
   if (baseFetch && typeof Response !== 'undefined') {
-    global.fetch = function swrFetch(input, init) {
+    var swrFetchImpl = function swrFetch(input, init) {
       var method = (init && init.method ? String(init.method) : (input && input.method ? String(input.method) : 'GET')).toUpperCase();
       var rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
 
@@ -283,9 +285,25 @@
       var meta = normalizeUrl(rawUrl);
       if (!meta) return baseFetch(input, init);
 
+      var bypassHeader = false;
+      try {
+        if (init && init.cache === 'no-store') bypassHeader = true;
+        if (init && init.headers) {
+          if (typeof init.headers.get === 'function') {
+            bypassHeader = bypassHeader || init.headers.get('x-swr-bypass') === '1';
+          } else {
+            bypassHeader = bypassHeader || init.headers['x-swr-bypass'] === '1' || init.headers['X-SWR-Bypass'] === '1';
+          }
+        }
+      } catch (_) {}
+      if (bypassHeader) {
+        meta.force = true;
+      }
+
       if (!meta.force) {
         var entry = getCachedEntry(meta.cacheKey, meta.rule.persist);
-        if (entry) {
+        var entryIsPartial = entry && entry.text && (entry.text.indexOf('"isPartial":true') !== -1 || entry.text.indexOf('"isPartial": true') !== -1);
+        if (entry && !entryIsPartial) {
           var age = Date.now() - entry.ts;
           if (age <= meta.rule.freshMs) {
             return Promise.resolve(makeJsonResponse(entry.text, 'hit'));
@@ -300,6 +318,19 @@
 
       return fetchAndCache(input, init, meta);
     };
+    if (typeof global.__safeSetWindowFetch === 'function') {
+      global.__safeSetWindowFetch(swrFetchImpl);
+    } else {
+      try {
+        global.fetch = swrFetchImpl;
+      } catch (_) {
+        try {
+          Object.defineProperty(global, 'fetch', { value: swrFetchImpl, writable: true, configurable: true, enumerable: true });
+        } catch (__) {
+          // window.fetch is non-configurable getter in this environment; skip fetch wrapping safely
+        }
+      }
+    }
   }
 
   // ── 4. Prefetching Helpers (Idle Queue + Sidebar Tab Hover Intent) ──
@@ -348,36 +379,46 @@
       }
     } catch (_) {}
 
-    var queue = ['dashboard', 'ep', 'rrg', 'newsdesk', 'watchlist', 'bull-snort', 'myb', 'momentum-score', 'ipo'];
+    // Skip background prefetching on dedicated single-ticker chart tabs so chart candles/intel get 100% bandwidth
+    try {
+      var params = new URLSearchParams(global.location.search || '');
+      var pathIsCharts = (global.location.pathname || '').indexOf('/chart') === 0;
+      if (pathIsCharts || params.get('view') === 'charts') {
+        return;
+      }
+    } catch (_) {}
+
+    // Hover-intent handles all tabs instantly; idle queue warms only lightweight top-priority screens
+    var queue = ['dashboard', 'ep'];
     var idx = 0;
 
     function runNext() {
       if (idx >= queue.length) return;
       if (document.hidden) {
-        setTimeout(runNext, 2000);
+        setTimeout(runNext, 3000);
         return;
       }
       var view = queue[idx++];
       var active = document.querySelector('.workspace-tab.active');
       if (active && active.getAttribute('data-view') === view) {
-        setTimeout(runNext, 100);
+        setTimeout(runNext, 250);
         return;
       }
       prefetchTab(view);
       var schedule = global.requestIdleCallback
-        ? function (fn) { global.requestIdleCallback(fn, { timeout: 1500 }); }
-        : function (fn) { setTimeout(fn, 450); };
-      setTimeout(function () { schedule(runNext); }, 380);
+        ? function (fn) { global.requestIdleCallback(fn, { timeout: 2000 }); }
+        : function (fn) { setTimeout(fn, 900); };
+      setTimeout(function () { schedule(runNext); }, 1200);
     }
 
-    // Begin idle prefetching ~2.4s after initial load so landing tab gets 100% bandwidth first
+    // Begin gentle idle prefetching ~6.5s after initial load so active workspace boots completely uncontested
     setTimeout(function () {
       if (global.requestIdleCallback) {
-        global.requestIdleCallback(runNext, { timeout: 2000 });
+        global.requestIdleCallback(runNext, { timeout: 2500 });
       } else {
         runNext();
       }
-    }, 2400);
+    }, 6500);
   }
 
   function boot() {

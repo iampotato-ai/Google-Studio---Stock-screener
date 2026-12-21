@@ -290,7 +290,26 @@
           return Math.min(5000, base + jitter);
         }
 
-        window.fetch = function resilientFetch(input, init) {
+        window.__safeSetWindowFetch = function safeSetWindowFetch(fn) {
+          try {
+            window.fetch = fn;
+            return true;
+          } catch (_) {
+            try {
+              Object.defineProperty(window, 'fetch', {
+                value: fn,
+                writable: true,
+                configurable: true,
+                enumerable: true
+              });
+              return true;
+            } catch (__) {
+              return false;
+            }
+          }
+        };
+
+        var resilientFetchImpl = function resilientFetch(input, init) {
           if (!isRetryableApiGet(input, init)) {
             return nativeFetch(input, init);
           }
@@ -309,12 +328,13 @@
           }
           return exec();
         };
+        window.__safeSetWindowFetch(resilientFetchImpl);
       })();
     </script>
-    <!-- Atomic Head UI/Motion JS Bundle -->
-    <script src="{{ url_for('static', filename='js/head-bundle.js') }}?v=20261212_v12"></script>
+    <!-- Atomic Head UI/Motion JS Bundle (deferred so shell HTML/CSS paints immediately) -->
+    <script defer src="{{ url_for('static', filename='js/head-bundle.js') }}?v=20261220_v13"></script>
     <!-- Atomic Dashboard Stylesheet Bundle (all stylesheets in exact cascade order + auto-retry guard) -->
-    <link id="astryx-app-css-bundle" rel="stylesheet" href="{{ url_for('static', filename='css/app-bundle.css') }}?v=20261217_v30">
+    <link id="astryx-app-css-bundle" rel="stylesheet" href="{{ url_for('static', filename='css/app-bundle.css') }}?v=20261220_v31">
     <script>
       (function installCssSelfHealGuard() {
         var retries = 0;
@@ -494,8 +514,8 @@
             }
 
             // Intercept fetch to add Firebase Auth Token, isolated User Scope, and iframe-safe Active Watchlist ID
-            const originalFetch = window.fetch;
-            window.fetch = async function() {
+            const originalFetch = window.fetch.bind(window);
+            const authWrappedFetch = async function() {
                 let [resource, config] = arguments;
                 if (typeof resource === 'string' && resource.startsWith('/api/')) {
                     const isScopedReq = /^\/api\/(?:v1\/)?(?:journal|alerts|drawings|bull_snort\/watchlist)\b/.test(resource);
@@ -527,6 +547,17 @@
                 }
                 return originalFetch(resource, config);
             };
+            if (typeof window.__safeSetWindowFetch === 'function') {
+                window.__safeSetWindowFetch(authWrappedFetch);
+            } else {
+                try {
+                    window.fetch = authWrappedFetch;
+                } catch (_) {
+                    try {
+                        Object.defineProperty(window, 'fetch', { value: authWrappedFetch, writable: true, configurable: true, enumerable: true });
+                    } catch (__) {}
+                }
+            }
         })();
     </script>
     <div id="astryx-silk-backdrop" data-silk-bg data-silk-fixed="true" data-silk-intensity="subtle" aria-hidden="true"></div>
@@ -1149,6 +1180,51 @@
               <!-- LEFT STACK: Signal Convergence Radar + Sector Heatmap + RS/Velocity Tables -->
               <div class="dc-left-stack">
 
+                <!-- 4.0 Pre-Market Focus: Top 5 High-Conviction Setups -->
+                <section id="dc-focus-brief-card" class="dc-panel dc-focus-card" aria-label="Pre-Market Focus Top 5 Setups">
+                  <div class="dc-focus-head">
+                    <div class="dc-focus-title-group">
+                      <div class="dc-focus-title-row">
+                        <h3 class="dc-panel-title">Pre-Market Focus</h3>
+                        <span class="dc-focus-badge" id="dc-focus-count-badge">Top 5</span>
+                        <span class="dc-ai-mode-tag" id="dc-focus-ai-badge" hidden>Rule-Based</span>
+                      </div>
+                      <p class="dc-panel-sub" id="dc-focus-meta">Sector-diversified A+ shortlist · 5+ engines, Stage 2, RS ≥85, within 8% of 52W high, zero risk flags</p>
+                    </div>
+                    <div class="dc-focus-head-actions">
+                      <button type="button" id="dc-focus-rescore-ai" class="dc-focus-ai-btn" data-tip-title="Evaluate with gemini-decision-2" data-tip-meaning="Runs calibrated AI scoring over up to 35 shortlisted candidates (technicals, catalysts, recent news headlines, and risk flags). Cached between refreshes.">
+                        <span class="dc-ai-dot" id="dc-focus-ai-dot" aria-hidden="true"></span>
+                        <span id="dc-focus-rescore-label">Score AI</span>
+                      </button>
+                      <button type="button" id="dc-focus-filter-aplus" class="dc-focus-link-btn" data-tip-title="View Full A+ Shortlist" data-tip-meaning="Filters the Signal Convergence Radar below to show all strict A+ setups (capped at 20).">View A+</button>
+                      <button type="button" id="dc-focus-open-charts" class="dc-queue-btn" data-tip-title="Open Top 5 in MomentumCharts" data-tip-meaning="Loads these 5 focus setups into the MomentumCharts queue for fast J / K keyboard review.">
+                        <span>Open Top 5 in Charts</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div id="dc-focus-ai-banner" class="dc-ai-banner" hidden role="status" aria-live="polite">
+                    <span id="dc-focus-ai-banner-text"></span>
+                    <button type="button" id="dc-focus-ai-retry" class="dc-row-btn" onclick="window.dashboardCommand.runAiScoring(true)">Retry</button>
+                  </div>
+                  <div id="dc-focus-brief-grid" class="dc-focus-grid">
+                    <div class="dc-focus-empty">Loading top 5 focus setups...</div>
+                  </div>
+                </section>
+
+                <!-- AI Rubric Breakdown Modal (shared across Pre-Market Focus & Signal Convergence Radar) -->
+                <div id="dc-ai-rubric-modal" class="dc-rubric-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="dc-rubric-title" onclick="if(event.target===this) window.dashboardCommand.closeRubricModal()">
+                  <div class="dc-rubric-dialog">
+                    <div class="dc-rubric-head">
+                      <div>
+                        <h4 id="dc-rubric-title" class="dc-rubric-title">AI Rubric Breakdown</h4>
+                        <p id="dc-rubric-sub" class="dc-rubric-sub"></p>
+                      </div>
+                      <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.closeRubricModal()" aria-label="Close rubric breakdown">Close</button>
+                    </div>
+                    <div id="dc-rubric-body" class="dc-rubric-body"></div>
+                  </div>
+                </div>
+
                 <!-- 4A. Multi-Engine Signal Convergence Radar v2 -->
                 <section class="dc-panel" aria-label="Multi-Engine Signal Convergence Radar">
                   <div class="dc-panel-header dc-conv-header">
@@ -1160,6 +1236,7 @@
                     <div class="dc-conv-header-controls">
                       <select id="dc-conv-sort" class="dc-sort-select" aria-label="Sort converging stocks">
                         <option value="score">Sort: Conviction</option>
+                        <option value="ai">Sort: AI Conviction</option>
                         <option value="change1d">Sort: 1D %</option>
                         <option value="rs">Sort: RS Rating</option>
                         <option value="trust">Sort: Trust %</option>
@@ -1179,7 +1256,7 @@
                       <button type="button" class="dc-seg-btn dc-conv-filter-btn active" data-conv-filter="all" data-tip-title="All Converging Setups" data-tip-meaning="All NSE stocks active across one or more strategy, earnings, catalyst, or watchlist engines.">
                         <span>All</span><span class="dc-seg-count" id="dc-cnt-all">--</span>
                       </button>
-                      <button type="button" class="dc-seg-btn dc-conv-filter-btn" data-conv-filter="aplus" data-tip-title="A+ Convergence Setups" data-tip-category="High Conviction Filter" data-tip-meaning="3+ bullish engines aligned, Weinstein Stage 2 uptrend, clean risk profile (no bearish news or ASM/GSM), and no quarterly results due within 5 days." data-tip-tone="bullish">
+                      <button type="button" class="dc-seg-btn dc-conv-filter-btn" data-conv-filter="aplus" data-tip-title="A+ Convergence Setups (Max 20)" data-tip-category="Strict Shortlist Filter" data-tip-meaning="5+ of 8 bullish engines aligned, Stage 2 uptrend, active breakout or catalyst trigger (EP, Bull Snort, Post-Earnings, or News), RS ≥85, within 8% of 52W high, and zero risk flags (no earnings ≤7d, bearish news, ASM/GSM, or 5% circuit band). Capped at the top 20." data-tip-tone="bullish">
                         <span>A+ Setups</span><span class="dc-seg-count" id="dc-cnt-aplus">--</span>
                       </button>
                       <button type="button" class="dc-seg-btn dc-conv-filter-btn" data-conv-filter="multi" data-tip-title="Multi-Engine Confluence (2+)" data-tip-meaning="Stocks confirmed simultaneously by at least two independent bullish signal engines.">
@@ -1210,13 +1287,14 @@
                           <th data-tip-title="Ticker &amp; Thesis" data-tip-meaning="NSE symbol, A+ / NEW conviction tags, NSE surveillance badges, and synthesized signal thesis.">Ticker &amp; Thesis</th>
                           <th data-tip-title="Active Signal Engines" data-tip-meaning="Independent bullish engines firing on this stock (EP, Post-Result, Bull Snort, Stage 2, 4Q Accel/Quality, RRG, Screener, News) alongside any event or surveillance guardrails.">Active Signal Engines</th>
                           <th class="is-num" data-tip-title="Confluence Match &amp; Points" data-tip-meaning="Number of active bullish engines out of 8, plus weighted conviction points adjusted for earnings or surveillance risk.">Match</th>
+                          <th class="is-num" data-tip-title="AI Conviction Gate (gemini-decision-2)" data-tip-meaning="Calibrated grade, P(A+) probability, and setup archetype from gemini-decision-2. Click any scored badge to view the full 5-part rubric breakdown.">AI Gate</th>
                           <th class="is-num" data-tip-title="RS Rating &amp; Trust Score" data-tip-meaning="Relative Strength percentile (1–99) vs the NSE universe and composite setup/data Trust percentage.">RS / Trust</th>
                           <th class="is-num" data-tip-title="Close, 1D &amp; 1W Change" data-tip-meaning="Latest NSE close price with 1-day percentage change and 1-week performance in parentheses.">Close / 1D</th>
                           <th class="is-num" data-tip-title="Quick Actions" data-tip-meaning="Open the stock in MomentumCharts with the active Radar queue, inspect Newsdesk catalysts, or save to Watchlist.">Actions</th>
                         </tr>
                       </thead>
                       <tbody id="dc-convergence-tbody">
-                        <tr><td colspan="6"><div style="padding:12px 0; display:flex; flex-direction:column; gap:10px;">
+                        <tr><td colspan="7"><div style="padding:12px 0; display:flex; flex-direction:column; gap:10px;">
                           <div class="dc-skel" style="height:28px; width:100%;"></div>
                           <div class="dc-skel" style="height:28px; width:100%;"></div>
                           <div class="dc-skel" style="height:28px; width:100%;"></div>
@@ -9779,13 +9857,13 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
         </div>
     </div>
 
-    <!-- Charting & Visualization Libraries (all via preconnected jsDelivr; XLSX lazy-loaded on Excel export) -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/lightweight-charts/dist/lightweight-charts.standalone.production.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/d3@7" crossorigin="anonymous"></script>
-    <script src="{{ url_for('static', filename='js/pre-app-bundle.js') }}?v=20261212_v3"></script>
-    <script src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261213_v33"></script>
-    <script src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261217_v29"></script>
+    <!-- Charting & Visualization Libraries (deferred in exact order so initial HTML paints immediately; XLSX lazy-loaded on Excel export) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/lightweight-charts/dist/lightweight-charts.standalone.production.js" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/d3@7" crossorigin="anonymous"></script>
+    <script defer src="{{ url_for('static', filename='js/pre-app-bundle.js') }}?v=20261212_v3"></script>
+    <script defer src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261220_v34"></script>
+    <script defer src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261221_v30"></script>
     <script>
     (function () {
         'use strict';
@@ -10077,8 +10155,25 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
             }
         };
 
-        // Load widgets on startup
-        window.loadDashboardWidgets();
+        // Load widgets on DOMContentLoaded; skip eager /api/v1/scores fetch on dedicated chart/non-dashboard tabs
+        function bootDashboardWidgets() {
+            updateDashWidgetSessionBadges();
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const pathIsCharts = window.location.pathname.startsWith('/chart');
+                const view = params.get('view') || (pathIsCharts ? 'charts' : (localStorage.getItem('momentum_active_workspace') || 'dashboard'));
+                if (view !== 'dashboard') {
+                    window.addEventListener('pointerenter', () => {}, { once: true });
+                    return;
+                }
+            } catch (_) {}
+            window.loadDashboardWidgets();
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootDashboardWidgets, { once: true });
+        } else {
+            bootDashboardWidgets();
+        }
 
     }());
 // ─── End MCS Tab ─────────────────────────────────────────────────────────────
@@ -10089,7 +10184,7 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
         window.firebaseUser = null;
         window.firebaseAuthReady = false;
     </script>
-    <script src="{{ url_for('static', filename='js/firebase-auth.bundle.js') }}?v=20261213_v2"></script>
+    <script defer src="{{ url_for('static', filename='js/firebase-auth.bundle.js') }}?v=20261213_v2"></script>
 
     <!-- System Initialization Overlay -->
     <div id="sys-init-container" style="display: none; position: fixed; bottom: 20px; right: 20px; z-index: 10000; width: 350px; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(16, 185, 129, 0.15); backdrop-filter: blur(8px); padding: 16px; color: #fff; font-family: 'Geist', sans-serif; transition: all 0.3s ease;">
@@ -10215,8 +10310,7 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
                     });
             }
 
-            // Begin polling status after 1.5 seconds
-            setTimeout(checkInitStatus, 1500);
+            // Init-status endpoint always reports ready in this runtime; skip idle startup polling.
         })();
     </script>
 

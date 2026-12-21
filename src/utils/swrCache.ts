@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import zlib from 'zlib';
 import type { Request, Response, NextFunction } from 'express';
 
@@ -15,6 +16,47 @@ export interface SwrOptions {
 interface CacheEntry<T = any> {
   value: T;
   updatedAt: number;
+}
+
+interface PrecompressedRoutePayload {
+  value: any;
+  raw: Buffer;
+  gz: Buffer;
+  etag: string;
+}
+
+function buildPrecompressedPayload(value: any): PrecompressedRoutePayload {
+  const raw = Buffer.from(JSON.stringify(value), 'utf8');
+  const gz = raw.length >= 1024 ? zlib.gzipSync(raw, { level: 6 }) : raw;
+  const etag = `"${crypto.createHash('md5').update(raw).digest('hex')}"`;
+  return { value, raw, gz, etag };
+}
+
+function sendPrecompressed(
+  req: Request,
+  res: Response,
+  entry: PrecompressedRoutePayload,
+  cacheStatus: 'hit' | 'stale' | 'miss' | 'revalidate' | 'coalesced',
+  browserCacheControl: string
+) {
+  res.setHeader('X-Cache-Status', cacheStatus);
+  res.setHeader('Cache-Control', browserCacheControl);
+  res.setHeader('ETag', entry.etag);
+  res.setHeader('Vary', 'Accept-Encoding');
+
+  if (req.headers['if-none-match'] === entry.etag) {
+    return res.status(304).end();
+  }
+
+  const accept = String(req.headers['accept-encoding'] || '');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (accept.includes('gzip') && entry.gz !== entry.raw && entry.gz.length < entry.raw.length) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Length', String(entry.gz.length));
+    return res.status(200).end(entry.gz);
+  }
+  res.setHeader('Content-Length', String(entry.raw.length));
+  return res.status(200).end(entry.raw);
 }
 
 export class ServerSwrCache {
@@ -249,24 +291,30 @@ interface RouteSwrRule {
   freshOffMs: number;
   staleMs: number;
   userScoped?: boolean;
+  browserSwrSec?: number;
 }
 
 const ROUTE_SWR_RULES: RouteSwrRule[] = [
-  { pattern: /^\/api(?:\/v1)?\/dashboard\/command-center$/i, domain: 'dashboard', freshMarketMs: 45_000, freshOffMs: 180_000, staleMs: 900_000 },
+  { pattern: /^\/api(?:\/v1)?\/dashboard\/command-center$/i, domain: 'dashboard', freshMarketMs: 45_000, freshOffMs: 180_000, staleMs: 1_800_000, browserSwrSec: 60 },
   { pattern: /^\/api(?:\/v1)?\/dashboard\/benchmarks-live$/i, domain: 'dashboard', freshMarketMs: 15_000, freshOffMs: 120_000, staleMs: 600_000 },
-  { pattern: /^\/api(?:\/v1)?\/breadth-latest$/i, domain: 'breadth', freshMarketMs: 45_000, freshOffMs: 180_000, staleMs: 900_000 },
+  { pattern: /^\/api(?:\/v1)?\/breadth-latest$/i, domain: 'breadth', freshMarketMs: 45_000, freshOffMs: 180_000, staleMs: 1_800_000 },
+  { pattern: /^\/api(?:\/v1)?\/breadth-history$/i, domain: 'breadth', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/fear-greed-index$/i, domain: 'breadth', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
-  { pattern: /^\/api(?:\/v1)?\/rrg\/terminal$/i, domain: 'rrg', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 1_800_000 },
+  { pattern: /^\/api(?:\/v1)?\/rrg\/terminal$/i, domain: 'rrg', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 3_600_000 },
+  { pattern: /^\/api(?:\/v1)?\/rrg\/rotational$/i, domain: 'rrg', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 3_600_000 },
   { pattern: /^\/api(?:\/v1)?\/rrg\/money-flow$/i, domain: 'rrg', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/news\/terminal$/i, domain: 'news', freshMarketMs: 60_000, freshOffMs: 180_000, staleMs: 900_000 },
   { pattern: /^\/api(?:\/v1)?\/scores$/i, domain: 'mcs', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/score\/sector_momentum$/i, domain: 'mcs', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/myb\/screen$/i, domain: 'myb', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/ep\/today$/i, domain: 'ep', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
+  { pattern: /^\/api(?:\/v1)?\/ep\/leaders$/i, domain: 'ep', freshMarketMs: 120_000, freshOffMs: 600_000, staleMs: 3_600_000 },
   { pattern: /^\/api(?:\/v1)?\/ep\/themes$/i, domain: 'ep', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/ep\/sector-rotation$/i, domain: 'ep', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
   { pattern: /^\/api(?:\/v1)?\/ipo$/i, domain: 'ipo', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
+  { pattern: /^\/api(?:\/v1)?\/intraday\/cockpit$/i, domain: 'intraday', freshMarketMs: 20_000, freshOffMs: 180_000, staleMs: 900_000 },
   { pattern: /^\/api(?:\/v1)?\/chart\/intel\/[^/]+$/i, domain: 'charts', freshMarketMs: 60_000, freshOffMs: 300_000, staleMs: 1_800_000 },
+  { pattern: /^\/api(?:\/v1)?\/chart\/events\/[^/]+$/i, domain: 'charts', freshMarketMs: 300_000, freshOffMs: 1_800_000, staleMs: 7_200_000 },
   { pattern: /^\/api(?:\/v1)?\/watchlist(?:\/lists)?$/i, domain: 'watchlist', freshMarketMs: 30_000, freshOffMs: 60_000, staleMs: 180_000, userScoped: true },
   { pattern: /^\/api(?:\/v1)?\/journal(?:\/summary)?$/i, domain: 'journal', freshMarketMs: 30_000, freshOffMs: 60_000, staleMs: 180_000, userScoped: true },
   { pattern: /^\/api(?:\/v1)?\/alerts$/i, domain: 'alerts', freshMarketMs: 30_000, freshOffMs: 60_000, staleMs: 180_000, userScoped: true },
@@ -310,10 +358,15 @@ function buildScopeHash(req: Request): string {
 
 /**
  * Route-level Stale-While-Revalidate middleware for read-heavy GET API endpoints.
- * Automatically invalidates affected domain keys on POST/PUT/PATCH/DELETE mutations.
+ * Features:
+ * - Pre-gzipped Buffer + ETag storage (serves warm hits in <1ms with zero JSON.stringify/gzip spikes)
+ * - Browser Cache-Control headers (public for market data, private for user-scoped routes)
+ * - Single-flight miss coalescing (prevents duplicate computation on concurrent cold requests)
+ * - Automatic mutation invalidation on POST/PUT/PATCH/DELETE
  */
 export function createRouteSwrMiddleware(getPort: () => number) {
   const bgRevalidating = new Set<string>();
+  const inFlightMisses = new Map<string, Promise<PrecompressedRoutePayload | null>>();
 
   return function routeSwrMiddleware(req: Request, res: Response, next: NextFunction) {
     // 1. Mutation auto-invalidation
@@ -343,52 +396,120 @@ export function createRouteSwrMiddleware(getPort: () => number) {
       req.query.force === 'true' ||
       req.query.refresh === '1' ||
       req.query.evaluate === '1' ||
-      req.headers['x-swr-revalidate'] === '1';
+      req.headers['x-swr-revalidate'] === '1' ||
+      req.headers['x-swr-bypass'] === '1';
 
     const normPath = req.path.replace(/^\/api\/v1\//i, '/api/').toLowerCase();
     const normQuery = buildNormalizedQuery(req);
     const scopePart = rule.userScoped ? `:${buildScopeHash(req)}` : '';
     const cacheKey = `route:${rule.domain}:${normPath}${scopePart}?${normQuery}`;
     const freshMs = isNseActiveWindow() ? rule.freshMarketMs : rule.freshOffMs;
+    const browserMaxAge = rule.browserSwrSec
+      ? Math.max(5, Math.min(30, Math.round(freshMs / 1000)))
+      : Math.max(5, Math.min(300, Math.round(freshMs / 1000)));
+    const browserSwr = rule.browserSwrSec ?? Math.max(30, Math.round(rule.staleMs / 1000));
+    const browserCc = rule.userScoped
+      ? `private, max-age=${Math.min(30, browserMaxAge)}, must-revalidate`
+      : `public, max-age=${browserMaxAge}, stale-while-revalidate=${browserSwr}`;
 
     if (!isForce) {
-      const hit = apiSwrCache.peek(cacheKey);
-      if (hit) {
+      const hit = apiSwrCache.peek<PrecompressedRoutePayload>(cacheKey);
+      if (hit && hit.value && hit.value.raw && hit.value.gz && hit.value.etag) {
         if (hit.ageMs <= freshMs) {
-          res.setHeader('X-Cache-Status', 'hit');
-          return res.json(hit.value);
+          return sendPrecompressed(req, res, hit.value, 'hit', browserCc);
         }
         if (hit.ageMs <= rule.staleMs) {
-          // Stale-While-Revalidate: serve cached JSON immediately & refresh once in background
+          // Serve pre-compressed stale entry immediately & trigger one background refresh
           if (!bgRevalidating.has(cacheKey)) {
             bgRevalidating.add(cacheKey);
             const port = getPort();
-            const headers: Record<string, string> = { 'x-swr-revalidate': '1' };
+            const headers: Record<string, string> = { 'x-swr-revalidate': '1', 'accept-encoding': 'gzip' };
             if (req.headers.authorization) headers.authorization = String(req.headers.authorization);
             if (req.headers['x-journal-scope']) headers['x-journal-scope'] = String(req.headers['x-journal-scope']);
             if (req.headers['x-active-watchlist-id']) headers['x-active-watchlist-id'] = String(req.headers['x-active-watchlist-id']);
-            fetch(`http://127.0.0.1:${port}${req.originalUrl}`, { headers })
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 15_000);
+            fetch(`http://127.0.0.1:${port}${req.originalUrl}`, { headers, signal: controller.signal })
               .catch(() => {})
-              .finally(() => bgRevalidating.delete(cacheKey));
+              .finally(() => {
+                clearTimeout(timer);
+                bgRevalidating.delete(cacheKey);
+              });
           }
-          res.setHeader('X-Cache-Status', 'stale');
-          return res.json(hit.value);
+          return sendPrecompressed(req, res, hit.value, 'stale', browserCc);
         }
+      }
+
+      // Single-flight coalescing on cold misses
+      const pending = inFlightMisses.get(cacheKey);
+      if (pending) {
+        pending
+          .then((packed) => {
+            if (res.headersSent) return;
+            if (packed) {
+              sendPrecompressed(req, res, packed, 'coalesced', browserCc);
+            } else {
+              next();
+            }
+          })
+          .catch(() => {
+            if (!res.headersSent) next();
+          });
+        return;
       }
     }
 
-    // Intercept res.json to cache successful payloads
+    let resolvePending: ((v: PrecompressedRoutePayload | null) => void) | null = null;
+    let settled = false;
+    if (!isForce) {
+      const flight = new Promise<PrecompressedRoutePayload | null>((resolve) => {
+        resolvePending = resolve;
+      });
+      inFlightMisses.set(cacheKey, flight);
+      res.on('close', () => {
+        if (!settled) {
+          settled = true;
+          inFlightMisses.delete(cacheKey);
+          resolvePending?.(null);
+        }
+      });
+    }
+
     const prevJson = res.json.bind(res);
     res.json = function cachingJson(body: any) {
-      if (
+      const isPartialPayload = Boolean(body && typeof body === 'object' && body.syncStatus?.isPartial === true);
+      const cacheable =
         res.statusCode >= 200 &&
         res.statusCode < 300 &&
         body &&
         typeof body === 'object' &&
         body.success !== false &&
-        !body.error
-      ) {
-        apiSwrCache.set(cacheKey, body);
+        !body.error &&
+        !isPartialPayload;
+
+      if (cacheable) {
+        try {
+          const packed = buildPrecompressedPayload(body);
+          apiSwrCache.set(cacheKey, packed);
+          if (!settled) {
+            settled = true;
+            inFlightMisses.delete(cacheKey);
+            resolvePending?.(packed);
+          }
+          return sendPrecompressed(req, res, packed, isForce ? 'revalidate' : 'miss', browserCc);
+        } catch {
+          // Fallback to default JSON serialization if payload is unusually non-standard
+        }
+      }
+
+      if (isPartialPayload && !res.headersSent) {
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+      }
+
+      if (!settled) {
+        settled = true;
+        inFlightMisses.delete(cacheKey);
+        resolvePending?.(null);
       }
       if (!res.headersSent && !res.getHeader('X-Cache-Status')) {
         res.setHeader('X-Cache-Status', isForce ? 'revalidate' : 'miss');
@@ -402,24 +523,25 @@ export function createRouteSwrMiddleware(getPort: () => number) {
 
 /**
  * Staggered non-blocking startup warm-up for core MomentumScan endpoints so users
- * land on warm caches instead of cold upstream/DB queries.
+ * land on warm caches without saturating the event loop on boot.
  */
 export function scheduleStartupWarmup(port: number): void {
   const warmOne = async (urlPath: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 18_000);
       await fetch(`http://127.0.0.1:${port}${urlPath}`, {
         headers: { 'Accept-Encoding': 'gzip', 'X-Warmup': '1' },
         signal: controller.signal
       }).catch(() => {});
-      clearTimeout(timer);
     } catch {
       // Never crash server on warm-up notice
+    } finally {
+      clearTimeout(timer);
     }
   };
 
-  // Wave 1 (T+1.2s): Fast core dashboard & EP endpoints
+  // Wave 1 (T+1.8s): Fast core dashboard & EP endpoints
   setTimeout(async () => {
     await Promise.allSettled([
       warmOne('/api/dashboard/benchmarks-live'),
@@ -430,9 +552,9 @@ export function scheduleStartupWarmup(port: number): void {
       warmOne('/api/v1/ep/themes'),
       warmOne('/api/v1/ep/sector-rotation'),
     ]);
-  }, 1200);
+  }, 1800);
 
-  // Wave 2 (T+3.5s): Heavy Screener, Dashboard Command Center, MCS, MYB & EP Performance
+  // Wave 2 (T+5.0s): Screener, Dashboard Command Center, MCS, MYB & EP Leaders
   setTimeout(async () => {
     await Promise.allSettled([
       warmOne('/api/scan'),
@@ -440,20 +562,21 @@ export function scheduleStartupWarmup(port: number): void {
       warmOne('/api/v1/scores?limit=5000'),
       warmOne('/api/v1/score/sector_momentum'),
       warmOne('/api/v1/myb/screen'),
-      warmOne('/api/ep/performance/picks?scope=4m'),
+      warmOne('/api/v1/ep/leaders'),
     ]);
-  }, 3500);
+  }, 5000);
 
-  // Wave 3 (T+6.0s): RRG, Newsdesk, Intraday Cockpit, IPO & Earnings Calendar
+  // Wave 3 (T+9.0s): RRG, Newsdesk, Breadth History, IPO & Earnings Calendar
   setTimeout(async () => {
     await Promise.allSettled([
       warmOne('/api/v1/rrg/terminal?mode=sectors&benchmark=nifty_50&timeframe=weekly&window=4'),
       warmOne('/api/rrg/money-flow'),
       warmOne('/api/news/terminal?category=all&limit=40'),
-      warmOne('/api/v1/intraday/cockpit'),
+      warmOne('/api/breadth-history'),
       warmOne('/api/v1/ipo?limit=500&sort_by=swing_score&order=desc'),
       warmOne('/api/v1/earnings/calendar'),
     ]);
-  }, 6000);
+  }, 9000);
 }
+
 

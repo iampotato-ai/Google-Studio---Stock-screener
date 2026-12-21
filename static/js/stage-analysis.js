@@ -314,7 +314,7 @@
       return `
         <div class="sa-spot-card" data-sym="${escHtml(st.s)}" title="Click to open ${escHtml(st.s)} in MomentumCharts">
           <div class="sa-spot-head">
-            <span class="sa-spot-sym">${escHtml(st.s)}</span>
+            <span class="sa-spot-sym" title="Open ${escHtml(st.s)} in MomentumCharts (new tab)">${escHtml(st.s)}</span>
             <span class="sa-spot-chg sa-mono ${chgCls}">${fmtPrice(st.p)} · ${fmtPct(st.d1, true)}</span>
           </div>
           <div class="sa-spot-sec">${escHtml(st.sec)}${st.ind && st.ind !== st.sec ? ` · ${escHtml(st.ind)}` : ''}</div>
@@ -494,7 +494,7 @@
         <tr data-sym="${escHtml(st.s)}">
           <td>
             <div class="sa-cell-stock">
-              <span class="sa-cell-sym">${escHtml(st.s)}</span>
+              <span class="sa-cell-sym" title="Open ${escHtml(st.s)} in MomentumCharts (new tab)">${escHtml(st.s)}</span>
               <span class="sa-cell-sec">${escHtml(st.sec)}</span>
             </div>
           </td>

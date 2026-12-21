@@ -459,35 +459,37 @@
 
     // ---- Institutional Upgrade Analytics: Enhanced Volume, RS-NH Before Price, ATR/EMA Extension ----
     function getNseIntradayElapsedFraction() {
+        if (window.MomentumSimpleVolume && typeof window.MomentumSimpleVolume.getNseIntradayElapsedFraction === 'function') {
+            return window.MomentumSimpleVolume.getNseIntradayElapsedFraction();
+        }
         const ist = new Date(Date.now() + 5.5 * 3600_000);
         const day = ist.getUTCDay();
         const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
         const dateStr = ist.toISOString().slice(0, 10);
         const isWeekday = day >= 1 && day <= 5;
-        const isLive = isWeekday && mins >= 555 && mins < 930; // 09:15 - 15:30 IST
+        const minsFromOpen = mins - 555;
+        const isLive = isWeekday && minsFromOpen >= 10 && minsFromOpen < 372;
         if (!isLive) {
             return { isLive: false, elapsedFrac: 1, elapsedMins: 375, dateStr };
         }
-        const elapsedMins = Math.max(15, mins - 555);
-        // U-shaped NSE intraday volume participation curve (heavier open/close 30m, calmer midday)
         const curve = [
             [0, 0.0],
-            [30, 0.21],   // 09:45
-            [135, 0.45],  // 11:30
-            [285, 0.71],  // 14:00
-            [345, 0.86],  // 15:00
-            [375, 1.0]    // 15:30
+            [30, 0.21],
+            [135, 0.45],
+            [285, 0.71],
+            [345, 0.86],
+            [375, 1.0]
         ];
         let frac = 1.0;
         for (let i = 1; i < curve.length; i++) {
-            if (elapsedMins <= curve[i][0]) {
+            if (minsFromOpen <= curve[i][0]) {
                 const [t0, v0] = curve[i - 1];
                 const [t1, v1] = curve[i];
-                frac = v0 + ((elapsedMins - t0) / (t1 - t0)) * (v1 - v0);
+                frac = v0 + ((minsFromOpen - t0) / (t1 - t0)) * (v1 - v0);
                 break;
             }
         }
-        return { isLive: true, elapsedFrac: Math.max(0.08, Math.min(0.99, frac)), elapsedMins, dateStr };
+        return { isLive: true, elapsedFrac: Math.max(0.07, Math.min(0.99, frac)), elapsedMins: minsFromOpen, dateStr };
     }
 
     function computeEnhancedVolumeProfile(candles, interval, enhancedEnabled, isReplayActive) {
@@ -896,9 +898,10 @@
             if (yProj === null || yZero === null || !isFinite(yProj) || !isFinite(yZero)) return;
 
             // Clamp ghost bar top inside the bottom 22% volume band so it never invades price candles
+            // Keep at least a 6px visual cap above actual volume so projections remain legible next to HVE spikes
             const minTopY = Math.max(20, (mediaSize?.height || 400) * 0.72);
-            const topY = Math.max(minTopY, Math.min(yProj, (yActual != null && isFinite(yActual) ? yActual : yZero) - 2));
             const baseY = yActual != null && isFinite(yActual) ? yActual : yZero;
+            const topY = Math.max(minTopY, Math.min(yProj, baseY - 6));
             const h = baseY - topY;
             if (h <= 1) return;
 
@@ -906,11 +909,12 @@
             const barW = Math.max(3, Math.min(18, spacing * 0.72));
             const left = x - barW / 2;
 
+            const isLight = typeof isChartLightTheme === 'function' ? isChartLightTheme() : false;
             ctx.save();
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.20)';
+            ctx.fillStyle = isLight ? 'rgba(2, 132, 199, 0.16)' : 'rgba(56, 189, 248, 0.22)';
             ctx.fillRect(left, topY, barW, h);
 
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+            ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.85)' : 'rgba(56, 189, 248, 0.80)';
             ctx.lineWidth = 1;
             ctx.setLineDash([2, 2]);
             ctx.strokeRect(left + 0.5, topY + 0.5, Math.max(1, barW - 1), Math.max(1, h - 1));
@@ -918,8 +922,8 @@
             // Crisp horizontal projection cap
             ctx.setLineDash([]);
             ctx.beginPath();
-            ctx.strokeStyle = '#7dd3fc';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = isLight ? '#0369a1' : '#7dd3fc';
+            ctx.lineWidth = 1.75;
             ctx.moveTo(left - 1, topY);
             ctx.lineTo(left + barW + 1, topY);
             ctx.stroke();
@@ -5461,6 +5465,15 @@
                         ctx.fillStyle = pal.textSecondary;
                         const rvStr = `${vs.rvol.toFixed(1)}x`;
                         ctx.fillText(rvStr, hudX, hudY);
+                        hudX += ctx.measureText(rvStr).width + 7;
+                    }
+                    if (state.indicators.enhancedVolume && vs.projectedVol && vs.projectedVol > (lastBar.volume || 0)) {
+                        const prTxt = vs.projectedRvol != null ? ` (${vs.projectedRvol.toFixed(1)}x)` : '';
+                        const projTxt = `Proj ${formatVolume(vs.projectedVol)}${prTxt}`;
+                        ctx.font = `700 10.5px ${FONT_MONO}`;
+                        ctx.fillStyle = pal.cyan;
+                        ctx.fillText(projTxt, hudX, hudY);
+                        hudX += ctx.measureText(projTxt).width + 6;
                     }
                 }
             }
@@ -6151,6 +6164,10 @@
                 drawVolStat('U/D', vs.udRatio != null ? `${vs.udRatio.toFixed(2)}x` : '—', udCol);
                 if (vs.mode === 'simple_pp' && vs.recentPpCount > 0) {
                     drawVolStat('PP 10D', String(vs.recentPpCount), pal.green);
+                }
+                if (vs.mode === 'simple_pp' && vs.projectedVol && vs.projectedVol > volVal) {
+                    const prTxt = vs.projectedRvol != null ? ` (${vs.projectedRvol.toFixed(1)}x)` : '';
+                    drawVolStat('Proj', `${fmtV(vs.projectedVol)}${prTxt}`, pal.cyan);
                 }
             }
 

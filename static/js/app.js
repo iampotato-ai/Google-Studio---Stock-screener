@@ -54,7 +54,7 @@ var safeStorage = window.safeStorage || localStorage;
         return res;
     }
 
-    window.fetch = async function (input, init) {
+    const safeAppFetch = async function (input, init) {
         if (!isApiJsonUrl(input)) {
             return nativeFetch(input, init);
         }
@@ -82,6 +82,17 @@ var safeStorage = window.safeStorage || localStorage;
         }
         return wrapSafeJsonResponse(lastRes, urlStr);
     };
+    if (typeof window.__safeSetWindowFetch === 'function') {
+        window.__safeSetWindowFetch(safeAppFetch);
+    } else {
+        try {
+            window.fetch = safeAppFetch;
+        } catch (_) {
+            try {
+                Object.defineProperty(window, 'fetch', { value: safeAppFetch, writable: true, configurable: true, enumerable: true });
+            } catch (__) {}
+        }
+    }
 })();
 
 // Helper to safely initialize Lucide Icons on a container or document
@@ -735,22 +746,23 @@ function checkAutoStartMarketScheduler() {
 }
 
 function updateMarketStatusUI() {
+    if (document.hidden) return;
     const market = getMarketStatus();
     const badge = document.getElementById('market-session-badge');
     
     // Check autonomous 9:15 AM open scheduler
     checkAutoStartMarketScheduler();
     
-    if (badge) {
+    if (badge && badge.textContent !== market.badge) {
         badge.textContent = market.badge;
         badge.style.background = market.color;
         badge.style.borderColor = market.status === 'CLOSED' ? 'rgba(255,255,255,0.08)' : market.status === 'OPEN' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)';
         badge.style.color = market.text;
     }
 
-    // Update Header EOD sub-caption
+    // Update Header EOD sub-caption (write only on change to avoid MutationObserver churn)
     const eodCaptionEl = document.getElementById('market-eod-subcaption');
-    if (eodCaptionEl) {
+    if (eodCaptionEl && eodCaptionEl.innerHTML !== market.eodSubCaptionHtml) {
         eodCaptionEl.innerHTML = market.eodSubCaptionHtml;
     }
 
@@ -759,8 +771,12 @@ function updateMarketStatusUI() {
     const breadthCaption = document.getElementById('breadth-eod-caption');
     const breadthBadge = document.getElementById('breadth-eod-status-badge');
     if (breadthStrip && breadthCaption && breadthBadge) {
-        breadthCaption.innerHTML = market.eodSubCaptionHtml;
-        breadthBadge.textContent = market.breadthStripBadge;
+        if (breadthCaption.innerHTML !== market.eodSubCaptionHtml) {
+            breadthCaption.innerHTML = market.eodSubCaptionHtml;
+        }
+        if (breadthBadge.textContent !== market.breadthStripBadge) {
+            breadthBadge.textContent = market.breadthStripBadge;
+        }
         if (market.isLive) {
             breadthStrip.classList.add('is-live');
             breadthStrip.classList.remove('is-closed');
@@ -772,6 +788,7 @@ function updateMarketStatusUI() {
 }
 
 async function updateNseMcpStatus() {
+    if (document.hidden) return;
     try {
         const res = await fetch('/api/mcp/status');
         if (!res.ok) return;
@@ -1534,22 +1551,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Run initial scan immediately ONLY if landing on Screener; otherwise defer to idle so active tab boots fast
+    // Run initial scan immediately ONLY if landing on Screener (switchWorkspace already triggers runScan on first Screener visit).
+    // Skipping eager hidden-tab 3.79MB /api/scan keeps Dashboard, Charts, EP, and RRG boot fast.
     const activeLandingWs = document.querySelector('.workspace-tab.active')?.dataset?.view || safeStorage.getItem('momentum_active_workspace') || 'dashboard';
     if (activeLandingWs === 'screener') {
         window.__screenerScanStarted = true;
         runScan();
-    } else {
-        const scheduleIdleScan = () => {
-            if (window.__screenerScanStarted) return;
-            window.__screenerScanStarted = true;
-            runScan();
-        };
-        if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(scheduleIdleScan, { timeout: 2200 });
-        } else {
-            setTimeout(scheduleIdleScan, 1800);
-        }
     }
     
     // Scan button listener
@@ -2850,6 +2857,11 @@ async function runScan(forceOrEvent = false) {
         stocksData = newStocksData;
         universeData = result.universe || [];
         universeData.forEach(s => {
+            if (!s.clean_ticker && s.ticker) s.clean_ticker = s.ticker;
+            if (s['Perf.W'] === undefined && s.perf_w !== undefined) s['Perf.W'] = s.perf_w;
+            if (s['Perf.1M'] === undefined && s.perf_m !== undefined) s['Perf.1M'] = s.perf_m;
+            if (s['Perf.3M'] === undefined && s.perf_3m !== undefined) s['Perf.3M'] = s.perf_3m;
+            if (s.market_cap_basic === undefined && s.mkt_cap_cr !== undefined) s.market_cap_basic = s.mkt_cap_cr * 1e7;
             s.sector = mapTradingViewToNSESector(s.sector, s.industry, s.clean_ticker || s.ticker, s.description || s.name);
         });
 
@@ -5933,15 +5945,12 @@ function renderTable() {
                         <div class="symbol-cell sp-symbol-cell">
                             <div class="sp-ticker-stack">
                                 <div style="display:flex;align-items:center;flex-wrap:nowrap;gap:2px;">
-                                    <span class="ticker-box sp-ticker-sym" onclick="event.stopPropagation(); openTradingView('${stock.clean_ticker}')" title="Open ${escapeHtml(stock.clean_ticker)} Chart">${escapeHtml(stock.clean_ticker)}</span>
+                                    <span class="ticker-box sp-ticker-sym" title="Open ${escapeHtml(stock.clean_ticker)} in MomentumCharts (new tab)">${escapeHtml(stock.clean_ticker)}</span>
                                     ${window.NseRisk ? window.NseRisk.renderInlineTags(stock.clean_ticker, { maxTags: 2 }) : ''}
                                 </div>
                                 ${sublineHtml}
                             </div>
                             <div class="sp-row-actions">
-                                <button class="btn-add-watchlist-table" onclick="event.stopPropagation(); openTradingView('${stock.clean_ticker}')" title="Open Chart">
-                                    <i data-lucide="external-link" style="width: 13px; height: 13px;"></i>
-                                </button>
                                 <button class="btn-add-watchlist-table" onclick="event.stopPropagation(); addToWatchlist('${stock.clean_ticker}', event)" title="Add to Watchlist">
                                     <i data-lucide="plus" style="width: 13px; height: 13px;"></i>
                                 </button>
@@ -6503,6 +6512,129 @@ function openExternalTradingViewTab(ticker) {
     }
 }
 window.openExternalTradingViewTab = openExternalTradingViewTab;
+
+// Universal ticker launch: ALWAYS opens in-app MomentumCharts in a new tab (bypasses TV External toggle)
+const NON_TICKER_SYMBOL_STOPWORDS = new Set([
+    'NIFTY', 'NIFTY50', 'BANKNIFTY', 'NIFTYBANK', 'SENSEX', 'FINNIFTY', 'MIDCPNIFTY',
+    'INDIAVIX', 'VIX', 'LOADING', 'SCANNING', 'TOTAL', 'AVERAGE', 'NONE', 'SYMBOL',
+    'TICKER', 'STOCK', 'SECTOR', 'NSE', 'BSE', 'SME', 'MTF', 'ASM', 'GSM', 'ESM', 'ALL'
+]);
+
+function normalizeCompanyTicker(raw) {
+    if (!raw) return '';
+    let sym = String(raw).trim().toUpperCase();
+    sym = sym.split(/[\s·•|]+/)[0] || '';
+    sym = sym.replace(/^(NSE|BSE):/i, '').replace(/\.(NS|BO)$/i, '').replace(/[^A-Z0-9&-]/g, '');
+    if (sym.length < 2 || sym.length > 18) return '';
+    if (!/^[A-Z]/.test(sym)) return '';
+    if (NON_TICKER_SYMBOL_STOPWORDS.has(sym)) return '';
+    return sym;
+}
+window.normalizeCompanyTicker = normalizeCompanyTicker;
+
+function openTickerChartNewTab(ticker) {
+    const cleanTicker = normalizeCompanyTicker(ticker);
+    if (!cleanTicker) return false;
+    if (typeof window.openMomentumChart === 'function') {
+        window.openMomentumChart(cleanTicker, { newTab: true, sameTab: false });
+        return true;
+    }
+    if (typeof window.purgeBloatedAppCookies === 'function') {
+        window.purgeBloatedAppCookies();
+    }
+    const targetUrl = `/dashboard?view=charts&symbol=${encodeURIComponent(cleanTicker)}`;
+    try {
+        const link = document.createElement('a');
+        link.href = targetUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    } catch (e) {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+    return true;
+}
+window.openTickerChartNewTab = openTickerChartNewTab;
+
+const UNIVERSAL_TICKER_SELECTOR = [
+    '.dc-sym-ticker',
+    '.dc-focus-sym',
+    '.dc-wl-sym',
+    '.sp-ticker-sym',
+    '.sp-chart-card-ticker',
+    '.ticker-box',
+    '.ticker-symbol',
+    '.bs2-sym-name',
+    '.mcs-sym-name',
+    '.myb2-sym-name',
+    '.ipo-sym-ticker',
+    '.idp-sym-ticker',
+    '.intraday-item-ticker',
+    '.sa-spot-sym',
+    '.sa-cell-sym',
+    '.rot-leader-sym',
+    '.ec-ticker-btn',
+    '.nd-ticker-btn',
+    '.nd-stock-sym',
+    '.eppf-symbol-text',
+    '.er-tip-sym',
+    '.rrg-insp-item-title > span:first-child',
+    '.rrg-matrix-sym',
+    '.wl-prune-sym',
+    '.wl-row-sym'
+].join(', ');
+
+function extractTickerFromEl(el) {
+    if (!el) return '';
+    const explicit = el.getAttribute('data-ticker') || el.getAttribute('data-symbol') || el.getAttribute('data-inspect-ticker') || el.getAttribute('data-brief-ticker') || el.getAttribute('data-ec-chart');
+    if (explicit) {
+        const norm = normalizeCompanyTicker(explicit);
+        if (norm) return norm;
+    }
+    let directText = '';
+    for (const node of el.childNodes) {
+        if (node.nodeType === 3 && node.nodeValue && node.nodeValue.trim()) {
+            directText = node.nodeValue.trim();
+            break;
+        }
+    }
+    return normalizeCompanyTicker(directText || el.textContent || '');
+}
+
+if (!window.__msUniversalTickerClickBound) {
+    window.__msUniversalTickerClickBound = true;
+    document.addEventListener('click', (ev) => {
+        const target = ev.target;
+        if (!target || typeof target.closest !== 'function') return;
+        const tickerEl = target.closest(UNIVERSAL_TICKER_SELECTOR);
+        if (!tickerEl) return;
+        // Never hijack internal MomentumCharts sidebar queue or legend (switches chart in-place)
+        if (tickerEl.closest('#view-charts .mc-wl-row, #view-charts .mc-legend, .mc-alert-row')) return;
+        if (tickerEl.closest('.sector-clickable-cell, .rrg-sig-tag, .er-tag')) return;
+        const sym = extractTickerFromEl(tickerEl);
+        if (!sym) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === 'function') {
+            ev.stopImmediatePropagation();
+        }
+        openTickerChartNewTab(sym);
+    }, true);
+
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter') return;
+        const target = ev.target;
+        if (!target || typeof target.matches !== 'function' || !target.matches(UNIVERSAL_TICKER_SELECTOR)) return;
+        if (target.closest('#view-charts .mc-wl-row, #view-charts .mc-legend')) return;
+        const sym = extractTickerFromEl(target);
+        if (!sym) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        openTickerChartNewTab(sym);
+    }, true);
+}
 
 function openTradingView(ticker, options = {}) {
     const opts = Object.assign({}, options);
@@ -15703,11 +15835,8 @@ function renderIntradayWorkspace(fromQuoteUpdate = false) {
 
             html += `
                 <div class="intraday-item" data-ticker="${sym}" data-widget="${widgetId}" data-vwap="${vwap}" data-gap="${gap}" data-open="${s.open || closePrice}" title="${liqTooltip}" onclick="openTradeDrawer('${sym}')">
-                    <button class="intraday-chart-btn" onclick="event.stopPropagation(); openTradingView('${sym}')" title="Open in MomentumCharts / TradingView">
-                        <i data-lucide="trending-up" style="width: 12px; height: 12px;"></i>
-                    </button>
                     <div class="intraday-ticker-col" style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px;">
-                        <span class="intraday-item-ticker" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.84rem; line-height: 1.1;">${sym}</span>
+                        <span class="intraday-item-ticker" title="Open ${sym} in MomentumCharts (new tab)" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.84rem; line-height: 1.1;">${sym}</span>
                         ${priceStr ? `<span class="intraday-item-ltp" style="font-size: 0.72rem; color: var(--color-text-muted); font-variant-numeric: tabular-nums; line-height: 1;">${priceStr}</span>` : ''}
                     </div>
                     <span class="intraday-item-change" style="font-size: 0.78rem; font-weight: 600; color: ${changeColor}; width: 62px; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums;">${changeSign}${change.toFixed(2)}%</span>
@@ -17020,9 +17149,6 @@ function renderJournal() {
                     ${m.canTrailToBE ? `<button type="button" class="journal-action-btn journal-action-btn--be" onclick="window.moveTradeStopToBreakeven('${trade.id}')" title="Move Active Stop to Breakeven (${fmtJournalPrice(m.entry)})">BE</button>` : ''}
                     <button type="button" class="journal-action-btn btn-edit" onclick="window.openEditTradeModal('${trade.id}')" title="Manage / Partial Exit / Edit">
                         <i data-lucide="sliders" style="width: 12px; height: 12px;"></i>
-                    </button>
-                    <button type="button" class="journal-action-btn" onclick="window.openWatchlistStockInChart('${trade.ticker}')" title="Open Chart">
-                        <i data-lucide="line-chart" style="width: 12px; height: 12px;"></i>
                     </button>
                     <button type="button" class="journal-action-btn btn-delete" onclick="window.removeTradeFromJournal('${trade.id}')" title="Remove Entry">
                         <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i>
@@ -23715,7 +23841,6 @@ function renderEPListingsTable() {
                 </td>
                 <td class="text-center" style="white-space: nowrap;">
                     <button class="ep-action-btn" onclick="openEPDetailModal('${item.symbol}')">Details</button>
-                    <button class="ep-action-btn" onclick="openTradingView('${item.symbol}.NS')">Chart</button>
                 </td>
             </tr>
         `;
@@ -27018,14 +27143,8 @@ function renderBullSnortPerformanceTable(picks) {
             <tr data-ticker="${escapeBspfHtml(p.symbol)}" style="cursor: pointer;" onclick="if(!event.target.closest('button') && !event.target.closest('a')) window.openBullSnortAnalysis('${symJs}', '${dateJs}')">
                 <td class="text-left" data-column="ticker">
                     <div style="display: flex; align-items: center; gap: 5px;">
-                        <span class="ticker-symbol" style="font-weight: 700; color: var(--text-institutional-primary, #f8fafc); font-size: 0.84rem;">${escapeBspfHtml(p.symbol)}</span>
+                        <span class="ticker-symbol" title="Open ${escapeBspfHtml(p.symbol)} in MomentumCharts (new tab)" style="font-weight: 700; color: var(--text-institutional-primary, #f8fafc); font-size: 0.84rem;">${escapeBspfHtml(p.symbol)}</span>
                         ${p.is_sme ? `<span style="font-size: 0.62rem; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3);" title="NSE Emerge / SME">SME</span>` : ''}
-                        <button type="button" onclick="event.stopPropagation(); window.openBullSnortAnalysis('${symJs}', '${dateJs}')" style="background: transparent; border: none; padding: 0; cursor: pointer; color: var(--color-text-muted); display: inline-flex; align-items: center;" title="Open Chart & Entry Analysis">
-                            <i data-lucide="bar-chart-2" style="width: 12px; height: 12px;"></i>
-                        </button>
-                        <a href="https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(p.symbol || '')}" target="_blank" onclick="event.stopPropagation();" style="color: var(--color-text-muted); display: inline-flex; align-items: center;" title="TradingView">
-                            <i data-lucide="external-link" style="width: 11px; height: 11px;"></i>
-                        </a>
                     </div>
                     <div class="bspf-submeta" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${escapeBspfHtml(metaSubLine)}</div>
                 </td>
@@ -27065,7 +27184,6 @@ function renderBullSnortPerformanceTable(picks) {
                 <td class="text-center" onclick="event.stopPropagation();">
                     <div style="display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
                         <button type="button" class="ep-action-btn" onclick="event.stopPropagation(); window.openBullSnortAiModal('${symJs}', '${dateJs}')" style="color: #c084fc !important; border-color: rgba(168, 85, 247, 0.3) !important;" title="Gemini AI Bull Snort Thesis">AI</button>
-                        <button type="button" class="ep-action-btn" onclick="event.stopPropagation(); window.openBullSnortAnalysis('${symJs}', '${dateJs}')" title="View 150-Day Chart & Historical Entry Analysis">Chart</button>
                     </div>
                 </td>
             </tr>
@@ -29393,10 +29511,7 @@ function drawMybTable() {
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;">
                         <div>
                             <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                <span class="ticker-box" style="cursor: pointer; font-weight: 700;" onclick="event.stopPropagation(); openTradingView('${item.symbol}.NS')">${item.symbol}</span>
-                                <button class="table-action-icon-btn" onclick="event.stopPropagation(); openTradingView('${item.symbol}.NS')" title="Open TradingView Chart">
-                                    <i data-lucide="external-link" style="width: 11px; height: 11px;"></i>
-                                </button>
+                                <span class="ticker-box" style="cursor: pointer; font-weight: 700;" title="Open ${item.symbol} in MomentumCharts (new tab)">${item.symbol}</span>
                                 <button class="table-action-icon-btn" onclick="event.stopPropagation(); addToWatchlist('${item.symbol}', event)" title="${inWatchlist ? 'Already in Watchlist' : 'Add to Watchlist'}" style="${inWatchlist ? 'color: #34d399; border-color: rgba(16, 185, 129, 0.4);' : ''}">
                                     <i data-lucide="${inWatchlist ? 'check' : 'plus'}" style="width: 11px; height: 11px;"></i>
                                 </button>
@@ -32068,14 +32183,8 @@ function renderEPPerformanceBody(tbody, picks) {
             <tr class="eppf-row transition-colors" data-ticker="${escapeEppfHtml(p.symbol)}" style="cursor: pointer;" onclick="if(typeof openEPDetailModal === 'function') openEPDetailModal('${escapeEppfHtml(p.symbol)}'); else window.openMCSDrawer('${escapeEppfHtml(p.symbol)}', '${escapeEppfHtml(p.exchange || 'NSE')}');">
                 <td data-column="ticker">
                     <div style="display: flex; align-items: center; gap: 5px;">
-                        <span class="ticker-symbol eppf-symbol-text">${escapeEppfHtml(p.symbol)}</span>
+                        <span class="ticker-symbol eppf-symbol-text" title="Open ${escapeEppfHtml(p.symbol)} in MomentumCharts (new tab)">${escapeEppfHtml(p.symbol)}</span>
                         ${p.is_sme ? `<span class="eppf-sme-badge" title="NSE Emerge / SME">SME</span>` : ''}
-                        <button type="button" onclick="event.stopPropagation(); window.openMCSDrawer('${escapeEppfHtml(p.symbol)}', '${escapeEppfHtml(p.exchange || 'NSE')}')" style="background: transparent; border: none; padding: 0; cursor: pointer; color: var(--color-text-muted); display: inline-flex; align-items: center;" title="Open Chart Drawer">
-                            <i data-lucide="bar-chart-2" style="width: 12px; height: 12px;"></i>
-                        </button>
-                        <a href="https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(p.symbol)}" target="_blank" onclick="event.stopPropagation();" style="color: var(--color-text-muted); display: inline-flex; align-items: center;" title="TradingView">
-                            <i data-lucide="external-link" style="width: 11px; height: 11px;"></i>
-                        </a>
                     </div>
                     <div class="eppf-submeta" style="max-width: 210px; overflow: hidden; text-overflow: ellipsis;" title="${escapeEppfHtml(metaSubLine)}">${escapeEppfHtml(metaSubLine)}</div>
                 </td>
@@ -34548,7 +34657,6 @@ document.addEventListener('keydown', (e) => {
                 qaSpan.className = 'astryx-row-quick-actions';
                 qaSpan.innerHTML = `
                     <button type="button" class="astryx-row-qa-btn qa-inspect" title="Inspect ${esc(ticker)} in Side Drawer (Shortcut: I)" onclick="event.stopPropagation(); window.openAstryxInspectorForRow('${esc(ticker)}', this);">ⓘ</button>
-                    <button type="button" class="astryx-row-qa-btn qa-chart" title="Open Chart for ${esc(ticker)} (Market-Hours Aware)" onclick="event.stopPropagation(); if(typeof openTradingView==='function') openTradingView('${esc(ticker)}.NS');">📈</button>
                     <button type="button" class="astryx-row-qa-btn qa-wl" title="Add ${esc(ticker)} to Watchlist (Shortcut: W)" onclick="event.stopPropagation(); if(typeof window.addToWatchlist==='function') window.addToWatchlist('${esc(ticker)}', event);">+</button>
                 `;
                 targetTd.appendChild(qaSpan);
@@ -34563,17 +34671,20 @@ document.addEventListener('keydown', (e) => {
         if (enhanceTimer || isEnhancingTables) return;
         enhanceTimer = window.setTimeout(() => {
             enhanceTimer = 0;
-            if (isEnhancingTables) return;
-            isEnhancingTables = true;
-            try {
-                const activeScope = document.querySelector('.workspace-view.active') || document;
-                ensureTableToolbarsAndCheckboxes();
-                decorateTableRowsWithQuickActions(activeScope);
-                enhanceInfoTips(activeScope);
-                upgradeEmptyAndLoadingTableStates(activeScope);
-            } finally {
-                isEnhancingTables = false;
-            }
+            if (isEnhancingTables || document.hidden) return;
+            window.requestAnimationFrame(() => {
+                if (isEnhancingTables) return;
+                isEnhancingTables = true;
+                try {
+                    const activeScope = document.querySelector('.workspace-view.active') || document;
+                    ensureTableToolbarsAndCheckboxes();
+                    decorateTableRowsWithQuickActions(activeScope);
+                    enhanceInfoTips(activeScope);
+                    upgradeEmptyAndLoadingTableStates(activeScope);
+                } finally {
+                    isEnhancingTables = false;
+                }
+            });
         }, 90);
     }
 

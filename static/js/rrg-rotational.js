@@ -505,7 +505,7 @@
               return `
                 <div class="rot-leader-row" data-rot-open-chart="${esc(st.ticker)}" title="Open ${esc(st.ticker)} in MomentumCharts">
                   <div>
-                    <span class="rot-leader-sym">${esc(st.ticker)}</span>
+                    <span class="rot-leader-sym" title="Open ${esc(st.ticker)} in MomentumCharts (new tab)">${esc(st.ticker)}</span>
                     <span class="rot-leader-sigs">${esc(badgesTxt)}</span>
                   </div>
                   <span class="rot-leader-perf ${hasPerf ? valCls(Number(st.perf_m)) : ''}">${perfTxt}</span>

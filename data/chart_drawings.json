@@ -124,7 +124,32 @@
           "updatedAt": 1797004629494
         }
       ],
-      "JYOTHYLAB": []
+      "JYOTHYLAB": [],
+      "TONBO": [
+        {
+          "type": "horizontalLine",
+          "points": [
+            {
+              "time": "2026-11-11",
+              "price": 1621.13
+            }
+          ],
+          "text": "",
+          "style": {
+            "color": "#38bdf8",
+            "lineWidth": 1,
+            "lineStyle": "solid",
+            "showPriceTag": true,
+            "labelAlign": "left",
+            "fontSize": 11
+          },
+          "id": "drw_1797844480592_fhdtrt",
+          "createdAt": 1797844480592,
+          "timeframe": "1d",
+          "visibility": "all",
+          "updatedAt": 1797844480592
+        }
+      ]
     }
   }
 }

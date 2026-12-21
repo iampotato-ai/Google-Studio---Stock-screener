@@ -1140,7 +1140,7 @@
                     <div class="sp-chart-card-head">
                         <div class="sp-chart-card-sym">
                             <input type="checkbox" class="sp-grid-chk" data-ticker="${esc(sym)}" ${isChk} aria-label="Select ${esc(sym)}">
-                            <span class="sp-chart-card-ticker">${esc(sym)}</span>
+                            <span class="sp-chart-card-ticker" title="Open ${esc(sym)} in MomentumCharts (new tab)">${esc(sym)}</span>
                         </div>
                         <div class="sp-chart-card-price">
                             <span style="color:var(--text-institutional-primary,#f1f5f9);">${esc(fmtPrice(stock.close))}</span>
@@ -1159,7 +1159,6 @@
                         </div>
                         <div class="sp-chart-card-actions">
                             <button type="button" class="sp-mini-icon-btn" data-grid-wl="${esc(sym)}" title="Add to Watchlist">+WL</button>
-                            <button type="button" class="sp-mini-icon-btn" data-grid-chart="${esc(sym)}" title="Open in MomentumCharts Pro">Chart</button>
                         </div>
                     </div>
                 </article>

@@ -147,32 +147,53 @@
 
     function getNseIntradayElapsedFraction() {
         try {
-            const now = new Date();
-            const istStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour12: false });
-            const parts = istStr.split(', ');
-            const dateParts = (parts[0] || '').split('/');
-            const timeParts = (parts[1] || '').split(':');
-            const yr = dateParts[2];
-            const mo = String(dateParts[0] || '').padStart(2, '0');
-            const da = String(dateParts[1] || '').padStart(2, '0');
-            const dateStr = `${yr}-${mo}-${da}`;
-            const hr = parseInt(timeParts[0], 10);
-            const mn = parseInt(timeParts[1], 10);
-            const dow = new Date(`${dateStr}T12:00:00+05:30`).getDay();
-            if (dow === 0 || dow === 6) return { isLive: false, dateStr, elapsedFrac: 1 };
-            const minsFromOpen = (hr * 60 + mn) - (9 * 60 + 15);
-            const totalMins = 375; // 09:15 -> 15:30 IST
-            if (minsFromOpen >= 10 && minsFromOpen < totalMins - 3) {
-                return {
-                    isLive: true,
-                    dateStr,
-                    elapsedFrac: Math.max(0.04, Math.min(0.99, minsFromOpen / totalMins))
-                };
+            // Compute IST cleanly via UTC+5:30 offset (avoids browser locale string parsing quirks)
+            const ist = new Date(Date.now() + 5.5 * 3600_000);
+            const dow = ist.getUTCDay();
+            const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+            const dateStr = ist.toISOString().slice(0, 10);
+            const isWeekday = dow >= 1 && dow <= 5;
+            const minsFromOpen = mins - 555; // 09:15 IST = 555 mins
+            const totalMins = 375;           // 09:15 -> 15:30 IST
+            if (!isWeekday || minsFromOpen < 10 || minsFromOpen >= totalMins - 3) {
+                return { isLive: false, dateStr, elapsedFrac: 1, elapsedMins: isWeekday ? Math.max(0, Math.min(totalMins, minsFromOpen)) : 375 };
             }
-            return { isLive: false, dateStr, elapsedFrac: 1 };
+            // U-shaped NSE cash session participation curve (heavier open/close, calmer midday)
+            const curve = [
+                [0, 0.0],
+                [30, 0.21],   // 09:45
+                [135, 0.45],  // 11:30
+                [285, 0.71],  // 14:00
+                [345, 0.86],  // 15:00
+                [375, 1.0]    // 15:30
+            ];
+            let frac = 1.0;
+            for (let i = 1; i < curve.length; i++) {
+                if (minsFromOpen <= curve[i][0]) {
+                    const [t0, v0] = curve[i - 1];
+                    const [t1, v1] = curve[i];
+                    frac = v0 + ((minsFromOpen - t0) / (t1 - t0)) * (v1 - v0);
+                    break;
+                }
+            }
+            return {
+                isLive: true,
+                dateStr,
+                elapsedFrac: Math.max(0.07, Math.min(0.99, frac)),
+                elapsedMins: minsFromOpen
+            };
         } catch (_) {
-            return { isLive: false, dateStr: '', elapsedFrac: 1 };
+            return { isLive: false, dateStr: '', elapsedFrac: 1, elapsedMins: 375 };
         }
+    }
+
+    function candleTimeToIstDateStr(t) {
+        if (typeof t === 'string') return t.slice(0, 10);
+        if (typeof t === 'number' && Number.isFinite(t)) {
+            const ms = t > 1e12 ? t : t * 1000;
+            return new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+        }
+        return '';
     }
 
     /**
@@ -458,7 +479,7 @@
             const session = getNseIntradayElapsedFraction();
             const last = candles[n - 1];
             const lastTime = last.time !== undefined ? last.time : last.date;
-            const lastDateStr = typeof lastTime === 'string' ? lastTime.slice(0, 10) : '';
+            const lastDateStr = candleTimeToIstDateStr(lastTime);
             const lastVol = vols[n - 1];
             if (session.isLive && lastDateStr === session.dateStr && lastVol > 0) {
                 const projVol = Math.round(lastVol / session.elapsedFrac);
@@ -688,6 +709,7 @@
         isLightTheme,
         getPalette,
         formatVolume,
+        getNseIntradayElapsedFraction,
         computeProfile,
         renderHudHtml,
         attachLightweightChart,

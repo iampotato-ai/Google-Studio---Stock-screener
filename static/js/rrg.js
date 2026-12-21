@@ -1555,7 +1555,6 @@
           </div>
           <div class="rrg-row-actions">
             <button type="button" class="rrg-row-act-btn" data-rrg-act="inspect-drawer" data-val="${escapeHtml(st.ticker)}">Inspect</button>
-            <button type="button" class="rrg-row-act-btn" data-rrg-act="open-chart" data-val="${escapeHtml(st.ticker)}">Chart</button>
           </div>
         </div>
       `
@@ -1645,8 +1644,7 @@
         const actionBtns = !it.isStock
           ? `<button type="button" class="rrg-row-act-btn" data-rrg-act="drill-sector" data-val="${escapeHtml(it.sector)}">Stocks</button>
              <button type="button" class="rrg-row-act-btn" data-rrg-act="open-screener" data-val="${escapeHtml(it.sector)}">Screener</button>`
-          : `<button type="button" class="rrg-row-act-btn" data-rrg-act="inspect-drawer" data-val="${escapeHtml(it.id)}">Inspect</button>
-             <button type="button" class="rrg-row-act-btn" data-rrg-act="open-chart" data-val="${escapeHtml(it.id)}">Chart</button>`;
+          : `<button type="button" class="rrg-row-act-btn" data-rrg-act="inspect-drawer" data-val="${escapeHtml(it.id)}">Inspect</button>`;
 
         return `
           <tr class="${isSel ? 'is-selected' : ''} ${isHidden ? 'is-hidden-trail' : ''}" data-rrg-row-id="${escapeHtml(it.id)}">
@@ -1659,7 +1657,7 @@
               <div class="rrg-table-entity" data-rrg-focus="${escapeHtml(it.id)}">
                 <span class="rrg-qdot" style="background:${color}; margin:0"></span>
                 <div>
-                  <span>${escapeHtml(it.name)}</span>
+                  <span${it.isStock ? ` class="rrg-matrix-sym" data-ticker="${escapeHtml(it.id)}" title="Open ${escapeHtml(it.name)} in MomentumCharts (new tab)"` : ''}>${escapeHtml(it.name)}</span>
                   ${it.isSweetSpot ? '<span class="rrg-sig-tag rrg-sig-sw" style="margin-left:5px">SW</span>' : ''}
                   ${it.isStock ? `<span class="rrg-table-entity-sub">${escapeHtml(it.sector)}${it.close ? ` · ₹${it.close.toFixed(1)}` : ''}</span>` : ''}
                 </div>

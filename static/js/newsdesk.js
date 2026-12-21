@@ -1125,7 +1125,7 @@
     contentEl.innerHTML = `
       <div class="nd-stock-header">
         <div>
-          <div class="nd-stock-sym nd-mono">${escHtml(s.symbol)}</div>
+          <div class="nd-stock-sym nd-mono" title="Open ${escHtml(s.symbol)} in MomentumCharts (new tab)">${escHtml(s.symbol)}</div>
           <div class="nd-stock-name">${escHtml(s.name !== s.symbol ? s.name : s.sector)} · ${escHtml(s.sector)}${s.rrgQuadrant ? ` · <span class="${quadColor}">RRG ${escHtml(s.rrgQuadrant)}</span>` : ''}</div>
         </div>
         <div style="text-align:right;">
@@ -1143,7 +1143,6 @@
         <button type="button" class="nd-btn-ghost ${s.inWatchlist ? 'is-active' : ''}" id="btn-nd-toggle-wl">
           ${s.inWatchlist ? '✓ Watchlist' : '+ Watchlist'}
         </button>
-        <button type="button" class="nd-btn-ghost" id="btn-nd-tv-chart">Chart</button>
       </div>
 
       <div class="nd-stock-metrics">

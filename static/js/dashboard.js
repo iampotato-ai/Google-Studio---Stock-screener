@@ -17,13 +17,15 @@
     lastPrices: {},
     data: null,
     convFilter: 'all', // 'all' | 'aplus' | 'multi' | 'earnings' | 'ep_bs' | 'news' | 'erisk' | 'watchlist'
-    convSort: 'score', // 'score' | 'change1d' | 'rs' | 'trust'
+    convSort: 'score', // 'score' | 'ai' | 'change1d' | 'rs' | 'trust'
     convSearch: '',
     convExpanded: false,
     railTab: 'news',   // 'news' | 'watchlist' | 'alerts'
     lastFetchTs: 0,
     partialRetryTimer: null,
     partialRetryCount: 0,
+    aiScoring: false,
+    autoSelectedAiSort: false,
   };
 
   window.dashboardSectorOverlay = window.dashboardSectorOverlay || {};
@@ -250,7 +252,22 @@
       return true;
     });
 
-    if (state.convSort === 'change1d') {
+    if (state.convSort === 'ai') {
+      list.sort((a, b) => {
+        const da = a.aiDecision?.status === 'scored' ? a.aiDecision : null;
+        const db = b.aiDecision?.status === 'scored' ? b.aiDecision : null;
+        if (Boolean(db) !== Boolean(da)) return Number(Boolean(db)) - Number(Boolean(da));
+        if (da && db) {
+          const sa = da.conviction?.score ?? -1;
+          const sb = db.conviction?.score ?? -1;
+          if (sb !== sa) return sb - sa;
+          const pa = da.aPlusProbability ?? -1;
+          const pb = db.aPlusProbability ?? -1;
+          if (pb !== pa) return pb - pa;
+        }
+        return (Number(b.convergenceScore) || 0) - (Number(a.convergenceScore) || 0);
+      });
+    } else if (state.convSort === 'change1d') {
       list.sort((a, b) => (Number(b.change1d) || -999) - (Number(a.change1d) || -999));
     } else if (state.convSort === 'rs') {
       list.sort((a, b) => (Number(b.rsRating) || -1) - (Number(a.rsRating) || -1));
@@ -335,7 +352,7 @@
     if (rows.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="6">
+          <td colspan="7">
             <div class="dc-empty">
               <span>No NSE stocks currently match this convergence filter.</span>
               <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.setConvergenceFilter('all')">Reset Filter</button>
@@ -434,7 +451,7 @@
 
       const topTags = [];
       if (item.isAPlus) {
-        topTags.push('<span class="dc-tag-aplus" data-tip-title="A+ Convergence Setup" data-tip-category="High Conviction" data-tip-meaning="3+ bullish engines aligned, Stage 2 uptrend, clean risk profile, and no quarterly results due within 5 days." data-tip-tone="bullish">A+</span>');
+        topTags.push('<span class="dc-tag-aplus" data-tip-title="A+ Convergence Setup" data-tip-category="Strict Shortlist" data-tip-meaning="5+ of 8 engines, Stage 2, active breakout/catalyst trigger, RS ≥85, within 8% of 52W high, and zero risk flags (capped at top 20)." data-tip-tone="bullish">A+</span>');
       }
       if (item.isNewToday) {
         topTags.push('<span class="dc-tag-new" data-tip-title="Fresh Trigger Today" data-tip-category="Fresh Signal" data-tip-meaning="Newly triggered in today\'s session across EP, Bull Snort, or high-impact Newsdesk feeds." data-tip-tone="bullish">NEW</span>');
@@ -444,12 +461,36 @@
         ? `<span class="dc-sym-thesis" data-tip-title="${sym} Signal Thesis" data-tip-meaning="${esc(item.thesis)}">${esc(item.thesis)}</span>`
         : `<span class="dc-sym-sub">${esc(item.sector || 'NSE Equity')}${item.rrgQuadrant && !item.engines?.rrgLeading ? ` · ${esc(item.rrgQuadrant)}` : ''}</span>`;
 
+      const aiGradeCls = (grade) => {
+        if (grade === 'A+') return 'is-aplus';
+        if (grade === 'A') return 'is-a';
+        if (grade === 'B') return 'is-b';
+        return 'is-pass';
+      };
+      const aiD = item.aiDecision;
+      let aiCellHtml = `<span class="dc-ai-empty" data-tip-title="Not AI-scored" data-tip-meaning="Click Score AI in Pre-Market Focus to evaluate shortlisted candidates with gemini-decision-2.">--</span>`;
+      if (aiD && aiD.status === 'scored' && aiD.grade) {
+        const pPct = aiD.aPlusProbability != null ? `${Math.round(aiD.aPlusProbability * 100)}%` : '--';
+        const archShort = aiD.archetype?.label || 'Mixed Setup';
+        const convStr = aiD.conviction?.score != null ? `${aiD.conviction.score.toFixed(1)}/4` : '--';
+        const tipMeaning = `Grade ${aiD.grade} · P(A+) ${pPct} · Conviction ${convStr} · ${archShort}. Click for full 5-part rubric breakdown.`;
+        aiCellHtml = `
+          <button type="button" class="dc-ai-cell-btn" onclick="event.stopPropagation(); window.dashboardCommand.openRubricModal('${sym}')"
+            data-tip-title="${sym} AI Decision" data-tip-meaning="${esc(tipMeaning)}">
+            <span class="dc-ai-grade ${aiGradeCls(aiD.grade)}">${esc(aiD.grade)}</span>
+            <span class="dc-ai-prob">${pPct}</span>
+            <span class="dc-sub-mono dc-ai-arch">${esc(archShort)}</span>
+          </button>`;
+      } else if (aiD && (aiD.status === 'error' || aiD.status === 'blocked')) {
+        aiCellHtml = `<span class="dc-ai-err" data-tip-title="AI Unavailable for ${sym}" data-tip-meaning="${esc(aiD.errorMessage || 'Could not evaluate this setup.')}">N/A</span>`;
+      }
+
       return `
         <tr onclick="window.dashboardCommand.openInspector('${sym}')" data-tip-title="Inspect ${sym}" data-tip-meaning="Click row to open ${sym} in the Stock Inspector Drawer with chart, fundamentals, and trade plan.">
           <td>
             <div class="dc-sym-cell">
               <div class="dc-sym-top">
-                <span class="dc-sym-ticker">${sym}</span>
+                <span class="dc-sym-ticker" data-tip-title="Open ${sym} Chart" data-tip-meaning="Open ${sym} in MomentumCharts in a new tab. Click anywhere else on the row to inspect.">${sym}</span>
                 ${topTags.join('')}
                 ${window.NseRisk ? window.NseRisk.renderInlineTags(sym, { maxTags: 1 }) : ''}
               </div>
@@ -463,6 +504,9 @@
             <div class="dc-conv-score ${scoreCls}" data-tip-title="Engine Confluence (${item.convergenceCount || 0}/${totalEng})" data-tip-meaning="${item.convergenceCount || 0} of ${totalEng} independent bullish engines active · Weighted conviction score ${item.convergenceScore ?? '--'} pts.">${item.convergenceCount || 0}/${totalEng}</div>
             <div class="dc-sub-mono">Pts ${item.convergenceScore ?? '--'}</div>
           </td>
+          <td class="is-num dc-ai-td">
+            ${aiCellHtml}
+          </td>
           <td class="is-num">
             <div class="dc-rs-val" data-tip-title="Relative Strength &amp; Trust" data-tip-meaning="${rsStr} percentile vs NSE universe · Data &amp; setup Trust ${trustVal != null ? `${trustVal}%` : 'not rated'}.">${rsStr}</div>
             <div class="${trustCls} dc-sub-mono">${trustStr}</div>
@@ -473,7 +517,6 @@
           </td>
           <td class="is-num" onclick="event.stopPropagation()">
             <div class="dc-row-actions">
-              <button type="button" class="dc-row-btn is-chart-btn" onclick="window.dashboardCommand.openConvergenceChart('${sym}')" data-tip-title="Open ${sym} Chart" data-tip-meaning="Launch ${sym} in MomentumCharts with the current filtered Radar queue loaded for J / K stepping.">Chart</button>
               <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.openTickerNews('${sym}')" data-tip-title="${sym} Newsdesk Catalysts" data-tip-meaning="Open Newsdesk filtered to corporate announcements, earnings, and news catalysts for ${sym}.">News</button>
               <button type="button" class="dc-row-btn ${wlCls}" onclick="window.dashboardCommand.addWatchlist('${sym}', event)" data-tip-title="${wlTipTitle}" data-tip-meaning="${wlTipMeaning}" data-tip-tone="${item.engines?.watchlist ? 'bullish' : 'neutral'}">${wlLabel}</button>
             </div>
@@ -589,6 +632,189 @@
     dst.classList.toggle('has-alerts', count > 0);
   }
 
+  function aiGradeToneClass(grade) {
+    if (grade === 'A+') return 'is-aplus';
+    if (grade === 'A') return 'is-a';
+    if (grade === 'B') return 'is-b';
+    return 'is-pass';
+  }
+
+  function renderAiStatusUi(aiStatus) {
+    const modeTag = document.getElementById('dc-focus-ai-badge');
+    const banner = document.getElementById('dc-focus-ai-banner');
+    const bannerTxt = document.getElementById('dc-focus-ai-banner-text');
+    const retryBtn = document.getElementById('dc-focus-ai-retry');
+    const rescoreBtn = document.getElementById('dc-focus-rescore-ai');
+    const rescoreLabel = document.getElementById('dc-focus-rescore-label');
+    const dot = document.getElementById('dc-focus-ai-dot');
+
+    const st = state.aiScoring ? 'running' : (aiStatus?.state || 'unscored');
+    const isAiActive = (st === 'ready' || st === 'partial') && Number(aiStatus?.scoredCount || 0) > 0;
+
+    if (modeTag) {
+      modeTag.hidden = false;
+      modeTag.classList.toggle('is-ai', isAiActive);
+      modeTag.classList.toggle('is-warn', st === 'unavailable' || st === 'unconfigured' || st === 'partial');
+      if (st === 'running') {
+        modeTag.textContent = 'Scoring…';
+      } else if (isAiActive) {
+        const ago = aiStatus?.evaluatedAt ? ` · ${relTime(aiStatus.evaluatedAt)}` : '';
+        modeTag.textContent = `AI Hybrid${ago}`;
+      } else if (st === 'unavailable' || st === 'unconfigured') {
+        modeTag.textContent = 'Rule-Based · AI Off';
+      } else {
+        modeTag.textContent = 'Rule-Based';
+      }
+    }
+
+    if (rescoreBtn) {
+      rescoreBtn.disabled = state.aiScoring;
+      rescoreBtn.classList.toggle('is-running', state.aiScoring);
+    }
+    if (dot) dot.classList.toggle('is-pulsing', state.aiScoring);
+    if (rescoreLabel) {
+      rescoreLabel.textContent = state.aiScoring
+        ? 'Scoring…'
+        : isAiActive
+          ? 'Re-score AI'
+          : 'Score AI';
+    }
+
+    if (banner && bannerTxt) {
+      let msg = '';
+      let tone = '';
+      let showRetry = false;
+      if (st === 'running') {
+        const n = aiStatus?.candidateCount || 35;
+        msg = `Evaluating up to ${n} shortlisted setups with gemini-decision-2…`;
+        tone = 'is-running';
+      } else if (st === 'unavailable' || st === 'unconfigured') {
+        msg = aiStatus?.message || 'AI scoring unavailable — showing rule-based shortlist.';
+        tone = 'is-warn';
+        showRetry = st === 'unavailable';
+      } else if (st === 'partial' && aiStatus?.message) {
+        msg = aiStatus.message;
+        tone = 'is-warn';
+        showRetry = true;
+      } else if (aiStatus?.staleCache && aiStatus?.message) {
+        msg = aiStatus.message;
+        tone = 'is-info';
+        showRetry = true;
+      } else if (st === 'unscored' && aiStatus?.message) {
+        msg = aiStatus.message;
+        tone = 'is-info';
+      }
+
+      if (msg) {
+        banner.hidden = false;
+        banner.className = `dc-ai-banner ${tone}`.trim();
+        bannerTxt.textContent = msg;
+        if (retryBtn) {
+          retryBtn.style.display = showRetry ? 'inline-flex' : 'none';
+          retryBtn.disabled = state.aiScoring;
+        }
+      } else {
+        banner.hidden = true;
+      }
+    }
+  }
+
+  function renderFocusBrief(focusBrief) {
+    const grid = document.getElementById('dc-focus-brief-grid');
+    const metaEl = document.getElementById('dc-focus-meta');
+    const badgeEl = document.getElementById('dc-focus-count-badge');
+    const filterBtn = document.getElementById('dc-focus-filter-aplus');
+    if (!grid) return;
+
+    const aiStatus = focusBrief?.aiStatus || state.data?.aiStatus || null;
+    renderAiStatusUi(aiStatus);
+
+    const isAiActive = focusBrief?.mode === 'ai_hybrid';
+    const items = Array.isArray(focusBrief?.items) ? focusBrief.items : [];
+    const aPlusCount = Number(focusBrief?.aPlusCount ?? state.data?.convergence?.counts?.aPlus ?? 0);
+    const aPlusCap = Number(focusBrief?.aPlusCap ?? state.data?.convergence?.counts?.aPlusCap ?? 20);
+    const ruleAPlusCount = Number(focusBrief?.ruleAPlusCount ?? state.data?.convergence?.counts?.ruleAPlus ?? aPlusCount);
+    const freshCount = Number(focusBrief?.freshCount ?? 0);
+
+    if (badgeEl) {
+      badgeEl.textContent = items.length ? `Top ${items.length}` : 'Top 5';
+    }
+    if (filterBtn) {
+      filterBtn.textContent = `View A+ (${aPlusCount})`;
+    }
+    if (metaEl) {
+      const capNote = aPlusCount >= aPlusCap ? ` (capped at ${aPlusCap})` : '';
+      const freshNote = freshCount > 0 ? ` · ${freshCount} fresh trigger${freshCount === 1 ? '' : 's'} today` : '';
+      if (isAiActive) {
+        metaEl.textContent = `${aPlusCount} AI-verified A+ from ${ruleAPlusCount} rule A+${capNote}${freshNote} · Sector-diversified conviction ranking`;
+      } else {
+        metaEl.textContent = `${aPlusCount} strict rule-based A+ setups${capNote}${freshNote} · Sector-diversified focus for today`;
+      }
+    }
+
+    if (!items.length) {
+      grid.innerHTML = '<div class="dc-focus-empty">No clean Stage 2 focus setups qualified in the current feed.</div>';
+      return;
+    }
+
+    grid.innerHTML = items.map((item, idx) => {
+      const sym = esc(item.symbol || '');
+      const chg = Number(item.change1d);
+      const chgValid = Number.isFinite(chg);
+      const chgCls = !chgValid ? 'dc-sent-neut' : chg > 0 ? 'dc-sent-bull' : chg < 0 ? 'dc-sent-bear' : 'dc-sent-neut';
+      const sectorTxt = esc(item.sector || 'NSE');
+      const triggerTxt = esc(item.triggerLabel || 'Stage 2');
+      const whyTxt = esc(item.whyLine || `${item.convergenceCount || 0}/${item.totalEngines || 8} eng`);
+      const priceStr = item.close != null ? `₹${fmtPrice(item.close)}` : '--';
+      const pctStr = chgValid ? fmtPct(chg) : '--';
+      const newTag = item.isNewToday ? '<span class="dc-tag-new">NEW</span>' : '';
+      const aPlusTag = item.isAPlus ? '<span class="dc-tag-aplus">A+</span>' : '';
+      const wlTag = item.isWatchlist ? '<span class="dc-focus-wl" title="Saved in Watchlist">WL</span>' : '';
+
+      const aiD = item.aiDecision;
+      let aiRowHtml = '';
+      if (aiD && aiD.status === 'scored' && aiD.grade) {
+        const pPct = aiD.aPlusProbability != null ? `${Math.round(aiD.aPlusProbability * 100)}%` : '--';
+        const convStr = aiD.conviction?.score != null ? `${aiD.conviction.score.toFixed(1)}/4` : '--';
+        aiRowHtml = `
+          <div class="dc-focus-ai-row" onclick="event.stopPropagation(); window.dashboardCommand.openRubricModal('${sym}')"
+            role="button" tabindex="0"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();window.dashboardCommand.openRubricModal('${sym}');}"
+            data-tip-title="${sym} AI Rubric" data-tip-meaning="Calibrated P(A+) ${pPct} · Conviction ${convStr}. Click for full 5-part breakdown.">
+            <span class="dc-ai-grade ${aiGradeToneClass(aiD.grade)}">${esc(aiD.grade)}</span>
+            <span class="dc-focus-ai-stat">P(A+) <strong>${pPct}</strong></span>
+            <span class="dc-focus-ai-stat">${convStr}</span>
+          </div>`;
+      }
+
+      return `
+        <article class="dc-focus-item" role="button" tabindex="0"
+          onclick="window.dashboardCommand.openInspector('${sym}')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.dashboardCommand.openInspector('${sym}');}"
+          data-tip-title="Inspect ${sym}" data-tip-meaning="${esc(item.name || sym)} · ${whyTxt}">
+          <div class="dc-focus-item-top">
+            <div class="dc-focus-sym-wrap">
+              <span class="dc-focus-rank">${idx + 1}</span>
+              <span class="dc-focus-sym" title="Open ${sym} in MomentumCharts (new tab)">${sym}</span>
+              ${aPlusTag}${newTag}${wlTag}
+            </div>
+            <span class="dc-focus-trigger">${triggerTxt}</span>
+          </div>
+          <div class="dc-focus-sector">${sectorTxt}</div>
+          <div class="dc-focus-price-row">
+            <span class="dc-focus-price">${priceStr}</span>
+            <span class="dc-focus-chg ${chgCls}">${pctStr}</span>
+          </div>
+          ${aiRowHtml}
+          <div class="dc-focus-why">${whyTxt}</div>
+          <div class="dc-focus-actions" onclick="event.stopPropagation()">
+            <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.openTickerNews('${sym}')">News</button>
+            ${aiD && aiD.status === 'scored' ? `<button type="button" class="dc-row-btn" onclick="window.dashboardCommand.openRubricModal('${sym}')">Rubric</button>` : ''}
+          </div>
+        </article>`;
+    }).join('');
+  }
+
   function renderSyncNote(syncStatus) {
     const el = document.getElementById('dc-conv-sync-note');
     if (!el) return;
@@ -602,10 +828,11 @@
   }
 
   /* ---------- 6. Data Fetching ---------- */
-  async function loadCommandCenter(force = false) {
+  async function loadCommandCenter(force = false, opts = {}) {
     if (state.loading) return;
+    const bypassCache = Boolean(force || opts?.bypassCache);
     const prevWasPartial = Boolean(state.data?.syncStatus?.isPartial);
-    if (!force && !prevWasPartial && state.loaded && Date.now() - state.lastFetchTs < 30_000) return;
+    if (!bypassCache && !prevWasPartial && state.loaded && Date.now() - state.lastFetchTs < 30_000) return;
     if (state.partialRetryTimer) {
       clearTimeout(state.partialRetryTimer);
       state.partialRetryTimer = null;
@@ -617,7 +844,10 @@
 
     try {
       const url = `/api/dashboard/command-center${force ? '?refresh=1' : ''}`;
-      const res = await fetch(url);
+      const fetchOpts = bypassCache
+        ? { cache: 'no-store', headers: { 'x-swr-bypass': '1' } }
+        : undefined;
+      const res = await fetch(url, fetchOpts);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!data || !data.success) throw new Error(data?.error || 'Invalid payload');
@@ -629,8 +859,22 @@
       // Publish Sector RRG + News Buzz overlay globally for Sector Heatmap
       window.dashboardSectorOverlay = data.sectorOverlay || {};
 
+      if (
+        !state.autoSelectedAiSort &&
+        (data.aiStatus?.state === 'ready' || data.aiStatus?.state === 'partial') &&
+        Number(data.aiStatus?.scoredCount || 0) > 0
+      ) {
+        state.autoSelectedAiSort = true;
+        const sortEl = document.getElementById('dc-conv-sort');
+        if (sortEl && state.convSort === 'score') {
+          state.convSort = 'ai';
+          sortEl.value = 'ai';
+        }
+      }
+
       renderSyncNote(data.syncStatus);
       renderBenchmarks(data.benchmarks || []);
+      renderFocusBrief(data.focusBrief || null);
       renderConvergenceCounts();
       renderConvergenceTable();
       renderHighImpactNews(data.highImpactNews || []);
@@ -646,7 +890,7 @@
           state.partialRetryCount += 1;
           state.partialRetryTimer = setTimeout(() => {
             state.partialRetryTimer = null;
-            loadCommandCenter(false);
+            loadCommandCenter(false, { bypassCache: true });
           }, 5000);
         }
       } else {
@@ -658,7 +902,7 @@
       if (tbody && !state.loaded) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="6">
+            <td colspan="7">
               <div class="dc-empty">
                 <span>Could not load signal convergence feed right now.</span>
                 <button type="button" class="dc-row-btn" onclick="window.dashboardCommand.refresh(true)">Retry</button>
@@ -670,6 +914,160 @@
       state.loading = false;
       if (refreshBtn) refreshBtn.classList.remove('is-loading');
     }
+  }
+
+  async function runAiScoring(force = false) {
+    if (state.aiScoring) return;
+    if (!state.loaded) {
+      await loadCommandCenter(false, { bypassCache: true });
+    }
+    state.aiScoring = true;
+    renderAiStatusUi(state.data?.aiStatus || null);
+
+    try {
+      const res = await fetch('/api/dashboard/command-center/ai-score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: Boolean(force) }),
+      });
+      const json = await res.json().catch(() => null);
+      if (json && json.aiStatus && state.data) {
+        state.data.aiStatus = json.aiStatus;
+        if (state.data.focusBrief) state.data.focusBrief.aiStatus = json.aiStatus;
+      }
+      if (res.ok && json?.success) {
+        state.lastFetchTs = 0;
+        await loadCommandCenter(false, { bypassCache: true });
+      } else {
+        if (typeof window.showToast === 'function') {
+          window.showToast(json?.error || json?.aiStatus?.message || 'AI scoring unavailable — keeping rule-based picks.', 'info');
+        }
+      }
+    } catch (err) {
+      if (state.data) {
+        state.data.aiStatus = {
+          ...(state.data.aiStatus || {}),
+          state: 'unavailable',
+          message: 'AI scoring request failed — showing rule-based shortlist.',
+        };
+        if (state.data.focusBrief) state.data.focusBrief.aiStatus = state.data.aiStatus;
+      }
+      if (typeof window.showToast === 'function') {
+        window.showToast('AI scoring unavailable — showing rule-based shortlist.', 'info');
+      }
+    } finally {
+      state.aiScoring = false;
+      renderAiStatusUi(state.data?.aiStatus || null);
+    }
+  }
+
+  function closeRubricModal() {
+    const modal = document.getElementById('dc-ai-rubric-modal');
+    if (modal) modal.hidden = true;
+  }
+
+  function openRubricModal(symbol) {
+    const clean = String(symbol || '').trim().toUpperCase();
+    const modal = document.getElementById('dc-ai-rubric-modal');
+    const titleEl = document.getElementById('dc-rubric-title');
+    const subEl = document.getElementById('dc-rubric-sub');
+    const bodyEl = document.getElementById('dc-rubric-body');
+    if (!modal || !bodyEl) return;
+    if (modal.parentElement !== document.body) {
+      document.body.appendChild(modal);
+    }
+
+    const focusHit = (state.data?.focusBrief?.items || []).find((i) => i.symbol === clean);
+    const convHit = (state.data?.convergence?.items || []).find((i) => i.symbol === clean);
+    const item = convHit || focusHit;
+    const d = item?.aiDecision || focusHit?.aiDecision;
+    if (!item || !d || d.status !== 'scored') return;
+
+    const pPct = (v) => (v != null && Number.isFinite(Number(v)) ? `${Math.round(Number(v) * 100)}%` : '--');
+    const archLabel = d.archetype?.label || 'Mixed Setup';
+    const convScore = d.conviction?.score != null ? `${d.conviction.score.toFixed(2)} / ${d.conviction.maxScore || 4}` : '--';
+    const cleanRiskPct = d.riskTrapProbability != null ? pPct(1 - d.riskTrapProbability) : '--';
+
+    if (titleEl) titleEl.textContent = `${clean} · AI Rubric Breakdown`;
+    if (subEl) {
+      const ts = d.evaluatedAt ? `Scored ${relTime(d.evaluatedAt)}` : 'Cached';
+      subEl.textContent = `gemini-decision-2 · ${archLabel} · ${ts} · ${d.aiQualifiedAPlus ? 'Verified A+' : 'Below A+ Gate'}`;
+    }
+
+    const metricRow = (label, valueText, pct01, toneCls) => `
+      <div class="dc-rubric-metric">
+        <div class="dc-rubric-metric-top">
+          <span>${esc(label)}</span>
+          <strong>${esc(valueText)}</strong>
+        </div>
+        <div class="dc-rubric-bar-track">
+          <div class="dc-rubric-bar-fill ${toneCls}" style="width:${Math.max(2, Math.min(100, Math.round((pct01 || 0) * 100)))}%"></div>
+        </div>
+      </div>`;
+
+    const convDistRows = Object.entries(d.conviction?.probabilities || {})
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([idx, prob]) => {
+        const rawLbl = String(d.conviction?.legend?.[idx] || `Level ${idx}`).split(':')[0];
+        return `
+          <div class="dc-rubric-dist-row">
+            <span class="dc-rubric-dist-lbl">${esc(idx)} · ${esc(rawLbl)}</span>
+            <div class="dc-rubric-bar-track"><div class="dc-rubric-bar-fill is-neutral" style="width:${Math.max(0, Math.min(100, Math.round(Number(prob) * 100)))}%"></div></div>
+            <span class="dc-rubric-dist-val">${pPct(prob)}</span>
+          </div>`;
+      }).join('');
+
+    const archLabelsMap = {
+      episodic_pivot: 'Episodic Pivot',
+      earnings_drift: 'Earnings Drift',
+      stage2_breakout: 'Stage 2 Breakout',
+      news_catalyst: 'Catalyst Thrust',
+      trend_continuation: 'Trend Pullback',
+      other: 'Mixed Setup',
+    };
+    const archRows = Object.entries(d.archetype?.probabilities || {})
+      .sort(([, a], [, b]) => Number(b) - Number(a))
+      .slice(0, 4)
+      .map(([k, prob]) => `
+        <div class="dc-rubric-dist-row">
+          <span class="dc-rubric-dist-lbl">${esc(archLabelsMap[k] || k)}</span>
+          <div class="dc-rubric-bar-track"><div class="dc-rubric-bar-fill is-accent" style="width:${Math.max(0, Math.min(100, Math.round(Number(prob) * 100)))}%"></div></div>
+          <span class="dc-rubric-dist-val">${pPct(prob)}</span>
+        </div>`).join('');
+
+    const headlinesHtml = Array.isArray(d.headlinesEvaluated) && d.headlinesEvaluated.length
+      ? `<div class="dc-rubric-section">
+          <div class="dc-rubric-sec-title">News Headlines Evaluated (${d.headlinesEvaluated.length})</div>
+          <ul class="dc-rubric-headlines">${d.headlinesEvaluated.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+        </div>`
+      : '';
+
+    bodyEl.innerHTML = `
+      <div class="dc-rubric-summary">
+        <span class="dc-ai-grade is-lg ${aiGradeToneClass(d.grade)}">${esc(d.grade || 'Pass')}</span>
+        <div class="dc-rubric-summary-meta">
+          <div>Conviction Score: <strong>${convScore}</strong></div>
+          <div>Archetype: <strong>${esc(archLabel)}</strong> (${pPct(d.archetype?.confidence)})</div>
+        </div>
+        <div class="dc-rubric-summary-meta is-right">
+          <div>Gate: <strong>${d.aiQualifiedAPlus ? 'Pass (A+)' : 'Filtered Out'}</strong></div>
+          <div>Rule A+: <strong>${item.ruleAPlus ? 'Yes' : 'No'}</strong></div>
+        </div>
+      </div>
+
+      <div class="dc-rubric-section">
+        <div class="dc-rubric-sec-title">Calibrated Rubric Gates</div>
+        ${metricRow('True Institutional A+ Probability', pPct(d.aPlusProbability), d.aPlusProbability, 'is-good')}
+        ${metricRow('Material Bullish Catalyst', pPct(d.catalystProbability), d.catalystProbability, 'is-accent')}
+        ${metricRow('Clean Setup (Low Trap/Headline Risk)', cleanRiskPct, d.riskTrapProbability != null ? 1 - d.riskTrapProbability : 0, (d.riskTrapProbability ?? 0) >= 0.5 ? 'is-risk' : 'is-good')}
+      </div>
+
+      ${convDistRows ? `<div class="dc-rubric-section"><div class="dc-rubric-sec-title">5-Level Conviction Distribution</div>${convDistRows}</div>` : ''}
+      ${archRows ? `<div class="dc-rubric-section"><div class="dc-rubric-sec-title">Setup Archetype Probabilities</div>${archRows}</div>` : ''}
+      ${headlinesHtml}
+    `;
+
+    modal.hidden = false;
   }
 
   /* ---------- 7. Cross-Workspace Actions ---------- */
@@ -756,6 +1154,12 @@
       hit.engines.watchlist = true;
       renderConvergenceTable();
     }
+    const focusItems = state.data?.focusBrief?.items || [];
+    const fHit = focusItems.find((i) => i.symbol === clean);
+    if (fHit) {
+      fHit.isWatchlist = true;
+      renderFocusBrief(state.data.focusBrief);
+    }
   }
 
   function getRadarFilterMeta() {
@@ -840,6 +1244,26 @@
     }
   }
 
+  function openFocusQueue(startSymbol) {
+    const focusItems = Array.isArray(state.data?.focusBrief?.items) ? state.data.focusBrief.items : [];
+    const source = focusItems.length ? focusItems : getFilteredConvergenceItems().slice(0, 5);
+    if (!source.length) return;
+    const cleanStart = startSymbol ? String(startSymbol).trim().toUpperCase() : source[0].symbol;
+    const queue = source.map((item) => ({
+      ticker: item.symbol,
+      close: Number(item.close || 0),
+      change_pct: Number(item.change1d || 0),
+      sector: item.sector || '',
+    }));
+    if (typeof window.loadMomentumChartQueue === 'function') {
+      window.loadMomentumChartQueue(queue, cleanStart);
+    } else if (typeof window.openMomentumChart === 'function') {
+      window.openMomentumChart(cleanStart, { sameTab: true });
+    } else if (typeof window.switchWorkspace === 'function') {
+      window.switchWorkspace('charts');
+    }
+  }
+
   function openConvergenceChart(startSymbol) {
     const filtered = getFilteredConvergenceItems().slice(0, 40);
     const cleanStart = startSymbol ? String(startSymbol).trim().toUpperCase() : (filtered[0]?.symbol || '');
@@ -895,6 +1319,35 @@
       });
     }
 
+    const focusOpenChartsBtn = document.getElementById('dc-focus-open-charts');
+    if (focusOpenChartsBtn) {
+      focusOpenChartsBtn.addEventListener('click', () => {
+        openFocusQueue(null);
+      });
+    }
+
+    const focusRescoreBtn = document.getElementById('dc-focus-rescore-ai');
+    if (focusRescoreBtn) {
+      focusRescoreBtn.addEventListener('click', () => {
+        runAiScoring(true);
+      });
+    }
+
+    const focusFilterAPlusBtn = document.getElementById('dc-focus-filter-aplus');
+    if (focusFilterAPlusBtn) {
+      focusFilterAPlusBtn.addEventListener('click', () => {
+        setConvergenceFilter('aplus');
+        const tableWrap = document.querySelector('.dc-conv-toolbar');
+        if (tableWrap && typeof tableWrap.scrollIntoView === 'function') {
+          tableWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeRubricModal();
+    });
+
     const reviewQueueBtn = document.getElementById('dc-conv-review-queue');
     if (reviewQueueBtn) {
       reviewQueueBtn.addEventListener('click', () => {
@@ -924,10 +1377,13 @@
 
     const refreshBtn = document.getElementById('dc-refresh-all-btn');
     if (refreshBtn) {
-      refreshBtn.addEventListener('click', () => {
-        loadCommandCenter(true);
+      refreshBtn.addEventListener('click', async () => {
+        await loadCommandCenter(true);
         if (typeof window.fetchLiveBreadth === 'function') {
           window.fetchLiveBreadth();
+        }
+        if (state.data?.aiStatus?.state !== 'unconfigured') {
+          runAiScoring(false);
         }
       });
     }
@@ -971,9 +1427,13 @@
   window.dashboardCommand = {
     refresh: (force) => loadCommandCenter(Boolean(force)),
     refreshBenchmarks: (force) => loadLiveBenchmarks(Boolean(force)),
+    runAiScoring: (force) => runAiScoring(Boolean(force)),
+    openRubricModal,
+    closeRubricModal,
     setConvergenceFilter,
     setRailTab,
     openInspector,
+    openFocusQueue,
     openConvergenceChart,
     saveConvergenceToWatchlist,
     openTradePlan,

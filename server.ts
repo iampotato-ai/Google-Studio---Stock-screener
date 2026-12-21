@@ -158,6 +158,14 @@ import {
   createRouteSwrMiddleware,
   scheduleStartupWarmup
 } from './src/utils/swrCache.js';
+import {
+  buildDecisionCandidates,
+  getCachedDecisionOverlay,
+  runAiDecisionBatch,
+  type CandidateNewsItem,
+  type DecisionCandidateInput,
+  type AiStockDecision
+} from './src/services/aiDecisionScorer.js';
 import { exec } from 'child_process';
 import cron from 'node-cron';
 import yahooFinanceModule from 'yahoo-finance2';
@@ -1223,8 +1231,12 @@ function getDashboardCssBundle() {
 app.get('/static/css/app-bundle.css', (req, res) => {
   try {
     const bundle = getDashboardCssBundle();
+    const hasVersion = Boolean(req.query && req.query.v);
     res.setHeader('Content-Type', 'text/css; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.setHeader(
+      'Cache-Control',
+      hasVersion ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate'
+    );
     res.setHeader('ETag', bundle.etag);
     res.setHeader('Vary', 'Accept-Encoding');
 
@@ -1361,8 +1373,12 @@ app.get('/static/js/:bundleName', (req, res, next) => {
   try {
     const bundle = getDashboardJsBundle(bundleName);
     if (!bundle) return next();
+    const hasVersion = Boolean(req.query && req.query.v);
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.setHeader(
+      'Cache-Control',
+      hasVersion ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate'
+    );
     res.setHeader('ETag', bundle.etag);
     res.setHeader('Vary', 'Accept-Encoding');
 
@@ -1406,6 +1422,10 @@ app.get('/static/archify-momentumscan.html', (req, res, next) => {
 
 // Serve static files
 app.use('/static', express.static(path.join(process.cwd(), 'static')));
+// Never let missing /static/* files fall through to the SPA HTML catch-all (avoids Unexpected token '<')
+app.use('/static', (_req, res) => {
+  return res.status(404).type('text/plain').send('Not found');
+});
 
 // Configure Nunjucks
 const env = nunjucks.configure('templates', {
@@ -1434,11 +1454,34 @@ function sendCachedTemplate(req: express.Request, res: express.Response, templat
   try {
     const fullPath = path.join(process.cwd(), 'templates', templateName);
     const st = fs.statSync(fullPath);
+    const bundleHashes: Record<string, string> = {};
+    if (templateName === 'index.html') {
+      try {
+        bundleHashes['app-bundle.css'] = getDashboardCssBundle().etag.replace(/"/g, '').slice(0, 10);
+      } catch {}
+      for (const name of Object.keys(DASHBOARD_JS_BUNDLES)) {
+        try {
+          const b = getDashboardJsBundle(name);
+          if (b) bundleHashes[name] = b.etag.replace(/"/g, '').slice(0, 10);
+        } catch {}
+      }
+    }
+    const bundleSig = Object.entries(bundleHashes).map(([k, v]) => `${k}:${v}`).join('|');
     const cacheKey = `${templateName}:${isProd ? 'prod' : 'dev'}`;
-    const sig = `${st.mtimeMs}:${st.size}:${isProd ? 'prod' : 'dev'}`;
+    const sig = `${st.mtimeMs}:${st.size}:${isProd ? 'prod' : 'dev'}:${bundleSig}`;
     let entry = renderedHtmlCache.get(cacheKey);
     if (!entry || entry.sig !== sig) {
-      const html = env.render(templateName, templateVars);
+      let html = env.render(templateName, templateVars);
+      if (templateName === 'index.html') {
+        if (bundleHashes['app-bundle.css']) {
+          html = html.replace(/(\/static\/css\/app-bundle\.css)\?v=[^"'&\s>]+/g, `$1?v=${bundleHashes['app-bundle.css']}`);
+        }
+        for (const [name, hash] of Object.entries(bundleHashes)) {
+          if (name === 'app-bundle.css') continue;
+          const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          html = html.replace(new RegExp(`(\\/static\\/js\\/${escaped})\\?v=[^"'&\\s>]+`, 'g'), `$1?v=${hash}`);
+        }
+      }
       const raw = Buffer.from(html, 'utf8');
       const gz = zlib.gzipSync(raw, { level: 6 });
       const etag = `"${crypto.createHash('md5').update(raw).digest('hex')}"`;
@@ -4649,9 +4692,19 @@ function projectCompactUniverseItem(u: any): Record<string, any> {
   const out: Record<string, any> = {};
   for (let i = 0; i < COMPACT_UNIVERSE_KEYS.length; i++) {
     const k = COMPACT_UNIVERSE_KEYS[i];
+    // Skip duplicate aliases when canonical lowercase field is already present (client re-hydrates them)
+    if (k === 'Perf.W' && out.perf_w !== undefined) continue;
+    if (k === 'Perf.1M' && out.perf_m !== undefined) continue;
+    if (k === 'Perf.3M' && out.perf_3m !== undefined) continue;
+    if (k === 'market_cap_basic' && out.mkt_cap_cr !== undefined) continue;
+    if (k === 'clean_ticker' && out.ticker === u[k]) continue;
     const v = u[k];
     if (v !== undefined && v !== null && v !== '') {
-      out[k] = v;
+      if (typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v)) {
+        out[k] = Math.round(v * 100) / 100;
+      } else {
+        out[k] = v;
+      }
     }
   }
   return out;
@@ -4882,7 +4935,8 @@ async function computeScreenerScanPayload(limit: number): Promise<any> {
     };
     const rawBuf = Buffer.from(JSON.stringify(scanPayload), 'utf8');
     const gzBuf = zlib.gzipSync(rawBuf, { level: 6 });
-    const wrapped = { payload: scanPayload, rawBuf, gzBuf };
+    const etag = `"${crypto.createHash('md5').update(rawBuf).digest('hex')}"`;
+    const wrapped = { payload: scanPayload, rawBuf, gzBuf, etag };
     screenerScanResponseCache.set(limit, { ts: Date.now(), payload: scanPayload });
     return wrapped;
 }
@@ -4903,6 +4957,13 @@ app.get(['/api/scan', '/api/v1/screener/scan'], async (req, res) => {
       { freshMs, staleMs: 1_800_000, force, shouldCache: (v) => Boolean(v && v.payload && v.payload.success && Array.isArray(v.payload.data)) }
     );
     res.setHeader('X-Cache-Status', status);
+    res.setHeader('Cache-Control', 'public, max-age=45, stale-while-revalidate=300');
+    if ((wrapped as any).etag) {
+      res.setHeader('ETag', (wrapped as any).etag);
+      if (!force && req.headers['if-none-match'] === (wrapped as any).etag) {
+        return res.status(304).end();
+      }
+    }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Vary', 'Accept-Encoding');
     if (String(req.headers['accept-encoding'] || '').includes('gzip') && wrapped.gzBuf) {
@@ -14298,7 +14359,7 @@ app.get(['/api/dashboard/benchmarks-live', '/api/v1/dashboard/benchmarks-live'],
   try {
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
     const benchmarks = await fetchDashboardBenchmarks(force);
-    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=120');
     return res.json({
       success: true,
       benchmarks,
@@ -14308,6 +14369,12 @@ app.get(['/api/dashboard/benchmarks-live', '/api/v1/dashboard/benchmarks-live'],
     return res.status(500).json({ success: false, error: err?.message || 'Failed to fetch live NSE benchmarks' });
   }
 });
+
+let latestAiDecisionSnapshot: {
+  candidates: DecisionCandidateInput[];
+  ruleAPlusCount: number;
+  ts: number;
+} | null = null;
 
 app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], async (req, res) => {
   try {
@@ -14346,30 +14413,32 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
     const indiaClustered = clusterEnrichedArticles(indiaArticles);
     const brief = buildSessionBrief(allEnriched, indiaClustered, ctx, nowMs);
 
-    // Build per-symbol latest high-impact catalyst map (last 72h preferred)
-    const symbolNewsMap = new Map<string, {
-      id: string;
-      title: string;
-      catalystType: string;
-      sentiment: string;
-      impactScore: number;
-      pubDate: string;
-      sourceName: string;
-    }>();
+    // Build per-symbol latest high-impact catalyst map (last 72h preferred) + up to 3 headlines for AI rubric
+    const symbolNewsMap = new Map<string, CandidateNewsItem>();
+    const symbolNewsListMap = new Map<string, CandidateNewsItem[]>();
     for (const item of indiaClustered) {
       for (const sym of item.companies || []) {
         if (!sym || sym === 'NIFTY' || sym === 'SENSEX' || sym === 'BANKNIFTY') continue;
+        const entry: CandidateNewsItem = {
+          id: item.id,
+          title: item.title,
+          catalystType: item.catalystType,
+          sentiment: item.sentiment,
+          impactScore: item.impactScore,
+          pubDate: item.pubDate,
+          sourceName: item.source?.name || 'News'
+        };
         const existing = symbolNewsMap.get(sym);
         if (!existing || item.impactScore > existing.impactScore) {
-          symbolNewsMap.set(sym, {
-            id: item.id,
-            title: item.title,
-            catalystType: item.catalystType,
-            sentiment: item.sentiment,
-            impactScore: item.impactScore,
-            pubDate: item.pubDate,
-            sourceName: item.source?.name || 'News'
-          });
+          symbolNewsMap.set(sym, entry);
+        }
+        let arr = symbolNewsListMap.get(sym);
+        if (!arr) {
+          arr = [];
+          symbolNewsListMap.set(sym, arr);
+        }
+        if (arr.length < 6 && !arr.some(x => x.id === entry.id || x.title === entry.title)) {
+          arr.push(entry);
         }
       }
     }
@@ -14738,13 +14807,23 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       if (upcomingEarningsDays !== null && upcomingEarningsDays <= 3) convergenceScore -= 8;
       convergenceScore = Math.max(0, Math.round(convergenceScore));
 
-      // A+ Setup qualification: 3+ bullish engines + Stage 2 + clean risk profile (no imminent earnings <= 5d, no bearish news, no ASM/GSM)
+      // Strict A+ Setup qualification (institutional shortlist, capped at top 20 after sorting):
+      // 5+ of 8 engines + Stage 2 + active breakout/catalyst trigger + RS >= 85 + within 8% of 52W high + zero risk flags
+      const hasActiveTrigger = Boolean(
+        engineFlags.ep ||
+        engineFlags.bullSnort ||
+        engineFlags.earningsMomentum ||
+        engineFlags.newsCatalyst
+      );
       const isAPlus = Boolean(
-        alphaEngineCount >= 3 &&
+        alphaEngineCount >= 5 &&
         stageNum === 2 &&
-        !isBearishNews &&
-        !surveillanceRisk &&
-        !(upcomingEarningsDays !== null && upcomingEarningsDays <= 5)
+        hasActiveTrigger &&
+        rsRating != null &&
+        rsRating >= 85 &&
+        pctFrom52wHigh != null &&
+        pctFrom52wHigh >= -8 &&
+        !risks.hasRisk
       );
 
       // Freshness ("New Today"): fresh EP/BS scan date, <24h catalyst news, or Day-0..2 earnings reaction
@@ -14817,8 +14896,80 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       if (Number(b.isAPlus) !== Number(a.isAPlus)) return Number(b.isAPlus) - Number(a.isAPlus);
       if (b.convergenceCount !== a.convergenceCount) return b.convergenceCount - a.convergenceCount;
       if (b.convergenceScore !== a.convergenceScore) return b.convergenceScore - a.convergenceScore;
+      if ((b.rsRating || 0) !== (a.rsRating || 0)) return (b.rsRating || 0) - (a.rsRating || 0);
+      if ((b.trustScore || 0) !== (a.trustScore || 0)) return (b.trustScore || 0) - (a.trustScore || 0);
       return Math.abs(b.change1d || 0) - Math.abs(a.change1d || 0);
     });
+
+    // Enforce deterministic daily shortlist cap (<= 20 A+ setups) before AI gating
+    const A_PLUS_DAILY_CAP = 20;
+    let rawAPlusQualified = 0;
+    let keptAPlus = 0;
+    for (const item of convergenceItems) {
+      (item as any).ruleAPlus = false;
+      (item as any).aiDecision = null;
+      if (!item.isAPlus) continue;
+      rawAPlusQualified += 1;
+      if (keptAPlus < A_PLUS_DAILY_CAP) {
+        keptAPlus += 1;
+        (item as any).ruleAPlus = true;
+      } else {
+        item.isAPlus = false;
+      }
+    }
+
+    // Build focused shortlist (up to 35 clean candidates) & overlay cached gemini-decision-2 scores (zero API calls on load)
+    const aiCandidates = buildDecisionCandidates(convergenceItems, symbolNewsListMap, nowMs);
+    latestAiDecisionSnapshot = {
+      candidates: aiCandidates,
+      ruleAPlusCount: keptAPlus,
+      ts: nowMs
+    };
+    const aiOverlay = getCachedDecisionOverlay(aiCandidates, keptAPlus);
+    const aiActive = (aiOverlay.status.state === 'ready' || aiOverlay.status.state === 'partial') && aiOverlay.status.scoredCount > 0;
+
+    if (aiActive) {
+      for (const item of convergenceItems) {
+        const d: AiStockDecision | undefined = aiOverlay.decisions[item.symbol];
+        if (d) {
+          (item as any).aiDecision = d;
+          if (d.status === 'scored') {
+            item.isAPlus = Boolean(d.aiQualifiedAPlus);
+          } else {
+            item.isAPlus = Boolean((item as any).ruleAPlus);
+          }
+        } else {
+          item.isAPlus = false;
+        }
+      }
+
+      convergenceItems.sort((a, b) => {
+        if (Number(b.isAPlus) !== Number(a.isAPlus)) return Number(b.isAPlus) - Number(a.isAPlus);
+        const da: AiStockDecision | null = (a as any).aiDecision || null;
+        const db: AiStockDecision | null = (b as any).aiDecision || null;
+        const sa = da?.status === 'scored' ? (da.conviction?.score ?? -1) : -1;
+        const sb = db?.status === 'scored' ? (db.conviction?.score ?? -1) : -1;
+        if (sb !== sa) return sb - sa;
+        const pa = da?.status === 'scored' ? (da.aPlusProbability ?? -1) : -1;
+        const pb = db?.status === 'scored' ? (db.aPlusProbability ?? -1) : -1;
+        if (pb !== pa) return pb - pa;
+        if (b.convergenceCount !== a.convergenceCount) return b.convergenceCount - a.convergenceCount;
+        if (b.convergenceScore !== a.convergenceScore) return b.convergenceScore - a.convergenceScore;
+        if ((b.rsRating || 0) !== (a.rsRating || 0)) return (b.rsRating || 0) - (a.rsRating || 0);
+        return Math.abs(b.change1d || 0) - Math.abs(a.change1d || 0);
+      });
+
+      let keptAiAPlus = 0;
+      for (const item of convergenceItems) {
+        if (!item.isAPlus) continue;
+        if (keptAiAPlus < A_PLUS_DAILY_CAP) {
+          keptAiAPlus += 1;
+        } else {
+          item.isAPlus = false;
+        }
+      }
+      aiOverlay.status.aiAPlusCount = keptAiAPlus;
+    }
 
     // Keep full qualifying convergence set (capped generously at 320) and preserve A+, Watchlist, News, Post-Earnings & Earnings-Risk matches
     let topConvergence = convergenceItems.slice(0, 320);
@@ -14826,7 +14977,7 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       const includedSyms = new Set(topConvergence.map(x => x.symbol));
       for (const item of convergenceItems.slice(320)) {
         if (
-          (item.isAPlus || item.engines.watchlist || item.engines.newsCatalyst || item.engines.earningsMomentum || item.risks?.upcomingEarningsRisk7d) &&
+          (item.isAPlus || (item as any).ruleAPlus || item.engines.watchlist || item.engines.newsCatalyst || item.engines.earningsMomentum || item.risks?.upcomingEarningsRisk7d) &&
           !includedSyms.has(item.symbol)
         ) {
           topConvergence.push(item);
@@ -14837,12 +14988,120 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
     const convergenceCounts = {
       all: topConvergence.length,
       aPlus: topConvergence.filter(x => x.isAPlus).length,
+      aPlusCap: A_PLUS_DAILY_CAP,
+      aPlusRawQualified: rawAPlusQualified,
+      ruleAPlus: keptAPlus,
+      aiScored: topConvergence.filter(x => (x as any).aiDecision?.status === 'scored').length,
       multiEngine: topConvergence.filter(x => x.convergenceCount >= 2).length,
       epBullSnort: topConvergence.filter(x => x.engines.ep || x.engines.bullSnort).length,
       postEarnings: topConvergence.filter(x => x.engines.earningsMomentum).length,
       newsCatalyst: topConvergence.filter(x => x.engines.newsCatalyst).length,
       earningsRisk: topConvergence.filter(x => x.risks?.upcomingEarningsRisk7d).length,
       watchlist: topConvergence.filter(x => x.engines.watchlist).length
+    };
+
+    // Pre-Market Top 5 Focus Brief (sector-diversified high-conviction shortlist)
+    const buildFocusTriggerLabel = (item: any): string => {
+      const archLabel = item.aiDecision?.status === 'scored' && item.aiDecision?.archetype?.label
+        ? item.aiDecision.archetype.label
+        : null;
+      if (archLabel) return archLabel;
+      const parts: string[] = [];
+      if (item.engines?.ep) parts.push('EP');
+      if (item.engines?.bullSnort) parts.push('Snort');
+      if (item.engines?.earningsMomentum) parts.push('Earn');
+      if (item.engines?.newsCatalyst) parts.push('News');
+      return parts.length > 0 ? parts.slice(0, 3).join(' + ') : 'Stage 2';
+    };
+
+    const buildFocusWhyLine = (item: any): string => {
+      const bits: string[] = [`${item.convergenceCount}/${item.totalEngines || 8} eng`];
+      if (item.rsRating != null) bits.push(`RS ${item.rsRating}`);
+      if (item.pctFrom52wHigh != null) {
+        const off = Number(item.pctFrom52wHigh);
+        bits.push(off >= -0.2 ? 'At 52W High' : `${off.toFixed(1)}% 52W`);
+      }
+      if (item.earningsReaction?.salesYoy != null) {
+        const sy = Math.round(Number(item.earningsReaction.salesYoy));
+        bits.push(`Rev ${sy >= 0 ? '+' : ''}${sy}%`);
+      } else if (item.trustScore != null && item.trustScore >= 75) {
+        bits.push(`Trust ${item.trustScore}%`);
+      } else if (item.rrgQuadrant) {
+        bits.push(item.rrgQuadrant);
+      }
+      return bits.slice(0, 4).join(' · ');
+    };
+
+    const focusScore = (x: any): number => {
+      if (aiActive && x.aiDecision?.status === 'scored') {
+        const conv = x.aiDecision.conviction?.score ?? 0;
+        const p = x.aiDecision.aPlusProbability ?? 0;
+        const risk = x.aiDecision.riskTrapProbability ?? 0;
+        return conv * 30 + p * 40 - risk * 15 + (x.isNewToday ? 4 : 0);
+      }
+      return (x.isNewToday ? 12 : 0) + x.convergenceScore + (x.rsRating || 0) * 0.35;
+    };
+
+    const aPlusPool = topConvergence
+      .filter(x => x.isAPlus)
+      .sort((a, b) => focusScore(b) - focusScore(a));
+    const focusFallbackPool = topConvergence
+      .filter(x => !x.isAPlus && !x.risks?.hasRisk && x.stage === 2 && x.convergenceCount >= 3)
+      .sort((a, b) => focusScore(b) - focusScore(a));
+
+    const focusPicked: any[] = [];
+    const focusUsedSyms = new Set<string>();
+    const focusSectorCount = new Map<string, number>();
+
+    const pickFromPool = (pool: any[], maxPerSector: number) => {
+      for (const item of pool) {
+        if (focusPicked.length >= 5) break;
+        if (focusUsedSyms.has(item.symbol)) continue;
+        const secKey = String(item.sector || 'NSE Equity').trim().toLowerCase();
+        const cnt = focusSectorCount.get(secKey) || 0;
+        if (cnt >= maxPerSector) continue;
+        focusPicked.push(item);
+        focusUsedSyms.add(item.symbol);
+        focusSectorCount.set(secKey, cnt + 1);
+      }
+    };
+
+    pickFromPool(aPlusPool, 1);
+    if (focusPicked.length < 5) pickFromPool(aPlusPool, 2);
+    if (focusPicked.length < 5) pickFromPool(aPlusPool, 5);
+    if (focusPicked.length < 5) pickFromPool(focusFallbackPool, 1);
+    if (focusPicked.length < 5) pickFromPool(focusFallbackPool, 5);
+
+    const focusBrief = {
+      generatedAt: new Date(nowMs).toISOString(),
+      mode: aiActive ? 'ai_hybrid' : 'rule_based',
+      aiStatus: aiOverlay.status,
+      aPlusCount: convergenceCounts.aPlus,
+      aPlusCap: A_PLUS_DAILY_CAP,
+      aPlusRawQualified: rawAPlusQualified,
+      ruleAPlusCount: keptAPlus,
+      freshCount: aPlusPool.filter(x => x.isNewToday).length,
+      items: focusPicked.map(x => ({
+        symbol: x.symbol,
+        name: x.name,
+        sector: x.sector,
+        close: x.close,
+        change1d: x.change1d,
+        perf1w: x.perf1w,
+        rsRating: x.rsRating,
+        trustScore: x.trustScore,
+        pctFrom52wHigh: x.pctFrom52wHigh,
+        convergenceCount: x.convergenceCount,
+        totalEngines: x.totalEngines || 8,
+        convergenceScore: x.convergenceScore,
+        isAPlus: Boolean(x.isAPlus),
+        ruleAPlus: Boolean((x as any).ruleAPlus),
+        isNewToday: Boolean(x.isNewToday),
+        isWatchlist: Boolean(x.engines?.watchlist),
+        triggerLabel: buildFocusTriggerLabel(x),
+        whyLine: buildFocusWhyLine(x),
+        aiDecision: (x as any).aiDecision || null
+      }))
     };
 
     // High-Impact NSE News for Right Command Rail
@@ -14930,7 +15189,9 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       success: true,
       generatedAt: new Date(nowMs).toISOString(),
       syncStatus,
+      aiStatus: aiOverlay.status,
       benchmarks,
+      focusBrief,
       convergence: {
         counts: convergenceCounts,
         items: topConvergence
@@ -14982,6 +15243,40 @@ app.get(['/api/dashboard/command-center', '/api/v1/dashboard/command-center'], a
       return res.json(dashboardCommandCenterLkg.data);
     }
     res.status(500).json({ success: false, error: err?.message || String(err) });
+  }
+});
+
+// On-demand gemini-decision-2 scoring for Dashboard Pre-Market Focus & A+ Setups
+app.post(['/api/dashboard/command-center/ai-score', '/api/v1/dashboard/command-center/ai-score'], async (req, res) => {
+  try {
+    const force = Boolean(req.body?.force || req.query.force === '1' || req.query.force === 'true');
+    if (!latestAiDecisionSnapshot || latestAiDecisionSnapshot.candidates.length === 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'Dashboard snapshot is not loaded yet. Refresh the dashboard and try again.'
+      });
+    }
+
+    const { candidates, ruleAPlusCount } = latestAiDecisionSnapshot;
+    const result = await runAiDecisionBatch(candidates, ruleAPlusCount, { force });
+
+    if (result.status.scoredCount > 0) {
+      dashboardCommandCenterCache = null;
+      dashboardCommandCenterLkg = null;
+      apiSwrCache.invalidate('route:dashboard:*');
+    }
+
+    return res.status(result.httpStatus).json({
+      success: result.status.scoredCount > 0,
+      aiStatus: result.status,
+      error: result.status.scoredCount === 0 ? (result.status.message || 'AI scoring unavailable.') : null
+    });
+  } catch (err: any) {
+    console.warn('[Dashboard AI Score] Error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'AI scoring failed unexpectedly.'
+    });
   }
 });
 
@@ -25750,7 +26045,15 @@ app.get(['/api/ep/leaders', '/api/v1/ep/leaders'], async (req, res) => {
             return res.status(404).json({ leaders: [], sectors: [], error: "EP leaders report not found." });
         }
         
-        const rawLeaders = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+        const reportStat = fs.statSync(reportPath);
+        const cacheRef: any = (globalThis as any).__epLeadersReportCache;
+        let rawLeaders: any[];
+        if (cacheRef && cacheRef.mtimeMs === reportStat.mtimeMs && cacheRef.size === reportStat.size) {
+            rawLeaders = cacheRef.data;
+        } else {
+            rawLeaders = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            (globalThis as any).__epLeadersReportCache = { mtimeMs: reportStat.mtimeMs, size: reportStat.size, data: rawLeaders };
+        }
         const sectorMap = await getSymbolSectorMap();
         const universe = await getUniverseCached().catch(() => []);
         const mktCapMap = {};

@@ -324,7 +324,7 @@
           '<td>' +
             '<div class="ec-stock-cell">' +
               '<div class="ec-stock-top">' +
-                '<button type="button" class="ec-ticker-btn" data-ec-chart="' + escHtml(r.s) + '">' + escHtml(r.s) + '</button>' +
+                '<button type="button" class="ec-ticker-btn" data-ec-chart="' + escHtml(r.s) + '" title="Open ' + escHtml(r.s) + ' in MomentumCharts (new tab)">' + escHtml(r.s) + '</button>' +
                 renderStockFlags(r, isSw, isWl) +
               '</div>' +
               '<div class="ec-stock-sub">' + escHtml(r.n) + ' · ' + escHtml(r.sec) + '</div>' +
@@ -349,7 +349,6 @@
           '<td class="ec-num">' + escHtml(fmtMcap(r.mc)) + '</td>' +
           '<td class="ec-act">' +
             '<button type="button" class="ec-row-btn ' + (isWl ? 'in-wl' : '') + '" data-ec-wl="' + escHtml(r.s) + '" title="' + (isWl ? 'Already in Watchlist' : 'Add to Watchlist') + '">' + (isWl ? 'In WL' : '+WL') + '</button>' +
-            '<button type="button" class="ec-row-btn" data-ec-chart="' + escHtml(r.s) + '" title="Open in MomentumCharts">Chart</button>' +
           '</td>' +
         '</tr>';
     }
@@ -422,7 +421,7 @@
           '<td>' +
             '<div class="ec-stock-cell">' +
               '<div class="ec-stock-top">' +
-                '<button type="button" class="ec-ticker-btn" data-ec-chart="' + escHtml(r.s) + '">' + escHtml(r.s) + '</button>' +
+                '<button type="button" class="ec-ticker-btn" data-ec-chart="' + escHtml(r.s) + '" title="Open ' + escHtml(r.s) + ' in MomentumCharts (new tab)">' + escHtml(r.s) + '</button>' +
                 renderStockFlags(r, isSw, isWl) +
               '</div>' +
               '<div class="ec-stock-sub">' + escHtml(r.n) + ' · ' + escHtml(r.sec) + '</div>' +
@@ -452,7 +451,6 @@
           '<td class="ec-num">' + dr20Html + '</td>' +
           '<td class="ec-act">' +
             '<button type="button" class="ec-row-btn ' + (isWl ? 'in-wl' : '') + '" data-ec-wl="' + escHtml(r.s) + '" title="' + (isWl ? 'Already in Watchlist' : 'Add to Watchlist') + '">' + (isWl ? 'In WL' : '+WL') + '</button>' +
-            '<button type="button" class="ec-row-btn" data-ec-chart="' + escHtml(r.s) + '" title="Open in MomentumCharts">Chart</button>' +
           '</td>' +
         '</tr>';
     }
