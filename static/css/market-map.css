@@ -3,21 +3,21 @@
    ========================================================================== */
 
 :root {
-  --mm-bg: #0b1018;
-  --mm-surface: #111827;
-  --mm-surface-2: #161f30;
-  --mm-border: rgba(148, 163, 184, 0.16);
-  --mm-border-strong: rgba(148, 163, 184, 0.28);
-  --mm-text: #f1f5f9;
-  --mm-text-dim: #94a3b8;
-  --mm-text-muted: #64748b;
-  --mm-accent: #38bdf8;
-  --mm-sector-bg: #0f1623;
-  --mm-sector-hdr-bg: #151e2e;
-  --mm-sector-hdr-hover: #1e293b;
-  --mm-tile-hairline: #090d14;
-  --mm-tooltip-bg: rgba(12, 18, 29, 0.97);
-  --mm-tooltip-border: rgba(148, 163, 184, 0.24);
+  --mm-bg: var(--surface-soft, var(--surface-canvas, #0b1f1c));
+  --mm-surface: var(--surface-elevated, #102b27);
+  --mm-surface-2: var(--surface-card, #14352f);
+  --mm-border: var(--border-hairline, rgba(143, 168, 155, 0.22));
+  --mm-border-strong: var(--border-strong, rgba(143, 168, 155, 0.34));
+  --mm-text: var(--text-institutional-primary, #e8efea);
+  --mm-text-dim: var(--text-institutional-secondary, #a7bdb2);
+  --mm-text-muted: var(--text-institutional-muted, #738d81);
+  --mm-accent: var(--accent-primary, #3ba08c);
+  --mm-sector-bg: var(--surface-canvas, #0b1f1c);
+  --mm-sector-hdr-bg: var(--surface-card, #14352f);
+  --mm-sector-hdr-hover: var(--surface-hover, rgba(30, 77, 69, 0.56));
+  --mm-tile-hairline: var(--surface-soft, #081715);
+  --mm-tooltip-bg: var(--surface-overlay, rgba(4, 12, 11, 0.94));
+  --mm-tooltip-border: var(--border-strong, rgba(143, 168, 155, 0.34));
   --mm-tooltip-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   --mm-pos: #22c55e;
   --mm-neg: #ef4444;
@@ -229,13 +229,13 @@ body[data-theme="light"],
 }
 
 .mm-action-btn-primary {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.45);
+  background: color-mix(in srgb, var(--mm-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--mm-accent) 45%, transparent);
   color: var(--mm-accent);
 }
 
 .mm-action-btn-primary:hover {
-  background: rgba(56, 189, 248, 0.22);
+  background: color-mix(in srgb, var(--mm-accent) 22%, transparent);
 }
 
 .mm-action-btn.is-loading i,
@@ -310,7 +310,7 @@ body[data-theme="light"],
 
 .mm-seg-btn:hover {
   color: var(--mm-text);
-  background: rgba(148, 163, 184, 0.1);
+  background: color-mix(in srgb, var(--mm-text-dim) 14%, transparent);
 }
 
 .mm-seg-btn.active {
@@ -356,8 +356,8 @@ body[data-theme="light"] .mm-seg-btn.active,
 }
 
 .mm-focus-btn.active {
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.55);
+  background: color-mix(in srgb, var(--mm-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--mm-accent) 55%, transparent);
   color: var(--mm-accent);
 }
 
@@ -376,8 +376,8 @@ body[data-theme="light"] .mm-seg-btn.active,
   flex-wrap: wrap;
   padding: 7px 11px;
   border-radius: 7px;
-  background: rgba(56, 189, 248, 0.08);
-  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: color-mix(in srgb, var(--mm-accent) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mm-accent) 28%, transparent);
 }
 
 .mm-crumb-left {
@@ -651,7 +651,7 @@ body[data-theme="light"] .mm-sig-dot,
 }
 
 .mm-skel-tile {
-  background: linear-gradient(110deg, rgba(148, 163, 184, 0.08) 8%, rgba(148, 163, 184, 0.16) 18%, rgba(148, 163, 184, 0.08) 33%);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--mm-text-dim) 8%, transparent) 8%, color-mix(in srgb, var(--mm-text-dim) 16%, transparent) 18%, color-mix(in srgb, var(--mm-text-dim) 8%, transparent) 33%);
   background-size: 200% 100%;
   animation: mmShimmer 1.35s linear infinite;
   border-radius: 2px;

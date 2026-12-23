@@ -469,7 +469,9 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     position: absolute;
     left: 12px;
     bottom: 42px;
-    width: 344px;
+    width: max-content;
+    min-width: 360px;
+    max-width: calc(100% - 24px);
     padding: 8px 10px;
     border-radius: 8px;
     background: rgba(13, 19, 32, 0.88);
@@ -506,7 +508,9 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
 .mc-pro-fin-card.is-side-by-side {
     left: 244px;
     bottom: 34px;
-    width: 332px;
+    width: max-content;
+    min-width: 352px;
+    max-width: calc(100% - 256px);
 }
 
 .mc-pro-fin-hdr {
@@ -540,15 +544,17 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     font-weight: 600;
     color: var(--mc-text-muted);
     text-align: right;
-    padding: 2px 3px 4px;
+    padding: 2px 4px 4px;
     border-bottom: 1px solid var(--mc-border);
+    white-space: nowrap;
 }
 
 .mc-pro-fin-table td {
     text-align: right;
-    padding: 2.5px 3px;
+    padding: 2.5px 4px;
     color: var(--mc-text-primary);
     border-bottom: 1px solid rgba(148, 163, 184, 0.06);
+    white-space: nowrap;
 }
 
 .mc-pro-fin-table th.col-fq,
@@ -557,11 +563,68 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     color: var(--mc-text-secondary);
     font-weight: 600;
     padding-left: 0;
+    padding-right: 6px;
+    white-space: nowrap;
 }
 
 .mc-pro-fin-table td.up { color: var(--mc-green); font-weight: 600; }
 .mc-pro-fin-table td.dn { color: var(--mc-red); font-weight: 600; }
 .mc-pro-fin-table td.flat { color: var(--mc-text-muted); }
+.mc-pro-fin-table td.heat-25 {
+    background: rgba(16, 185, 129, 0.08);
+    border-radius: 3px;
+}
+.mc-pro-fin-table td.heat-50 {
+    background: rgba(16, 185, 129, 0.16);
+    border-radius: 3px;
+}
+.mc-pro-fin-table td.heat-100 {
+    background: rgba(16, 185, 129, 0.28);
+    font-weight: 700;
+    border-radius: 3px;
+}
+.mc-pro-fin-hdr-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.mc-pro-qmode-switch {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--mc-border);
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--mc-bg-base, rgba(15, 23, 42, 0.35));
+}
+.mc-pro-qmode-btn {
+    border: 0;
+    background: transparent;
+    color: var(--mc-text-muted);
+    font-family: var(--mc-font-mono, monospace);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 5.5px;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+.mc-pro-qmode-btn:hover {
+    color: var(--mc-text-primary);
+}
+.mc-pro-qmode-btn.active {
+    background: var(--mc-accent, #3b82f6);
+    color: #fff;
+}
+.mc-pro-fin-card.is-8q .mc-pro-fin-table td {
+    padding: 2px 4px;
+    font-size: 9.4px;
+    line-height: 1.25;
+}
+.mc-pro-fin-card.is-8q {
+    max-height: min(62vh, 330px);
+    overflow-y: auto;
+}
 
 .mc-pro-fin-empty {
     text-align: center !important;

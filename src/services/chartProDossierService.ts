@@ -96,6 +96,7 @@ export interface ChartFundamentalDossier {
   concallCount: number;
   concallLinks: Array<{ label: string; quarter: string; url: string }>;
   quarters: DossierQuarterRow[];
+  quarters8?: DossierQuarterRow[];
   trends: TrendConsistencyFlags;
   trust: ManagementTrustAudit;
   circuit: {
@@ -544,11 +545,12 @@ function buildQuarterRows(
   quarters: QuarterlyResult[],
   cmp: number | null,
   currentPe: number | null
-): { rows: DossierQuarterRow[]; trends: TrendConsistencyFlags } {
+): { rows: DossierQuarterRow[]; rows8: DossierQuarterRow[]; trends: TrendConsistencyFlags } {
   const valid = Array.isArray(quarters) ? quarters.filter(q => q && (q.sales_cr != null || q.eps != null || q.net_profit_cr != null)) : [];
   if (!valid.length) {
     return {
       rows: [],
+      rows8: [],
       trends: {
         consistent: { sales: false, pat: false, opm: false },
         accelerating: { sales: false, pat: false, opm: false },
@@ -560,7 +562,7 @@ function buildQuarterRows(
   const total = valid.length;
   const rowsNewestFirst: DossierQuarterRow[] = [];
 
-  for (let i = total - 1; i >= Math.max(0, total - 4); i--) {
+  for (let i = total - 1; i >= Math.max(0, total - 8); i--) {
     const q = valid[i];
     const prevQ = i >= 1 ? valid[i - 1] : null;
     const yoyQ = i >= 4 ? valid[i - 4] : null;
@@ -619,10 +621,11 @@ function buildQuarterRows(
     });
   }
 
-  // Compute Consistent & Accelerating flags across the 4 displayed quarters
-  const salesYoYs = rowsNewestFirst.map(r => r.salesYoYPct).filter((v): v is number => v !== null);
-  const patYoYs = rowsNewestFirst.map(r => r.patYoYPct).filter((v): v is number => v !== null);
-  const opms = rowsNewestFirst.map(r => r.opmPct).filter((v): v is number => v !== null);
+  // Compute Consistent & Accelerating flags across the 4 latest quarters
+  const recent4 = rowsNewestFirst.slice(0, 4);
+  const salesYoYs = recent4.map(r => r.salesYoYPct).filter((v): v is number => v !== null);
+  const patYoYs = recent4.map(r => r.patYoYPct).filter((v): v is number => v !== null);
+  const opms = recent4.map(r => r.opmPct).filter((v): v is number => v !== null);
 
   const consistentSales = salesYoYs.length >= 3 && salesYoYs.filter(v => v >= 10).length >= Math.min(3, salesYoYs.length);
   const consistentPat = patYoYs.length >= 3 && patYoYs.filter(v => v >= 10).length >= Math.min(3, patYoYs.length);
@@ -633,7 +636,8 @@ function buildQuarterRows(
   const acceleratingOpm = opms.length >= 2 && opms[0] >= opms[1] + 1;
 
   return {
-    rows: rowsNewestFirst,
+    rows: recent4,
+    rows8: rowsNewestFirst,
     trends: {
       consistent: { sales: consistentSales, pat: consistentPat, opm: consistentOpm },
       accelerating: { sales: acceleratingSales, pat: acceleratingPat, opm: acceleratingOpm },
@@ -1032,7 +1036,7 @@ export async function getChartFundamentalDossier(
     const promoterPledgePct = latestSh?.pledged_pct ?? null;
     const fiiDiiPct = latestSh?.institutional_total_pct ?? fundamentals.derived_metrics?.fii_dii_total_pct ?? null;
 
-    const { rows: quarters, trends } = buildQuarterRows(fundamentals.quarters || [], cmp, peRatio);
+    const { rows: quarters, rows8: quarters8, trends } = buildQuarterRows(fundamentals.quarters || [], cmp, peRatio);
 
     // Hierarchy: Screener breadcrumbs [Macro, Sector, Industry, Basic Industry] + MomentumScan fallback
     const bc = extras.breadcrumbs;
@@ -1104,6 +1108,7 @@ export async function getChartFundamentalDossier(
       concallCount: extras.concalls.length,
       concallLinks: extras.concalls.slice(0, 6),
       quarters,
+      quarters8,
       trends,
       trust,
       circuit: {

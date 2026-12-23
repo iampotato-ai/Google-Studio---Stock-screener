@@ -8184,7 +8184,7 @@ function renderStockDetailCard(ticker) {
                 openStrengthCardEl.style.borderColor = 'rgba(16, 185, 129, 0.45)';
                 openStrengthCardEl.style.color = '#10b981';
                 const gapStr = os.gapPct !== null ? `Gap ${os.gapPct > 0 ? '+' : ''}${os.gapPct}%` : 'Gap –';
-                const volStr = os.effectiveVolPct !== null ? `15m Vol ${os.effectiveVolPct}%${os.vol15mSource === 'pace_fallback' ? '~' : ''}` : '15m Vol –';
+                const volStr = os.effectiveVolPct !== null ? `30m Vol ${os.effectiveVolPct}%${os.vol15mSource === 'pace_fallback' ? '~' : ''}` : '30m Vol –';
                 const stopStr = os.dayLow && os.stopRiskPct !== null ? `LoD Stop ₹${Number(os.dayLow).toFixed(2)} (${os.stopRiskPct}%)` : `LoD ${os.lodPct}% ATR`;
                 openStrengthCardEl.innerHTML = `<span>⚡ Strong Start Confirmed · ${gapStr} · ${volStr} · PDH YES · ${stopStr}</span><button onclick="event.stopPropagation(); window.openStrongStartTradeDrawer('${cleanCardSym}')" style="margin-left:8px; padding:1px 7px; font-size:0.66rem; font-weight:700; border-radius:4px; border:1px solid rgba(16,185,129,0.55); background:rgba(16,185,129,0.22); color:#ecfdf5; cursor:pointer;">Plan Trade</button>`;
             } else if (os.strongStartStatus === 'FORMING') {
@@ -8193,7 +8193,7 @@ function renderStockDetailCard(ticker) {
                 openStrengthCardEl.style.borderColor = 'rgba(245, 158, 11, 0.45)';
                 openStrengthCardEl.style.color = '#f59e0b';
                 const gapStr = os.gapPct !== null ? `Gap +${os.gapPct}%` : '';
-                const volStr = os.effectiveVolPct !== null ? `15m Vol ${os.effectiveVolPct}%` : '';
+                const volStr = os.effectiveVolPct !== null ? `30m Vol ${os.effectiveVolPct}%` : '';
                 const pdhAway = os.pdhDistPct !== null ? `PDH ${os.pdhDistPct.toFixed(1)}% away` : 'Approaching PDH';
                 openStrengthCardEl.innerHTML = `<span>◐ Strong Start Forming · ${gapStr} · ${volStr} · ${pdhAway}</span><button onclick="event.stopPropagation(); window.openStrongStartTradeDrawer('${cleanCardSym}')" style="margin-left:8px; padding:1px 7px; font-size:0.66rem; font-weight:700; border-radius:4px; border:1px solid rgba(245,158,11,0.5); background:rgba(245,158,11,0.18); color:#fef3c7; cursor:pointer;">Plan Trade</button>`;
             } else {
@@ -10645,7 +10645,7 @@ function formatVolume(vol) {
     return vol.toString();
 }
 
-// --- Strong Start & Market Open Strength (Gap >= +0.5% + First 15m Vol >= 15% + PDH + LoD Stop) ---
+// --- Strong Start & Market Open Strength (Gap >= +0.5% + First 30m Vol 09:15-09:45 >= 20% + PDH + LoD Stop) ---
 let showWatchlistOpenStrengthColumns = false;
 let openStrengthFilterActive = false;
 window.watchlistOpen15mVolMap = window.watchlistOpen15mVolMap || {};
@@ -10659,14 +10659,14 @@ function getOpenStrengthRvolThreshold() {
     const totalMins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     const isWeekday = day >= 1 && day <= 5;
     if (isWeekday && totalMins >= 540 && totalMins < 555) {
-        return { threshold: 15, label: 'Pre-Open', isOpening15m: false };
+        return { threshold: 20, label: 'Pre-Open', isOpening15m: false };
     }
-    if (isWeekday && totalMins >= 555 && totalMins <= 571) {
-        return { threshold: 15, label: 'Live 15m', isOpening15m: true };
+    if (isWeekday && totalMins >= 555 && totalMins <= 586) {
+        return { threshold: 20, label: 'Live 30m', isOpening15m: true };
     }
-    if (isWeekday && totalMins > 571 && totalMins <= 930) {
+    if (isWeekday && totalMins > 586 && totalMins <= 930) {
         const elapsed = totalMins - 555;
-        const threshold = Math.max(15, Math.min(100, Math.round((elapsed / 375) * 115)));
+        const threshold = Math.max(20, Math.min(100, Math.round((elapsed / 375) * 115)));
         return { threshold, label: 'Pace', isOpening15m: false };
     }
     return { threshold: 100, label: 'EOD', isOpening15m: false };
@@ -10698,7 +10698,7 @@ function formatCompactShares(v) {
 
 function finalizeStrongStartMetrics(base) {
     const GAP_THRESHOLD = 0.5;
-    const OPEN_15M_THRESHOLD = 15.0;
+    const OPEN_15M_THRESHOLD = 20.0;
     const ATR_THRESHOLD = 68.0;
     const MAX_STOP_RISK_PCT = 6.0;
 
@@ -10720,7 +10720,7 @@ function finalizeStrongStartMetrics(base) {
             ? cached15m.source
             : 'pace_fallback');
 
-    // During live 09:15-09:31 IST window, live cumulative session volume IS the exact opening 15m volume
+    // During live 09:15-09:46 IST window, live cumulative session volume IS the exact opening 30m volume
     if (paceInfo.isOpening15m && base.rvolPct !== null && Number.isFinite(Number(base.rvolPct))) {
         open15mVolPct = Math.round(Number(base.rvolPct) * 10) / 10;
         vol15mSource = 'live_open';
@@ -10772,7 +10772,7 @@ function finalizeStrongStartMetrics(base) {
     const missingPillar = !gapPass
         ? 'Gap ≥+0.5%'
         : (!vol15mPass
-            ? (vol15mExact ? '15m Vol ≥15%' : `${paceInfo.label} RVOL ≥${effectiveVolThreshold}%`)
+            ? (vol15mExact ? '30m Vol ≥20%' : `${paceInfo.label} RVOL ≥${effectiveVolThreshold}%`)
             : (!pdhPass ? (wickedAbovePdh ? 'Reclaim >PDH (wick rejected)' : 'Close >PDH') : null));
 
     const tierScore = qualifies ? 3e12 : (isExtended ? 2e12 : (isForming ? 1e12 : 0));
@@ -10785,11 +10785,11 @@ function finalizeStrongStartMetrics(base) {
         const sharesInfo = open15mVol != null ? ` (${formatCompactShares(open15mVol)} sh)` : '';
         const dateInfo = cached15m?.tradeDate ? ` · ${cached15m.tradeDate}` : '';
         const dayInfo = base.rvolPct !== null ? ` · Full-day RVOL: ${Math.round(base.rvolPct)}%` : '';
-        vol15mTooltip = `09:15–09:30 IST 15m Vol: ${open15mVolPct}% of 20D avg${sharesInfo}${dateInfo} (Rule: ≥15%)${dayInfo}`;
+        vol15mTooltip = `09:15–09:45 IST 30m Vol: ${open15mVolPct}% of 20D avg${sharesInfo}${dateInfo} (Rule: ≥20%)${dayInfo}`;
     } else if (vol15mSource === 'live_open' && open15mVolPct !== null) {
-        vol15mTooltip = `Live Opening 15m Vol: ${open15mVolPct}% of 20D avg (Rule: ≥15%)`;
+        vol15mTooltip = `Live Opening 30m Vol: ${open15mVolPct}% of 20D avg (Rule: ≥20%)`;
     } else if (base.rvolPct !== null) {
-        vol15mTooltip = `Pace Est. RVOL: ${Math.round(base.rvolPct)}% (Cutoff ≥${paceInfo.threshold}% ${paceInfo.label} · Click "Sync 15m" for exact 09:15–09:30 vol)`;
+        vol15mTooltip = `Pace Est. RVOL: ${Math.round(base.rvolPct)}% (Cutoff ≥${paceInfo.threshold}% ${paceInfo.label} · Click "Sync 30m" for exact 09:15–09:45 vol)`;
     }
 
     return {
@@ -10807,7 +10807,7 @@ function finalizeStrongStartMetrics(base) {
         vol15mTooltip,
         rvolPass: vol15mPass,
         rvolThreshold: effectiveVolThreshold,
-        rvolModeLabel: vol15mExact ? (vol15mSource === 'live_open' ? 'Live 15m' : '15m') : paceInfo.label,
+        rvolModeLabel: vol15mExact ? (vol15mSource === 'live_open' ? 'Live 30m' : '30m') : paceInfo.label,
         lodPass,
         rangePass,
         atrPass,
@@ -11059,13 +11059,13 @@ function updateStrongStartBannerStats() {
     const paceLabelEl = document.getElementById('open-strength-threshold-label');
     if (paceLabelEl) {
         if (isHydratingOpen15mVol) {
-            paceLabelEl.textContent = 'Syncing 09:15–09:30 vol…';
+            paceLabelEl.textContent = 'Syncing 09:15–09:45 vol…';
         } else if (hydratedCount > 0) {
             const dateTag = lastOpen15mTradeDate ? ` (${lastOpen15mTradeDate})` : '';
-            paceLabelEl.textContent = `Gap ≥0.5% · 15m Vol ≥15%${dateTag} · >PDH · Stop ≤6%`;
+            paceLabelEl.textContent = `Gap ≥0.5% · 30m Vol ≥20%${dateTag} · >PDH · Stop ≤6%`;
         } else {
             const pace = getOpenStrengthRvolThreshold();
-            paceLabelEl.textContent = `Gap ≥0.5% · 15m Vol ≥15% (Pace >${pace.threshold}%) · >PDH · Stop ≤6%`;
+            paceLabelEl.textContent = `Gap ≥0.5% · 30m Vol ≥20% (Pace >${pace.threshold}%) · >PDH · Stop ≤6%`;
         }
     }
 }
@@ -11114,16 +11114,16 @@ window.hydrateWatchlistOpen15mVolume = async function(force = false) {
                     }
                 });
                 if (force && typeof showToast === 'function') {
-                    showToast(`Synced 09:15–09:30 opening 15m volume for ${Object.keys(payload.data).length} watchlist stocks`, 'success');
+                    showToast(`Synced 09:15–09:45 opening 30m volume for ${Object.keys(payload.data).length} watchlist stocks`, 'success');
                 }
             }
         }
     } catch (err) {
-        console.warn('[StrongStart] Failed to hydrate 15m opening volume:', err);
+        console.warn('[StrongStart] Failed to hydrate 30m opening volume:', err);
     } finally {
         isHydratingOpen15mVol = false;
         if (syncBtn) {
-            syncBtn.textContent = 'Sync 15m';
+            syncBtn.textContent = 'Sync 30m';
             syncBtn.disabled = false;
         }
         renderWatchlist();
@@ -11157,7 +11157,7 @@ window.openStrongStartTradeDrawer = function(symbol) {
             entryType: os.abovePriorDayHigh ? 'Strong Start Entry (CMP > PDH)' : 'Strong Start Watch Entry (CMP)',
             stopType: dayLow > 0 && dayLow < entry ? `Day Low Stop (₹${dayLow.toFixed(2)} · ${riskTxt})` : 'Fallback 4% Stop',
             setupLabel: 'Strong Start',
-            notes: `Strong Start (${os.strongStartStatus}) | Gap: ${gapTxt} | 15m Vol: ${volTxt} | PDH: ${pdhTxt} | Day-Low Stop: ₹${validStop.toFixed(2)} (${riskTxt} risk)`
+            notes: `Strong Start (${os.strongStartStatus}) | Gap: ${gapTxt} | 30m Vol: ${volTxt} | PDH: ${pdhTxt} | Day-Low Stop: ₹${validStop.toFixed(2)} (${riskTxt} risk)`
         });
     }
 };
@@ -11185,7 +11185,7 @@ window.toggleWatchlistOpenStrengthView = function(event) {
         banner.classList.toggle('hidden', !showWatchlistOpenStrengthColumns);
     }
     if (typeof showToast === 'function') {
-        showToast(showWatchlistOpenStrengthColumns ? "Strong Start view enabled (Gap ≥0.5% · 15m Vol ≥15% · >PDH · LoD Stop)" : "Standard Watchlist view restored", "info");
+        showToast(showWatchlistOpenStrengthColumns ? "Strong Start view enabled (Gap ≥0.5% · 30m Vol ≥20% · >PDH · LoD Stop)" : "Standard Watchlist view restored", "info");
     }
     renderWatchlist();
     if (showWatchlistOpenStrengthColumns) {
@@ -11204,7 +11204,7 @@ window.sortWatchlistByOpenStrength = function() {
         return;
     }
     if (typeof showToast === 'function') {
-        showToast("Sorted watchlist by Strong Start (Confirmed → Forming → highest 15m Vol & tightest LoD Stop)", "success");
+        showToast("Sorted watchlist by Strong Start (Confirmed → Forming → highest 30m Vol & tightest LoD Stop)", "success");
     }
     renderWatchlist();
 };
@@ -11536,7 +11536,7 @@ function renderWatchlist() {
                 const isSymActive = sortState.field === 'open_strength';
                 const arrow = isSymActive ? (sortState.dir === 'asc' ? ' ▲' : ' ▼') : '';
                 thSym.innerHTML = `Symbol<span style="color:#10b981; font-size:0.65rem; margin-left:2px;" title="Sorted by Strong Start">⚡${arrow}</span>`;
-                thSym.title = "Click to sort by Strong Start (Confirmed → Forming → highest 15m Vol & tightest LoD Stop)";
+                thSym.title = "Click to sort by Strong Start (Confirmed → Forming → highest 30m Vol & tightest LoD Stop)";
                 thSym.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const cur = watchlistSectionSort[section.id] || { field: null, dir: 'desc' };
@@ -11549,7 +11549,7 @@ function renderWatchlist() {
                 headerRow.appendChild(thSym);
 
                 headerRow.appendChild(mkSortTh('Gap', 'gap', 'right', 'font-size:0.71rem; color:var(--text-institutional-primary, #F4F2E8); font-weight:700;'));
-                headerRow.appendChild(mkSortTh('15m Vol', 'rvol', 'right', 'font-size:0.71rem; color:var(--text-institutional-primary, #F4F2E8); font-weight:700;'));
+                headerRow.appendChild(mkSortTh('30m Vol', 'rvol', 'right', 'font-size:0.71rem; color:var(--text-institutional-primary, #F4F2E8); font-weight:700;'));
                 headerRow.appendChild(mkSortTh('PDH', 'pdh', 'center', 'font-size:0.71rem; color:var(--text-institutional-primary, #F4F2E8); font-weight:700;'));
                 headerRow.appendChild(mkSortTh('LoD Stop', 'lod', 'right', 'font-size:0.71rem; color:var(--text-institutional-primary, #F4F2E8); font-weight:700;'));
                 const thDel = document.createElement('th'); thDel.style.width = '42px';
@@ -11839,9 +11839,9 @@ function renderWatchlist() {
                     const gapTxt = openStrength.gapPct !== null ? `${openStrength.gapPct > 0 ? '+' : ''}${openStrength.gapPct.toFixed(1)}%` : '–';
                     const volTxt = openStrength.effectiveVolPct != null ? `${openStrength.effectiveVolPct}%${openStrength.vol15mExact ? '' : '~'}` : '–';
                     const symbolTooltip = openStrengthQualified
-                        ? `⚡ Strong Start Confirmed (3/3)\nGap: ${gapTxt} (≥ +0.5%)\n15m Vol: ${volTxt} (${openStrength.vol15mExact ? '≥ 15%' : '≥ ' + openStrength.rvolThreshold + '% ' + openStrength.rvolModeLabel})\nPDH: YES (${openStrength.prevDayHigh ? '₹' + Number(openStrength.prevDayHigh).toFixed(2) : 'Broken'})\nDay-Low Stop: ${openStrength.dayLow ? '₹' + Number(openStrength.dayLow).toFixed(2) : '–'} (${openStrength.stopRiskPct != null ? openStrength.stopRiskPct.toFixed(1) + '% risk' : '–'} · ${openStrength.lodPct != null ? openStrength.lodPct + '% ATR' : '–'})`
+                        ? `⚡ Strong Start Confirmed (3/3)\nGap: ${gapTxt} (≥ +0.5%)\n30m Vol: ${volTxt} (${openStrength.vol15mExact ? '≥ 20%' : '≥ ' + openStrength.rvolThreshold + '% ' + openStrength.rvolModeLabel})\nPDH: YES (${openStrength.prevDayHigh ? '₹' + Number(openStrength.prevDayHigh).toFixed(2) : 'Broken'})\nDay-Low Stop: ${openStrength.dayLow ? '₹' + Number(openStrength.dayLow).toFixed(2) : '–'} (${openStrength.stopRiskPct != null ? openStrength.stopRiskPct.toFixed(1) + '% risk' : '–'} · ${openStrength.lodPct != null ? openStrength.lodPct + '% ATR' : '–'})`
                         : isExtended
-                            ? `Strong Start 3/3 · Extended (LoD Stop > 6%)\nGap: ${gapTxt} · 15m Vol: ${volTxt} · >PDH\nDay-Low Stop: ${openStrength.stopRiskPct != null ? openStrength.stopRiskPct.toFixed(1) + '%' : '–'} (exceeds 6.0% max risk)`
+                            ? `Strong Start 3/3 · Extended (LoD Stop > 6%)\nGap: ${gapTxt} · 30m Vol: ${volTxt} · >PDH\nDay-Low Stop: ${openStrength.stopRiskPct != null ? openStrength.stopRiskPct.toFixed(1) + '%' : '–'} (exceeds 6.0% max risk)`
                             : isForming
                                 ? `Strong Start Forming (2/3)\nGap: ${gapTxt} (${openStrength.gapPass ? '✓' : '✗'}) · Vol: ${volTxt} (${openStrength.vol15mPass ? '✓' : '✗'}) · PDH: ${openStrength.pdhPass ? 'YES' : (openStrength.wickedAbovePdh ? 'Wick Rejected' : 'NO')}\nWaiting on: ${openStrength.missingPillar || '3rd pillar'}`
                                 : `Open ${symbol} in MomentumCharts (In-App Chart)`;
@@ -32762,25 +32762,30 @@ document.addEventListener('keydown', (e) => {
     window.__astryxUXInitialized = true;
 
     const ASTRYX_THEMES = {
-        daylight: { label: 'Daylight Slate',  dot: '#2563EB', posture: 'light' },
-        obsidian: { label: 'Obsidian Amber',  dot: '#F59E0B', posture: 'dark' },
-        cobalt:   { label: 'Midnight Cobalt', dot: '#38BDF8', posture: 'dark' },
-        emerald:  { label: 'Carbon Emerald',  dot: '#10B981', posture: 'dark' },
-        copper:   { label: 'Volcanic Copper', dot: '#EA7B52', posture: 'dark' },
-        indigo:   { label: 'OLED Indigo',     dot: '#818CF8', posture: 'dark' }
+        daylight:          { label: 'Daylight Slate',  dot: '#2563EB', posture: 'light' },
+        'obsidian-pine':   { label: 'Obsidian Pine',   dot: '#3BA08C', posture: 'dark' },
+        obsidian:          { label: 'Obsidian Amber',  dot: '#F59E0B', posture: 'dark' },
+        'silver-noir':     { label: 'Silver Noir',     dot: '#C4C5C1', posture: 'dark' },
+        'champagne-slate': { label: 'Champagne Slate', dot: '#E2D4B7', posture: 'dark' }
     };
 
     const LEGACY_THEME_MAP = {
-        neutral: 'obsidian',
-        light:   'daylight',
-        stone:   'cobalt',
-        matcha:  'emerald',
-        gothic:  'indigo'
+        neutral:        'obsidian',
+        emerald:        'obsidian-pine',
+        matcha:         'obsidian-pine',
+        cobalt:         'obsidian-pine',
+        stone:          'obsidian-pine',
+        copper:         'obsidian',
+        'nordic-fjord': 'obsidian-pine',
+        'amber-dusk':   'obsidian',
+        indigo:         'silver-noir',
+        gothic:         'silver-noir',
+        light:          'daylight'
     };
 
     function resolveAstryxTheme(preset) {
         const mapped = LEGACY_THEME_MAP[preset] || preset;
-        return ASTRYX_THEMES[mapped] ? mapped : 'obsidian';
+        return ASTRYX_THEMES[mapped] ? mapped : 'obsidian-pine';
     }
 
     const WORKSPACE_COMMANDS = [
@@ -32843,7 +32848,7 @@ document.addEventListener('keydown', (e) => {
             .trim();
     }
 
-    /* ── 1. Live 5-Dark 60-30-10 Theme Manager (Obsidian / Cobalt / Emerald / Copper / Indigo) ── */
+    /* ── 1. Live 4-Dark 60-30-10 Theme Manager (Obsidian Pine / Obsidian Amber / Silver Noir / Champagne Slate) ── */
     function syncAstryxThemeUI(preset) {
         const key = resolveAstryxTheme(preset);
         const meta = ASTRYX_THEMES[key];
@@ -33884,7 +33889,7 @@ document.addEventListener('keydown', (e) => {
 
     // Wire Command Palette input events & boot Theme UI
     document.addEventListener('DOMContentLoaded', () => {
-        const initialPreset = resolveAstryxTheme(document.documentElement.getAttribute('data-astryx-theme') || 'obsidian');
+        const initialPreset = resolveAstryxTheme(document.documentElement.getAttribute('data-astryx-theme') || 'obsidian-pine');
         syncAstryxThemeUI(initialPreset);
         syncAstryxMarketRoutingBadge();
         setInterval(syncAstryxMarketRoutingBadge, 30000);

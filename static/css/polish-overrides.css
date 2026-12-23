@@ -1309,9 +1309,10 @@ body.astryx-rail-collapsed .astryx-side-rail {
 }
 
 .astryx-rail-brand img {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 7px;
   flex-shrink: 0;
 }
 
@@ -1445,6 +1446,106 @@ body.astryx-rail-collapsed .astryx-rail-group-label {
   opacity: 1 !important;
 }
 
+.astryx-side-rail .nav-custom-icon-wrap {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #0b0f16;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  opacity: 0.9;
+  transition: opacity 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.astryx-side-rail .astryx-rail-footer-link .nav-custom-icon-wrap {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.astryx-side-rail .workspace-tab:hover .nav-custom-icon-wrap,
+.astryx-side-rail .astryx-rail-footer-link:hover .nav-custom-icon-wrap {
+  opacity: 1;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.astryx-side-rail .workspace-tab.active .nav-custom-icon-wrap {
+  opacity: 1;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+
+.astryx-side-rail .nav-custom-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.astryx-side-rail .nav-custom-icon--dashboard {
+  transform: scale(1.68);
+}
+
+.astryx-side-rail .nav-custom-icon--market-map {
+  transform: scale(1.38);
+}
+
+.astryx-side-rail .nav-custom-icon--stage-analysis {
+  transform: scale(1.78);
+}
+
+.astryx-side-rail .nav-custom-icon--rrg {
+  transform: scale(1.42);
+}
+
+.astryx-side-rail .nav-custom-icon--newsdesk {
+  transform: scale(1.44);
+}
+
+.astryx-side-rail .nav-custom-icon--screener {
+  transform: scale(1.38);
+}
+
+.astryx-side-rail .nav-custom-icon--bull-snort {
+  transform: scale(1.62);
+}
+
+.astryx-side-rail .nav-custom-icon--mcs {
+  transform: scale(1.52);
+}
+
+.astryx-side-rail .nav-custom-icon--myb {
+  transform: scale(1.38);
+}
+
+.astryx-side-rail .nav-custom-icon--ep {
+  transform: scale(1.42);
+}
+
+.astryx-side-rail .nav-custom-icon--ipo {
+  transform: scale(1.38);
+}
+
+.astryx-side-rail .nav-custom-icon--intraday {
+  transform: scale(1.26);
+}
+
+.astryx-side-rail .nav-custom-icon--charts {
+  transform: scale(1.38);
+}
+
+.astryx-side-rail .nav-custom-icon--watchlist {
+  transform: scale(1.38);
+}
+
+.astryx-side-rail .nav-custom-icon--system-map {
+  transform: scale(1.38);
+}
+
 .astryx-side-rail .workspace-tab .nav-micro-badge {
   margin-left: auto;
   font-family: var(--font-tabular);
@@ -1456,7 +1557,7 @@ body.astryx-rail-collapsed .astryx-side-rail .workspace-tab {
   padding: 9px 0 !important;
 }
 
-body.astryx-rail-collapsed .astryx-side-rail .workspace-tab span:not(.nav-micro-badge) {
+body.astryx-rail-collapsed .astryx-side-rail .workspace-tab span:not(.nav-micro-badge):not(.nav-custom-icon-wrap) {
   display: none;
 }
 
@@ -1509,7 +1610,7 @@ body.astryx-rail-collapsed .astryx-side-rail .workspace-tab .nav-micro-badge {
   padding: 0 2px;
 }
 
-body.astryx-rail-collapsed .astryx-rail-footer-link span,
+body.astryx-rail-collapsed .astryx-rail-footer-link span:not(.nav-custom-icon-wrap),
 body.astryx-rail-collapsed .astryx-rail-shortcuts {
   display: none;
 }

@@ -27,6 +27,7 @@
         showFinancialsTable: true,
         showHudAndCircuits: true,
         showCallouts: true,
+        finQuarterMode: '4q', // '4q' | '8q'
     };
 
     function readProPrefs() {
@@ -994,7 +995,7 @@
             });
         }
 
-        // --- B. Floating 4-Quarter Financials Mini-Table ---
+        // --- B. Floating 4Q / 8Q Financials Mini-Table ---
         if (!allowDesktop || !proState.prefs.showFinancialsTable || (!dossier && !proState.dossierLoading)) {
             finEl.classList.add('hidden');
         } else if (proState.dossierLoading && !dossier) {
@@ -1007,35 +1008,51 @@
             `;
         } else if (dossier) {
             finEl.classList.remove('hidden');
+            const is8q = proState.prefs.finQuarterMode === '8q';
+            finEl.classList.toggle('is-8q', is8q);
             const mcapStr = fmtCr(dossier.marketCapCr);
             const roceStr = dossier.rocePct != null ? `ROCE ${Number(dossier.rocePct).toFixed(1)}%` : '';
-            const rows = Array.isArray(dossier.quarters) ? dossier.quarters : [];
+            const q4 = Array.isArray(dossier.quarters) ? dossier.quarters : [];
+            const q8 = Array.isArray(dossier.quarters8) && dossier.quarters8.length ? dossier.quarters8 : q4;
+            const rows = is8q ? q8 : q4;
+            const growthHeat = (val) => {
+                if (val == null || !isFinite(Number(val))) return '';
+                const n = Number(val);
+                if (n >= 100) return ' heat-100';
+                if (n >= 50) return ' heat-50';
+                if (n >= 25) return ' heat-25';
+                return '';
+            };
             const trs = rows.length
                 ? rows.map(q => `
                     <tr>
                         <td class="col-fq">${escapeHtml(q.period)}</td>
                         <td>${q.eps != null ? q.eps.toFixed(1) : '—'}</td>
-                        <td class="${pctClass(q.epsYoYPct)}">${fmtSignedPct(q.epsYoYPct)}</td>
+                        <td class="${pctClass(q.epsYoYPct)}${growthHeat(q.epsYoYPct)}">${fmtSignedPct(q.epsYoYPct)}</td>
                         <td class="${pctClass(q.epsQoQPct)}">${fmtSignedPct(q.epsQoQPct)}</td>
                         <td>${q.salesCr != null ? q.salesCr.toLocaleString('en-IN') : '—'}</td>
-                        <td class="${pctClass(q.salesYoYPct)}">${fmtSignedPct(q.salesYoYPct)}</td>
+                        <td class="${pctClass(q.salesYoYPct)}${growthHeat(q.salesYoYPct)}">${fmtSignedPct(q.salesYoYPct)}</td>
                         <td class="${pctClass(q.salesQoQPct)}">${fmtSignedPct(q.salesQoQPct)}</td>
                         <td>${q.opmPct != null ? q.opmPct + '%' : '—'}</td>
                         <td>${q.pe != null ? q.pe.toFixed(1) : '—'}</td>
                     </tr>
                 `).join('')
                 : `<tr><td colspan="9" class="mc-pro-fin-empty">Fewer than 4 quarters reported since listing</td></tr>`;
-
             const t = dossier.trends || { consistent: {}, accelerating: {} };
             const dot = (on, lbl) => `<span class="mc-pro-tdot-item"><i class="mc-pro-tdot ${on ? 'on' : ''}"></i>${lbl}</span>`;
-
             finEl.innerHTML = `
                 <div class="mc-pro-fin-hdr">
                     <div class="mc-pro-fin-title mc-mono">
                         <span>MCap <b>${escapeHtml(mcapStr)}</b></span>
                         ${roceStr ? `<span class="mc-pro-muted">·</span><span>${escapeHtml(roceStr)}</span>` : ''}
                     </div>
-                    <button type="button" class="mc-pro-card-close" data-close-card="financials" title="Hide Quarterly Table">×</button>
+                    <div class="mc-pro-fin-hdr-actions">
+                        <span class="mc-pro-qmode-switch" role="group" aria-label="Quarter history depth">
+                            <button type="button" class="mc-pro-qmode-btn ${!is8q ? 'active' : ''}" data-qmode="4q" title="Compact 4-quarter view">4Q</button>
+                            <button type="button" class="mc-pro-qmode-btn ${is8q ? 'active' : ''}" data-qmode="8q" title="Expanded 8-quarter matrix (exposes base effects & margin trends)">8Q</button>
+                        </span>
+                        <button type="button" class="mc-pro-card-close" data-close-card="financials" title="Hide Quarterly Table">×</button>
+                    </div>
                 </div>
                 <table class="mc-pro-fin-table mc-mono">
                     <thead>
@@ -1068,6 +1085,19 @@
                     </div>
                 </div>
             `;
+            finEl.querySelectorAll('[data-qmode]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const mode = btn.getAttribute('data-qmode') === '8q' ? '8q' : '4q';
+                    if (proState.prefs.finQuarterMode === mode) return;
+                    proState.prefs.finQuarterMode = mode;
+                    saveProPrefs(proState.prefs);
+                    renderOnChartOverlays();
+                    if (mode === '8q' && proState.dossier && (!Array.isArray(proState.dossier.quarters8) || proState.dossier.quarters8.length <= 4)) {
+                        loadDossierForSymbol(proState.dossier.symbol || proState.activeSymbol, true);
+                    }
+                });
+            });
             finEl.querySelector('[data-close-card="financials"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 proState.prefs.showFinancialsTable = false;

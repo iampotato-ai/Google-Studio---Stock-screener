@@ -1,18 +1,20 @@
 <!DOCTYPE html>
-<html lang="en" data-astryx-theme="obsidian" data-theme="dark">
+<html lang="en" data-astryx-theme="obsidian-pine" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <!-- SEO Best Practices -->
   <title>MomentumScan - NSE India Stock Screener &amp; Breakout Engine</title>
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo_bull.svg') }}">
+  <link rel="icon" type="image/png" href="/static/img/icons/app-icon.png">
+  <link rel="apple-touch-icon" href="/static/img/icons/app-icon.png">
   <meta name="description" content="Identify NSE stock breakouts, episodic pivots, Bull Snort 200-DMA surges, and market breadth regimes in real time. Institutional-grade screener for Indian equity traders.">
   <meta name="keywords" content="MomentumScan, NSE India, stock screener, episodic pivot, bull snort, breakout stocks, swing trading, Nifty breadth, RRG rotation">
 
   <!-- Open Graph -->
   <meta property="og:title" content="MomentumScan - NSE India Stock Breakout Screener">
   <meta property="og:description" content="Live NSE breakout terminal aggregating Episodic Pivots, Bull Snort 200-DMA surges, breadth internals, and RRG sector rotation.">
+  <meta property="og:image" content="/static/img/icons/app-icon.png">
   <meta property="og:type" content="website">
 
   <!-- 2+1 Typography System: Cabinet Grotesk (Display) + Geist (Body) + IBM Plex Mono (Tabular Data) -->
@@ -36,12 +38,12 @@
   </style>
 
   <!-- Shared 5-Theme Dark 60-30-10 Tokens + Institutional Landing Stylesheet -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/design-tokens.css') }}?v=20261205_v7">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=3.3.0">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/design-tokens.css') }}?v=20261223_v10">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=3.3.1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/sakuga-vfx.css') }}?v=20261205_v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/silk-background.css') }}?v=20261210_v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/chrome-switch.css') }}?v=20261210_v2">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/chrome-text.css') }}?v=20261210_v2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/chrome-text.css') }}?v=20261223_v10">
 
   <!-- Zero-Flash Early Theme Hydration (Matches /dashboard storage keys) -->
   <script>
@@ -87,20 +89,26 @@
       };
       var legacyMap = {
         neutral: 'obsidian',
-        light: 'obsidian',
-        stone: 'cobalt',
-        matcha: 'emerald',
-        gothic: 'indigo'
+        light: 'obsidian-pine',
+        stone: 'obsidian-pine',
+        matcha: 'obsidian-pine',
+        gothic: 'silver-noir',
+        emerald: 'obsidian-pine',
+        cobalt: 'obsidian-pine',
+        copper: 'obsidian',
+        indigo: 'silver-noir',
+        'nordic-fjord': 'obsidian-pine',
+        'amber-dusk': 'obsidian'
       };
-      var rawPreset = readStore('astryx-theme') || 'obsidian';
+      var rawPreset = readStore('astryx-theme') || 'obsidian-pine';
       var preset = legacyMap[rawPreset] || rawPreset;
-      if (!['obsidian', 'cobalt', 'emerald', 'copper', 'indigo'].includes(preset)) preset = 'obsidian';
+      if (!['obsidian-pine', 'obsidian', 'silver-noir', 'champagne-slate'].includes(preset)) preset = 'obsidian-pine';
       document.documentElement.setAttribute('data-astryx-theme', preset);
       document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
 </head>
-<body class="landing-page-body" data-astryx-theme="obsidian" data-theme="dark">
+<body class="landing-page-body" data-astryx-theme="obsidian-pine" data-theme="dark">
 
   <!-- Clean 3-Zone Sticky Header -->
   {% include 'components/landing/header.html' %}
@@ -134,6 +142,6 @@
   <script src="{{ url_for('static', filename='js/silk-background.js') }}?v=20261213_v2"></script>
   <script src="{{ url_for('static', filename='js/chrome-switch.js') }}?v=20261210_v2"></script>
   <script src="{{ url_for('static', filename='js/firebase-auth.bundle.js') }}?v=20261213_v2"></script>
-  <script type="module" src="{{ url_for('static', filename='js/landing-motion.js') }}?v=3.1.0"></script>
+  <script type="module" src="{{ url_for('static', filename='js/landing-motion.js') }}?v=3.4.0"></script>
 </body>
 </html>

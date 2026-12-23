@@ -3,16 +3,16 @@
    ========================================================================== */
 
 :root {
-  --sa-bg: #0b1018;
-  --sa-surface: #111827;
-  --sa-surface-2: #161f30;
-  --sa-surface-hover: #1c273b;
-  --sa-border: rgba(148, 163, 184, 0.16);
-  --sa-border-strong: rgba(148, 163, 184, 0.28);
-  --sa-text: #f1f5f9;
-  --sa-text-dim: #94a3b8;
-  --sa-text-muted: #64748b;
-  --sa-accent: #38bdf8;
+  --sa-bg: var(--surface-soft, var(--surface-canvas, #0b1f1c));
+  --sa-surface: var(--surface-elevated, #102b27);
+  --sa-surface-2: var(--surface-card, #14352f);
+  --sa-surface-hover: var(--surface-hover, rgba(30, 77, 69, 0.56));
+  --sa-border: var(--border-hairline, rgba(143, 168, 155, 0.22));
+  --sa-border-strong: var(--border-strong, rgba(143, 168, 155, 0.34));
+  --sa-text: var(--text-institutional-primary, #e8efea);
+  --sa-text-dim: var(--text-institutional-secondary, #a7bdb2);
+  --sa-text-muted: var(--text-institutional-muted, #738d81);
+  --sa-accent: var(--accent-primary, #3ba08c);
 
   --sa-s1: #64748b;
   --sa-s1-soft: rgba(100, 116, 139, 0.16);
@@ -182,7 +182,7 @@ body[data-theme="light"],
 
 .sa-seg-btn:hover {
   color: var(--sa-text);
-  background: rgba(148, 163, 184, 0.1);
+  background: color-mix(in srgb, var(--sa-text-dim) 14%, transparent);
 }
 
 .sa-seg-btn.active {
@@ -259,13 +259,13 @@ body[data-theme="light"] .sa-seg-btn.active,
 }
 
 .sa-action-btn-primary {
-  background: rgba(56, 189, 248, 0.13);
-  border-color: rgba(56, 189, 248, 0.45);
+  background: color-mix(in srgb, var(--sa-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sa-accent) 45%, transparent);
   color: var(--sa-accent);
 }
 
 .sa-action-btn-primary:hover {
-  background: rgba(56, 189, 248, 0.22);
+  background: color-mix(in srgb, var(--sa-accent) 22%, transparent);
 }
 
 .sa-action-btn.is-loading i,
@@ -396,7 +396,7 @@ body[data-theme="light"] .sa-seg-btn.active,
 
 .sa-kpi-card.is-active {
   border-color: var(--sa-accent);
-  background: rgba(56, 189, 248, 0.08);
+  background: color-mix(in srgb, var(--sa-accent) 10%, transparent);
 }
 
 .sa-kpi-top {
@@ -628,8 +628,8 @@ body[data-theme="light"] .sa-seg-btn.active,
 }
 
 .sa-sec-row.is-active {
-  background: rgba(56, 189, 248, 0.1);
-  border-color: rgba(56, 189, 248, 0.45);
+  background: color-mix(in srgb, var(--sa-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--sa-accent) 48%, transparent);
 }
 
 .sa-sec-name {
@@ -685,8 +685,8 @@ body[data-theme="light"] .sa-seg-btn.active,
   flex-wrap: wrap;
   padding: 7px 12px;
   border-radius: 7px;
-  background: rgba(56, 189, 248, 0.09);
-  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: color-mix(in srgb, var(--sa-accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sa-accent) 30%, transparent);
   font-size: 12px;
 }
 
@@ -938,7 +938,7 @@ body[data-theme="light"] .sa-seg-btn.active,
 .sa-skel-line {
   height: 14px;
   border-radius: 3px;
-  background: linear-gradient(110deg, rgba(148, 163, 184, 0.1) 8%, rgba(148, 163, 184, 0.2) 18%, rgba(148, 163, 184, 0.1) 33%);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--sa-text-dim) 10%, transparent) 8%, color-mix(in srgb, var(--sa-text-dim) 20%, transparent) 18%, color-mix(in srgb, var(--sa-text-dim) 10%, transparent) 33%);
   background-size: 200% 100%;
   animation: saShimmer 1.3s linear infinite;
 }

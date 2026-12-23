@@ -495,7 +495,16 @@ export function evaluateBarSlicePillarScores(
   };
 }
 
-export async function calculateMcsEngine(symbol: string, exchange: string, mapSymbolForYf: (sym: string) => string) {
+function toIstYmd(d: Date): string {
+  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+
+export async function calculateMcsEngine(
+  symbol: string,
+  exchange: string,
+  mapSymbolForYf: (sym: string) => string,
+  targetTradeDate?: string
+) {
   const normSym = symbol.replace('NSE:', '').replace('BSE:', '').replace('.NS', '').replace('.BO', '').trim().toUpperCase();
   const ticker = exchange === 'NSE' ? mapSymbolForYf(normSym) : `${normSym}.BO`;
 
@@ -522,8 +531,9 @@ export async function calculateMcsEngine(symbol: string, exchange: string, mapSy
   if (sRes) summary = sRes;
   if (fRes && !fRes.error) screenerData = fRes;
 
-  // Merge DB bars with Yahoo Finance chart bars if DB has fewer than 60 bars or is missing recent sessions
+  // Merge DB bars with latest Yahoo quote & chart bars when DB has fewer than 200 bars or is missing recent sessions
   const barsByDate = new Map<string, { tradeDate: string; open: number; high: number; low: number; close: number; volume: number; deliveryPct: number | null }>();
+  let latestDbDate = '';
   for (const b of dbBars) {
     if (b && b.close > 0 && b.high > 0 && b.low > 0) {
       barsByDate.set(b.tradeDate, {
@@ -535,20 +545,65 @@ export async function calculateMcsEngine(symbol: string, exchange: string, mapSy
         volume: b.volume || 0,
         deliveryPct: b.deliveryPct ?? null,
       });
+      if (b.tradeDate > latestDbDate) latestDbDate = b.tradeDate;
     }
   }
 
-  if (barsByDate.size < 200) {
+  const targetDate = targetTradeDate || toIstYmd(new Date());
+
+  // Fast path: merge today's/latest session candle from the already-fetched Yahoo Finance quote (no extra network call)
+  if (
+    quote &&
+    quote.regularMarketTime &&
+    typeof quote.regularMarketPrice === 'number' &&
+    Number.isFinite(quote.regularMarketPrice) &&
+    quote.regularMarketPrice > 0
+  ) {
+    const qTime = new Date(quote.regularMarketTime);
+    if (!Number.isNaN(qTime.getTime())) {
+      const qDate = toIstYmd(qTime);
+      const qClose = quote.regularMarketPrice;
+      const qOpen = (typeof quote.regularMarketOpen === 'number' && quote.regularMarketOpen > 0) ? quote.regularMarketOpen : qClose;
+      const qHigh = Math.max(qClose, qOpen, (typeof quote.regularMarketDayHigh === 'number' && quote.regularMarketDayHigh > 0) ? quote.regularMarketDayHigh : qClose);
+      const qLow = Math.min(qClose, qOpen, (typeof quote.regularMarketDayLow === 'number' && quote.regularMarketDayLow > 0) ? quote.regularMarketDayLow : qClose);
+      const qVol = (typeof quote.regularMarketVolume === 'number' && Number.isFinite(quote.regularMarketVolume) && quote.regularMarketVolume >= 0) ? quote.regularMarketVolume : 0;
+      if (qDate <= targetDate && qVol > 0 && qHigh > 0 && qLow > 0 && !barsByDate.has(qDate)) {
+        barsByDate.set(qDate, {
+          tradeDate: qDate,
+          open: qOpen,
+          high: qHigh,
+          low: qLow,
+          close: qClose,
+          volume: qVol,
+          deliveryPct: null,
+        });
+      }
+    }
+  }
+
+  const needsFullHistory = barsByDate.size < 200;
+  const dbGapDays = latestDbDate
+    ? Math.round((new Date(`${targetDate}T00:00:00Z`).getTime() - new Date(`${latestDbDate}T00:00:00Z`).getTime()) / 86400000)
+    : 999;
+  const needsRecentChart = !needsFullHistory && (
+    !barsByDate.has(targetDate) && latestDbDate < targetDate || dbGapDays > 4
+  );
+
+  if (needsFullHistory || needsRecentChart) {
     try {
       const endDate = new Date();
       const startDate = new Date();
-      startDate.setMonth(startDate.getMonth() - 14);
+      if (needsFullHistory) {
+        startDate.setMonth(startDate.getMonth() - 14);
+      } else {
+        startDate.setDate(startDate.getDate() - Math.min(35, Math.max(14, dbGapDays + 5)));
+      }
       const chartData = await yahooFinance.chart(ticker, { period1: startDate, period2: endDate, interval: '1d' });
       if (chartData && Array.isArray(chartData.quotes)) {
         for (const q of chartData.quotes) {
           if (q && q.date && q.close != null && q.high != null && q.low != null && q.close > 0) {
-            const dStr = new Date(q.date).toISOString().split('T')[0];
-            if (!barsByDate.has(dStr)) {
+            const dStr = toIstYmd(new Date(q.date));
+            if (dStr <= targetDate && !barsByDate.has(dStr)) {
               barsByDate.set(dStr, {
                 tradeDate: dStr,
                 open: q.open ?? q.close,
@@ -563,7 +618,7 @@ export async function calculateMcsEngine(symbol: string, exchange: string, mapSy
         }
       }
     } catch {
-      // Fallback to dbBars already in barsByDate
+      // Fallback to dbBars/quote already in barsByDate
     }
   }
 

@@ -2,11 +2,10 @@
    Theme-Harmonized Satin Metallic Text (Adapted from Skins UI Chrome Text)
    Replaces harsh cold-silver horizontal zebra bands with a refined, smooth
    satin-metallic finish tailored to each 60-30-10 surface theme:
-   - Obsidian Amber  → Warm Champagne Platinum + Burnished Amber
-   - Midnight Cobalt → Brushed Ice Titanium + Electric Sky
-   - Carbon Emerald  → Satin Mist Platinum + Anodised Emerald
-   - Volcanic Copper → Warm Rose-Pewter + Brushed Copper
-   - OLED Indigo     → Pearl Slate + Luminous Indigo
+   - Obsidian Pine   → Satin Mist Sage + Pine Emerald
+   - Obsidian Amber  → Crisp Terminal Silver + Terminal Amber
+   - Silver Noir     → Pure Graphite Silver + Satin Ivory
+   - Champagne Slate → Warm Champagne + Stone Gold
    - Daylight Slate  → Deep Satin Obsidian Ink + Royal Cobalt
    ============================================================================ */
 
@@ -24,115 +23,93 @@
   }
 }
 
-/* ── Default / Obsidian Amber (Warm Champagne-Ivory Satin + Burnished Amber) ── */
+/* ── Default / Obsidian Pine (Satin Mist Sage + Pine Emerald) ── */
 :root,
+html[data-astryx-theme="obsidian-pine"],
+body[data-astryx-theme="obsidian-pine"] {
+  --sk-chrome-metal: linear-gradient(
+    180deg,
+    #f2f7f3 0%,
+    #e8efea 54%,
+    #8fa89b 100%
+  );
+  --sk-chrome-band: rgba(232, 239, 234, 0.32);
+  --sk-chrome-edge: rgba(4, 15, 13, 0.62);
+  --sk-chrome-drop: rgba(4, 15, 13, 0.32);
+
+  --sk-chrome-accent-metal: linear-gradient(
+    180deg,
+    #8fd4c4 0%,
+    #3ba08c 58%,
+    #1e4d45 100%
+  );
+  --sk-chrome-accent-band: rgba(232, 239, 234, 0.44);
+}
+
+/* ── Obsidian Amber (Crisp Terminal Silver + Bloomberg Amber) ── */
 html[data-astryx-theme="obsidian"],
 body[data-astryx-theme="obsidian"] {
   --sk-chrome-metal: linear-gradient(
     180deg,
-    #fffdf9 0%,
-    #f3ede1 54%,
-    #cbbda6 100%
+    #ffffff 0%,
+    #eef1f5 54%,
+    #b4bcc8 100%
   );
-  --sk-chrome-band: rgba(255, 245, 224, 0.34);
-  --sk-chrome-edge: rgba(0, 0, 0, 0.55);
-  --sk-chrome-drop: rgba(0, 0, 0, 0.28);
+  --sk-chrome-band: rgba(248, 250, 252, 0.34);
+  --sk-chrome-edge: rgba(5, 7, 10, 0.68);
+  --sk-chrome-drop: rgba(5, 7, 10, 0.36);
 
   --sk-chrome-accent-metal: linear-gradient(
     180deg,
     #fde68a 0%,
     #f59e0b 58%,
-    #d97706 100%
+    #b45309 100%
   );
-  --sk-chrome-accent-band: rgba(255, 251, 235, 0.42);
+  --sk-chrome-accent-band: rgba(254, 243, 199, 0.46);
 }
 
-/* ── Midnight Cobalt (Brushed Ice-Titanium + Sky Cobalt) ── */
-html[data-astryx-theme="cobalt"],
-body[data-astryx-theme="cobalt"] {
+/* ── Silver Noir (Monochrome Silver + Satin Graphite) ── */
+html[data-astryx-theme="silver-noir"],
+body[data-astryx-theme="silver-noir"] {
   --sk-chrome-metal: linear-gradient(
     180deg,
-    #f8fbff 0%,
-    #dfe9f7 54%,
-    #9db7d8 100%
+    #ffffff 0%,
+    #f5f5f3 54%,
+    #c4c5c1 100%
   );
-  --sk-chrome-band: rgba(224, 242, 254, 0.34);
-  --sk-chrome-edge: rgba(4, 9, 20, 0.6);
-  --sk-chrome-drop: rgba(4, 9, 20, 0.3);
+  --sk-chrome-band: rgba(245, 245, 243, 0.34);
+  --sk-chrome-edge: rgba(8, 9, 10, 0.65);
+  --sk-chrome-drop: rgba(8, 9, 10, 0.34);
 
   --sk-chrome-accent-metal: linear-gradient(
     180deg,
-    #bae6fd 0%,
-    #38bdf8 58%,
-    #0284c7 100%
+    #f5f5f3 0%,
+    #c4c5c1 58%,
+    #7e8084 100%
   );
-  --sk-chrome-accent-band: rgba(240, 249, 255, 0.44);
+  --sk-chrome-accent-band: rgba(245, 245, 243, 0.46);
 }
 
-/* ── Carbon Emerald (Satin Mint-Platinum + Anodised Emerald) ── */
-html[data-astryx-theme="emerald"],
-body[data-astryx-theme="emerald"] {
+/* ── Champagne Slate (Warm Champagne + Stone Gold) ── */
+html[data-astryx-theme="champagne-slate"],
+body[data-astryx-theme="champagne-slate"] {
   --sk-chrome-metal: linear-gradient(
     180deg,
-    #f6fdf9 0%,
-    #dceee6 54%,
-    #9bbdb0 100%
+    #fdfaf3 0%,
+    #f9f5eb 54%,
+    #e2d4b7 100%
   );
-  --sk-chrome-band: rgba(209, 250, 229, 0.32);
-  --sk-chrome-edge: rgba(3, 12, 8, 0.6);
-  --sk-chrome-drop: rgba(3, 12, 8, 0.3);
+  --sk-chrome-band: rgba(249, 245, 235, 0.34);
+  --sk-chrome-edge: rgba(16, 15, 13, 0.62);
+  --sk-chrome-drop: rgba(16, 15, 13, 0.32);
 
   --sk-chrome-accent-metal: linear-gradient(
     180deg,
-    #a7f3d0 0%,
-    #10b981 58%,
-    #059669 100%
+    #f3e9d3 0%,
+    #e2d4b7 58%,
+    #8b8780 100%
   );
-  --sk-chrome-accent-band: rgba(236, 253, 245, 0.44);
-}
-
-/* ── Volcanic Copper (Warm Satin Pewter + Brushed Copper) ── */
-html[data-astryx-theme="copper"],
-body[data-astryx-theme="copper"] {
-  --sk-chrome-metal: linear-gradient(
-    180deg,
-    #fffaf7 0%,
-    #efe1d7 54%,
-    #c5a896 100%
-  );
-  --sk-chrome-band: rgba(255, 237, 213, 0.34);
-  --sk-chrome-edge: rgba(16, 10, 8, 0.6);
-  --sk-chrome-drop: rgba(16, 10, 8, 0.3);
-
-  --sk-chrome-accent-metal: linear-gradient(
-    180deg,
-    #fed7aa 0%,
-    #ea7b52 58%,
-    #c2522d 100%
-  );
-  --sk-chrome-accent-band: rgba(255, 247, 237, 0.44);
-}
-
-/* ── OLED Indigo (Pearl Slate + Luminous Indigo) ── */
-html[data-astryx-theme="indigo"],
-body[data-astryx-theme="indigo"] {
-  --sk-chrome-metal: linear-gradient(
-    180deg,
-    #fbfaff 0%,
-    #e2e1f8 54%,
-    #aba9d6 100%
-  );
-  --sk-chrome-band: rgba(224, 231, 255, 0.34);
-  --sk-chrome-edge: rgba(5, 5, 12, 0.65);
-  --sk-chrome-drop: rgba(5, 5, 12, 0.32);
-
-  --sk-chrome-accent-metal: linear-gradient(
-    180deg,
-    #c7d2fe 0%,
-    #818cf8 58%,
-    #4f46e5 100%
-  );
-  --sk-chrome-accent-band: rgba(238, 242, 255, 0.44);
+  --sk-chrome-accent-band: rgba(249, 245, 235, 0.44);
 }
 
 /* ── Daylight Slate (Light Mode — Deep Satin Obsidian Ink + Royal Blue) ── */

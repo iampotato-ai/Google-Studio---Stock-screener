@@ -57,12 +57,22 @@ import {
   getPerformanceSummary,
   getPerformancePicks,
   computeBullSnortFactorEdge,
-  getLowestVolMap
+  getLowestVolMap,
+  hydrateBullSnortStoreFromDb
 } from './src/utils/bullSnortTracker.js';
 import {
   startBullSnortBackfill,
   getBullSnortBackfillStatus
 } from './src/utils/bullSnortBackfill.js';
+import {
+  hydrateStrongStartStoreFromDb,
+  captureStrongStartSnapshots,
+  updateStrongStartPerformance,
+  startStrongStartBackfill,
+  getStrongStartBackfillStatus,
+  getStrongStartPicks,
+  computeStrongStartSummary
+} from './src/utils/strongStartTracker.js';
 import { scoreEpisodicPivotV5 } from './src/utils/epScoringEngine.js';
 import {
   buildEpPerformancePicks,
@@ -1091,6 +1101,17 @@ cron.schedule('30 16 * * 1-5', async () => {
   }
 });
 
+// Daily EOD Strong Start 10-Day Performance Roll (Mon-Fri 16:40 IST)
+cron.schedule('40 16 * * 1-5', async () => {
+  try {
+    console.log('[Cron] Running Daily EOD Strong Start 10D Performance Update...');
+    const result = await updateStrongStartPerformance(prisma);
+    console.log(`[Cron] Strong Start 10D Updated: ${result.updatedCount}/${result.totalPicks} picks rolled.`);
+  } catch (err: any) {
+    console.error('[Cron] Strong Start 10D Update failed:', err?.message || err);
+  }
+}, { timezone: 'Asia/Kolkata' });
+
 
 // Scoped CORS for API routes and preview environments
 app.use((req, res, next) => {
@@ -1322,6 +1343,7 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
     'mcs.js',
     'ipo.js',
     'intraday.js',
+    'strong-start-tracker.js',
     'myb.js',
     'bull-snort.js',
     'screener-pro.js',
@@ -1420,10 +1442,33 @@ app.get('/static/archify-momentumscan.html', (req, res, next) => {
   return next();
 });
 
+// Serve app icon directly for browser favicon requests (prefer permanent uploaded icon, fall back to bundled SVG)
+const PERMANENT_APP_ICON_FILE = path.join(process.cwd(), 'static', 'img', 'icons', 'app-icon.png');
+const FALLBACK_APP_ICON_FILE = path.join(process.cwd(), 'static', 'img', 'logo_bull.svg');
+app.get(['/favicon.ico', '/static/favicon.ico'], (_req, res) => {
+  if (fs.existsSync(PERMANENT_APP_ICON_FILE)) {
+    return res.type('image/png').set('Cache-Control', 'public, max-age=86400').sendFile(PERMANENT_APP_ICON_FILE);
+  }
+  return res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').sendFile(FALLBACK_APP_ICON_FILE);
+});
+
+// Long-cache optimized app/sidebar icons so repeat loads don't trigger reverse-proxy HTTP 429 bursts
+app.use('/static/img/icons', express.static(path.join(process.cwd(), 'static', 'img', 'icons'), {
+  maxAge: '7d',
+  etag: true,
+  lastModified: true
+}));
+
 // Serve static files
 app.use('/static', express.static(path.join(process.cwd(), 'static')));
 // Never let missing /static/* files fall through to the SPA HTML catch-all (avoids Unexpected token '<')
 app.use('/static', (_req, res) => {
+  return res.status(404).type('text/plain').send('Not found');
+});
+
+// Serve uploaded/public assets (e.g., app icon)
+app.use('/assets', express.static(path.join(process.cwd(), 'public', 'assets')));
+app.use('/assets', (_req, res) => {
   return res.status(404).type('text/plain').send('Not found');
 });
 
@@ -3070,7 +3115,8 @@ let mcsJobStatus = { status: 'idle', completed: 0, total: 0, success_count: 0, f
 
 async function calculateMcs(symbol: string, exchange: string = 'NSE') {
   const normSymbol = (symbol || '').replace('NSE:', '').replace('BSE:', '').trim().toUpperCase();
-  const result = await calculateMcsEngine(normSymbol, exchange, mapSymbolForYf);
+  const sessionInfo = getLatestNseTradingSession();
+  const result = await calculateMcsEngine(normSymbol, exchange, mapSymbolForYf, sessionInfo.tradeDate);
   
   try {
     await prisma.momentumScore.upsert({
@@ -4031,9 +4077,11 @@ app.post(['/api/v1/score/calculate_all', '/api/score/calculate_all'], async (req
           }
         }
         mcsJobStatus.status = 'completed';
+        apiSwrCache.invalidate('route:mcs:*');
       } catch (err: any) {
         mcsJobStatus.status = 'failed';
         mcsJobStatus.error = err.message;
+        apiSwrCache.invalidate('route:mcs:*');
       }
     }, 0);
     
@@ -4055,6 +4103,7 @@ app.get(['/api/v1/score/:symbol', '/api/mcs/detail/:symbol'], async (req, res) =
       calculateMcs(symbol, exchange),
       getMcsCrossEngineSignals()
     ]);
+    apiSwrCache.invalidate('route:mcs:*');
     const normSym = (result.symbol || symbol).replace('NSE:', '').replace('BSE:', '').replace('.NS', '').trim().toUpperCase();
     const sc = crossEngine.screenerMap.get(normSym);
     const sector = (result as any).sector || sc?.sector || 'General';
@@ -6141,7 +6190,7 @@ app.post(['/api/fetch_symbols', '/api/v1/fetch_symbols'], async (req, res) => {
     }
 
     // Time-of-day pace-adjusted RVOL threshold for NSE (09:15-15:30 IST = 375 mins)
-    // Early open (first ~50 min): 15% of 20D full-day volume; ramps linearly to 100% by close; 100% on completed EOD bars
+    // Early open (first ~65 min): 20% of 20D full-day volume; ramps linearly to 100% by close; 100% on completed EOD bars
     const getOpenStrengthRvolThreshold = (): number => {
       const now = new Date();
       const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
@@ -6149,11 +6198,11 @@ app.post(['/api/fetch_symbols', '/api/v1/fetch_symbols'], async (req, res) => {
       const totalMins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
       const isWeekday = day >= 1 && day <= 5;
       if (isWeekday && totalMins >= 540 && totalMins < 555) {
-        return 15; // Pre-open auction window (09:00-09:15 IST)
+        return 20; // Pre-open auction window (09:00-09:15 IST)
       }
       if (isWeekday && totalMins >= 555 && totalMins <= 930) {
         const elapsed = totalMins - 555;
-        return Math.max(15, Math.min(100, Math.round((elapsed / 375) * 115)));
+        return Math.max(20, Math.min(100, Math.round((elapsed / 375) * 115)));
       }
       return 100; // After-hours / weekend: completed full-day session must beat 20D avg volume
     };
@@ -7065,7 +7114,7 @@ app.all(['/api/watchlist/live_quotes', '/api/v1/watchlist/live_quotes', '/api/wa
   }
 });
 
-// Strong Start: Exact First 15-Minute Opening Volume (09:15-09:30 IST) Hydration Endpoint
+// Strong Start: Exact First 30-Minute Opening Volume (09:15-09:45 IST) Hydration Endpoint
 interface Open15mVolRecord {
   symbol: string;
   open15mVol: number | null;
@@ -7089,7 +7138,7 @@ function getIstSessionClock() {
   const dateStr = ist.toISOString().slice(0, 10);
   const isWeekday = day >= 1 && day <= 5;
   const isPreOpen = isWeekday && mins >= 540 && mins < 555;
-  const isOpening15m = isWeekday && mins >= 555 && mins <= 571; // 09:15-09:31 IST
+  const isOpening15m = isWeekday && mins >= 555 && mins <= 586; // 09:15-09:46 IST (opening 30m window)
   const isMarketOpen = isWeekday && mins >= 555 && mins <= 930;
   return { dateStr, day, mins, isWeekday, isPreOpen, isOpening15m, isMarketOpen };
 }
@@ -7131,8 +7180,8 @@ async function fetchSymbolOpen15mFromYahoo(sym: string, avgVol20d: number | null
     const latestDate = dates.length > 0 ? dates[dates.length - 1] : null;
     if (latestDate) {
       const dayBars = barsByIstDate.get(latestDate)!;
-      // Opening 15 minutes: 09:15 (555), 09:20 (560), 09:25 (565)
-      const openBars = dayBars.filter(b => b.mins >= 555 && b.mins < 570);
+      // Opening 30 minutes (09:15-09:45 IST): 09:15, 09:20, 09:25, 09:30, 09:35, 09:40 bars
+      const openBars = dayBars.filter(b => b.mins >= 555 && b.mins < 585);
       if (openBars.length > 0) {
         const open15mVol = Math.round(openBars.reduce((acc, b) => acc + b.vol, 0));
         const highs = openBars.map(b => b.high).filter((v): v is number => v !== null && v > 0);
@@ -7191,7 +7240,7 @@ app.all(['/api/watchlist/open_15m_volume', '/api/v1/watchlist/open_15m_volume'],
     const vol20Map = await get20DayAverageVolume(cleanSymbols);
     const data: Record<string, Open15mVolRecord> = {};
 
-    // During live 09:15-09:31 IST opening window, live cumulative NSE volume IS the exact opening 15m volume
+    // During live 09:15-09:46 IST opening window, live cumulative NSE volume IS the exact opening 30m volume
     if (clock.isOpening15m) {
       const liveMap = await getRealTimeQuotes(cleanSymbols);
       const nowMs = Date.now();
@@ -7212,16 +7261,16 @@ app.all(['/api/watchlist/open_15m_volume', '/api/v1/watchlist/open_15m_volume'],
           fetchedAt: nowMs
         };
         data[sym] = rec;
-        open15mVolCache.set(`${clock.dateStr}|${sym}`, rec);
+        open15mVolCache.set(`${clock.dateStr}|30m|${sym}`, rec);
       });
       return res.json({ success: true, sessionMode: 'live_open', tradeDate: clock.dateStr, count: cleanSymbols.length, data });
     }
 
-    // Outside opening 15m (post-09:31 IST or after-hours/weekend): use daily-cached 5m opening candles (09:15-09:30 IST)
+    // Outside opening 30m (post-09:46 IST or after-hours/weekend): use daily-cached 5m opening candles (09:15-09:45 IST)
     const nowMs = Date.now();
     const toFetch: string[] = [];
     for (const sym of cleanSymbols) {
-      const cacheKey = `${clock.dateStr}|${sym}`;
+      const cacheKey = `${clock.dateStr}|30m|${sym}`;
       const hit = !forceRefresh ? open15mVolCache.get(cacheKey) : undefined;
       // Cache valid for 12h if 5m_candles succeeded, or 10m if unavailable
       const ttl = hit?.source === '5m_candles' ? 12 * 3600_000 : 10 * 60_000;
@@ -7246,7 +7295,7 @@ app.all(['/api/watchlist/open_15m_volume', '/api/v1/watchlist/open_15m_volume'],
         const sym = toFetch[cursor++];
         const avg20 = vol20Map.get(sym) || null;
         const rec = await fetchSymbolOpen15mFromYahoo(sym, avg20);
-        open15mVolCache.set(`${clock.dateStr}|${sym}`, rec);
+        open15mVolCache.set(`${clock.dateStr}|30m|${sym}`, rec);
         data[sym] = rec;
       }
     });
@@ -7279,7 +7328,7 @@ app.all(['/api/watchlist/open_15m_volume', '/api/v1/watchlist/open_15m_volume'],
     });
   } catch (err: any) {
     console.warn('[Open15mVol] Error:', err?.message || err);
-    res.status(500).json({ success: false, error: 'Failed to fetch opening 15m volume' });
+    res.status(500).json({ success: false, error: 'Failed to fetch opening 30m volume' });
   }
 });
 
@@ -7402,54 +7451,64 @@ app.get(['/api/nse-preopen', '/api/v1/nse-preopen'], async (req, res) => {
 let intradayCockpitCache: { data: any; timestamp: number } | null = null;
 const INTRADAY_COCKPIT_TTL_MS = 12_000;
 let intradayPrevDayCache: { ts: number; map: Map<string, { d0: { high: number; low: number; close: number; date: string } | null; d1: { high: number; low: number; close: number; date: string } | null }> } | null = null;
+let intradayPrevDayInFlight: Promise<Map<string, { d0: { high: number; low: number; close: number; date: string } | null; d1: { high: number; low: number; close: number; date: string } | null }>> | null = null;
 const INTRADAY_PREV_DAY_TTL_MS = 5 * 60_000;
 
 async function getIntradayPrevDayLevelsMap() {
   if (intradayPrevDayCache && Date.now() - intradayPrevDayCache.ts < INTRADAY_PREV_DAY_TTL_MS) {
     return intradayPrevDayCache.map;
   }
-  const map = new Map<string, { d0: { high: number; low: number; close: number; date: string } | null; d1: { high: number; low: number; close: number; date: string } | null }>();
-  try {
-    const latestDates = await safeDbQuery(
-      () => prisma.dailyBar.findMany({
-        distinct: ['tradeDate'],
-        orderBy: { tradeDate: 'desc' },
-        take: 2,
-        select: { tradeDate: true }
-      }),
-      []
-    );
-    const dates = (latestDates as any[]).map(r => String(r.tradeDate || '')).filter(Boolean);
-    if (dates.length > 0) {
-      const d0Str = dates[0];
-      const d1Str = dates[1] || '';
-      const bars = await safeDbQuery(
-        () => prisma.dailyBar.findMany({
-          where: { tradeDate: { in: dates } },
-          select: { symbol: true, tradeDate: true, high: true, low: true, close: true }
+  if (intradayPrevDayInFlight) {
+    return intradayPrevDayInFlight;
+  }
+  intradayPrevDayInFlight = (async () => {
+    const map = new Map<string, { d0: { high: number; low: number; close: number; date: string } | null; d1: { high: number; low: number; close: number; date: string } | null }>();
+    try {
+      const latestDates = await safeDbQuery(
+        () => prisma.dailyBar.groupBy({
+          by: ['tradeDate'],
+          orderBy: { tradeDate: 'desc' },
+          take: 2,
         }),
         []
       );
-      for (const b of bars as any[]) {
-        const sym = String(b.symbol || '').toUpperCase().replace(/\.NS$/i, '').replace(/\.BO$/i, '').trim();
-        if (!sym) continue;
-        const h = Number(b.high || 0);
-        const l = Number(b.low || 0);
-        const c = Number(b.close || 0);
-        if (h <= 0 || l <= 0 || c <= 0) continue;
-        let entry = map.get(sym);
-        if (!entry) {
-          entry = { d0: null, d1: null };
-          map.set(sym, entry);
+      const dates = (latestDates as any[]).map(r => String(r.tradeDate || '')).filter(Boolean);
+      if (dates.length > 0) {
+        const d0Str = dates[0];
+        const d1Str = dates[1] || '';
+        const bars = await safeDbQuery(
+          () => prisma.dailyBar.findMany({
+            where: { tradeDate: { in: dates } },
+            select: { symbol: true, tradeDate: true, high: true, low: true, close: true }
+          }),
+          []
+        );
+        for (const b of bars as any[]) {
+          const sym = String(b.symbol || '').toUpperCase().replace(/\.NS$/i, '').replace(/\.BO$/i, '').trim();
+          if (!sym) continue;
+          const h = Number(b.high || 0);
+          const l = Number(b.low || 0);
+          const c = Number(b.close || 0);
+          if (h <= 0 || l <= 0 || c <= 0) continue;
+          let entry = map.get(sym);
+          if (!entry) {
+            entry = { d0: null, d1: null };
+            map.set(sym, entry);
+          }
+          const rec = { high: h, low: l, close: c, date: String(b.tradeDate) };
+          if (b.tradeDate === d0Str) entry.d0 = rec;
+          else if (b.tradeDate === d1Str) entry.d1 = rec;
         }
-        const rec = { high: h, low: l, close: c, date: String(b.tradeDate) };
-        if (b.tradeDate === d0Str) entry.d0 = rec;
-        else if (b.tradeDate === d1Str) entry.d1 = rec;
       }
+    } catch (_) {}
+    if (map.size > 0 || !intradayPrevDayCache) {
+      intradayPrevDayCache = { ts: Date.now(), map };
     }
-  } catch (_) {}
-  intradayPrevDayCache = { ts: Date.now(), map };
-  return map;
+    return map.size > 0 ? map : (intradayPrevDayCache?.map || map);
+  })().finally(() => {
+    intradayPrevDayInFlight = null;
+  });
+  return intradayPrevDayInFlight;
 }
 
 function getIstSessionPhaseInfo() {
@@ -8798,7 +8857,7 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       yfSymbol = mapSymbolForYf(isExplicitBse ? `${cleanTicker}.BO` : cleanTicker);
     }
 
-    const validIntervals: { [key: string]: '1d' | '1wk' | '1mo' | '1h' | '15m' | '5m' } = {
+    const validIntervals: { [key: string]: '1d' | '1wk' | '1mo' | '1h' | '75m' | '15m' | '5m' } = {
       '1d': '1d',
       'd': '1d',
       '1w': '1wk',
@@ -8810,11 +8869,13 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       'm': '1mo',
       '1h': '1h',
       '60m': '1h',
+      '75m': '75m',
       '15m': '15m',
       '5m': '5m'
     };
 
     const actualInterval = validIntervals[interval] || '1d';
+    const yfInterval: '1d' | '1wk' | '1mo' | '1h' | '15m' | '5m' = actualInterval === '75m' ? '15m' : actualInterval;
     const rawBenchParam = String(req.query.benchmark || 'auto').toLowerCase().trim();
     const benchMode = ['auto', 'nifty50', 'midcap150', 'smallcap250', 'nifty500', 'sector'].includes(rawBenchParam)
       ? rawBenchParam
@@ -8850,7 +8911,7 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
     if (actualInterval === '5m') {
       const maxDays = lowerRange === '5d' ? 5 : (lowerRange === '1mo' ? 30 : 45);
       p1.setDate(p1.getDate() - maxDays);
-    } else if (actualInterval === '15m') {
+    } else if (actualInterval === '15m' || actualInterval === '75m') {
       const maxDays = lowerRange === '5d' ? 5 : (lowerRange === '1mo' ? 30 : 55);
       p1.setDate(p1.getDate() - maxDays);
     } else if (actualInterval === '1h') {
@@ -8894,7 +8955,7 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
     // Fetch quotes with smart retry for delisted/renamed tickers or exchange suffixes
     const fetchQuotesWithFallback = async (
       sym: string,
-      targetInterval: '1d' | '1wk' | '1mo' | '1h' | '15m' | '5m' = actualInterval,
+      targetInterval: '1d' | '1wk' | '1mo' | '1h' | '15m' | '5m' = yfInterval,
       targetPeriod1: string = period1Str
     ): Promise<any[]> => {
       const unavailTs = yfUnsupportedChartSymbols.get(sym);
@@ -8948,7 +9009,7 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       return [];
     };
 
-    const chartPromise = fetchQuotesWithFallback(yfSymbol, actualInterval, period1Str);
+    const chartPromise = fetchQuotesWithFallback(yfSymbol, yfInterval, period1Str);
 
     // Gather stock metadata upfront (from fast in-memory cache) so we can pick the exact 3-tier Cap / Sector RS benchmark
     const cleanSymMatch = (s: string) => String(s || '').toUpperCase().replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '').trim();
@@ -9005,14 +9066,14 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
     }
 
     const fetchBenchmarkQuotes = async (sym: string): Promise<any[]> => {
-      const bKey = `${sym}_${actualInterval}_${period1Str}`;
+      const bKey = `${sym}_${yfInterval}_${period1Str}`;
       const hit = benchmarkCandlesCache.get(bKey);
       const bTtl = (actualInterval === '1d' || actualInterval === '1wk' || actualInterval === '1mo') ? 300_000 : 60_000;
       if (hit && (now - hit.timestamp < bTtl)) return hit.data;
       try {
         const bRes: any = await yahooFinance.chart(sym, {
           period1: period1Str,
-          interval: actualInterval
+          interval: yfInterval
         }, { validateResult: false });
         const bQuotes = (bRes?.quotes || []).filter((q: any) => q.close != null && q.open != null);
         if (bQuotes.length > 0) {
@@ -9038,13 +9099,59 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       return [];
     })();
 
+    // Aggregate 15m Yahoo Finance quotes into exact NSE 75m session buckets (09:15, 10:30, 11:45, 13:00, 14:15 IST)
+    const aggregateNse75m = (quotes: any[]): any[] => {
+      if (!Array.isArray(quotes) || quotes.length === 0) return [];
+      const buckets = new Map<number, any>();
+      for (const q of quotes) {
+        if (q.close == null || q.open == null) continue;
+        const d = new Date(q.date);
+        if (isNaN(d.getTime())) continue;
+        const istMs = d.getTime() + 5.5 * 60 * 60 * 1000;
+        const istDate = new Date(istMs);
+        const istMins = istDate.getUTCHours() * 60 + istDate.getUTCMinutes();
+        if (istMins < 555 || istMins > 930) continue;
+        const bIdx = Math.min(4, Math.floor((istMins - 555) / 75));
+        const anchorIstMins = 555 + bIdx * 75;
+        const anchorIst = new Date(Date.UTC(
+          istDate.getUTCFullYear(),
+          istDate.getUTCMonth(),
+          istDate.getUTCDate(),
+          Math.floor(anchorIstMins / 60),
+          anchorIstMins % 60,
+          0,
+          0
+        ));
+        const anchorUtcMs = anchorIst.getTime() - 5.5 * 60 * 60 * 1000;
+        const o = Number(q.open);
+        const c = Number(q.close);
+        const h = Number(q.high != null ? Math.max(Number(q.high), o, c) : Math.max(o, c));
+        const l = Number(q.low != null ? Math.min(Number(q.low), o, c) : Math.min(o, c));
+        const v = Math.max(0, Number(q.volume) || 0);
+        const existing = buckets.get(anchorUtcMs);
+        if (!existing) {
+          buckets.set(anchorUtcMs, { date: new Date(anchorUtcMs), open: o, high: h, low: l, close: c, volume: v });
+        } else {
+          if (h > existing.high) existing.high = h;
+          if (l < existing.low) existing.low = l;
+          existing.close = c;
+          existing.volume += v;
+        }
+      }
+      return Array.from(buckets.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([, val]) => val);
+    };
+
     // Parallel resolution
-    const [rawQuotes, benchQuotes] = await Promise.all([
+    const [fetchedRawQuotes, fetchedBenchQuotes] = await Promise.all([
       chartPromise,
       benchPromise
     ]);
+    const rawQuotes = actualInterval === '75m' ? aggregateNse75m(fetchedRawQuotes) : fetchedRawQuotes;
+    const benchQuotes = actualInterval === '75m' ? aggregateNse75m(fetchedBenchQuotes) : fetchedBenchQuotes;
 
-    const isIntraday = actualInterval === '1h' || actualInterval === '15m' || actualInterval === '5m';
+    const isIntraday = actualInterval === '1h' || actualInterval === '75m' || actualInterval === '15m' || actualInterval === '5m';
     if (stock && stock.ATR && !stock.daily_atr) {
       stock.daily_atr = parseFloat(stock.ATR);
     }
@@ -9232,7 +9339,7 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
         }
       } else {
         // Intraday fallback: step through market hours of trading days
-        const stepSec = actualInterval === '5m' ? 300 : (actualInterval === '15m' ? 900 : 3600);
+        const stepSec = actualInterval === '5m' ? 300 : (actualInterval === '15m' ? 900 : (actualInterval === '75m' ? 4500 : 3600));
         let currTimeSec = Math.floor(Date.now() / 1000);
         const intradayTimes: number[] = [];
         let walkSec = currTimeSec;
@@ -19560,6 +19667,7 @@ app.all(['/api/ipo/refresh', '/api/v1/ipo/refresh'], (req, res) => {
 
 let epRefreshRunning = false;
 let lastEpRefreshStartTime = 0;
+let epRefreshRunId = 0;
 let lastEpRefreshTimeStr: string | null = null;
 const LAST_RUN_FILE = path.join(process.cwd(), 'ep_last_run_metadata.json');
 try {
@@ -20423,12 +20531,12 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
   const force = !!req.body?.force;
   const now = Date.now();
   
-  if (epRefreshRunning && (now - lastEpRefreshStartTime > 45000)) {
-    console.warn('[EP Refresh] Previous EP refresh exceeded 45s lock timeout. Resetting stale lock.');
+  if (epRefreshRunning && (now - lastEpRefreshStartTime > 5 * 60_000)) {
+    console.warn('[EP Refresh] Previous EP refresh exceeded 5m lock timeout. Resetting stale lock.');
     epRefreshRunning = false;
   }
   
-  if (epRefreshRunning && !force) {
+  if (epRefreshRunning) {
     return res.status(200).json({ success: true, message: "Background EP refresh is already in progress.", running: true });
   }
   if (!force) {
@@ -20439,6 +20547,7 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
   }
   epRefreshRunning = true;
   lastEpRefreshStartTime = now;
+  const myRunId = ++epRefreshRunId;
     
   (async () => {
     try {
@@ -20451,8 +20560,6 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
       const stocks = await getStocksCached();
       const universe = await getUniverseCached();
       const featureDate = getLatestTradingDateIST();
-      
-      const activeWl = await prisma.epWatchlist.findMany({ where: { status: 'ACTIVE' } });
       
       console.log(`[EP Refresh] Universe size: ${universe.length}, Target feature date: ${featureDate}`);
       let epCandidates = universe.filter(s => {
@@ -20479,11 +20586,26 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
         });
       }
 
+      // Deduplicate candidates by normalized ticker so unique constraints never collide within a single run
+      const seenEpTickers = new Set<string>();
+      epCandidates = epCandidates.filter(s => {
+        const key = String(s?.ticker || '').trim().toUpperCase();
+        if (!key || seenEpTickers.has(key)) return false;
+        seenEpTickers.add(key);
+        return true;
+      });
+
+      const finiteNum = (v: any, fallback = 0): number => {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : fallback;
+      };
+
       const featuresToInfer: any[] = [];
 
       let candCount = 0;
       for (const s of epCandidates) {
         candCount++;
+        lastEpRefreshStartTime = Date.now();
         
         const gap_pct = parseFloat(s.gap) || 0;
         const chg = parseFloat(s.change) || 0;
@@ -20545,10 +20667,10 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
         }
 
         // 5. Catalyst Score (from database corporateEvent or heuristics)
-                const latestEvent = await prisma.corporateEvent.findFirst({
+        const latestEvent = await safeDbQuery(() => prisma.corporateEvent.findFirst({
           where: { symbol: s.ticker },
           orderBy: { eventDate: 'desc' }
-        });
+        }), null);
 
         let preliminary_catalyst = 50;
         if (latestEvent && latestEvent.catalystScore) {
@@ -20678,7 +20800,7 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
         let fetchedFundamentals: any[] = [];
         try {
            fetchedFundamentals = await Promise.race([
-              fetchAndSyncScreenerFundamentals(s.ticker),
+              fetchAndSyncScreenerFundamentals(s.ticker).catch(() => []),
               new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1200))
            ]);
         } catch (e) {
@@ -20692,7 +20814,7 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
         let latestDeliveryPct: number | null = null;
         try {
            await Promise.race([
-              fetchAndSyncCorporateEvents(s.ticker),
+              fetchAndSyncCorporateEvents(s.ticker).catch(() => {}),
               new Promise<void>((resolve) => setTimeout(() => resolve(), 1200))
            ]);
            const [evts, dbFunds, latestBar] = await Promise.all([
@@ -20808,9 +20930,9 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
 
       // Clear today's EP features before inserting the fresh batch
       // This ensures stocks that were EPs earlier today but dropped below 4% are removed.
-      await prisma.epFeature.deleteMany({
+      await withPrismaRetry(() => prisma.epFeature.deleteMany({
         where: { featureDate: featureDate }
-      });
+      }));
 
       // Second pass: process and save each feature & score
       for (let idx = 0; idx < featuresToInfer.length; idx++) {
@@ -20888,18 +21010,18 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
           symbol: s.ticker,
           exchange: 'NSE',
           featureDate: featureDate,
-          neglectScore: v5Scored.neglectScore,
-          catalystScore: finalCatalystScore,
-          repriceScore: v5Scored.repriceScore,
-          epScore: parseFloat(ep_score.toFixed(3)),
+          neglectScore: finiteNum(v5Scored.neglectScore, 50),
+          catalystScore: finiteNum(finalCatalystScore, 50),
+          repriceScore: finiteNum(v5Scored.repriceScore, 50),
+          epScore: parseFloat(finiteNum(ep_score, 0.5).toFixed(3)),
           epType: ep_type,
           confidence: confidence,
-          priceChangePct: chg,
-          gapPct: gap_pct,
-          relVolume: s.relative_volume || 1.0,
-          closeLoc: close_loc,
-          marketCapCr: s.mkt_cap_cr || 0.0,
-          avgTurnoverCr: s.turnover_m || 0.0,
+          priceChangePct: finiteNum(chg, 0),
+          gapPct: finiteNum(gap_pct, 0),
+          relVolume: finiteNum(s.relative_volume, 1.0) || 1.0,
+          closeLoc: finiteNum(close_loc, 0.5),
+          marketCapCr: finiteNum(s.mkt_cap_cr, 0.0),
+          avgTurnoverCr: finiteNum(s.turnover_m, 0.0),
           
           // Unified v5 institutional metadata & quality gates
           scoreVersion: v5Scored.scoreVersion,
@@ -20919,16 +21041,7 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
         };
 
         if (ai_summary) {
-            console.log(`[EP Refresh Thesis for ${s.ticker}]: ${ai_summary}`);
-            const wlRecord = await prisma.epWatchlist.findFirst({
-                where: { symbol: s.ticker, status: 'ACTIVE' }
-            });
-            if (wlRecord) {
-                await prisma.epWatchlist.update({
-                    where: { id: wlRecord.id },
-                    data: { notes: ai_summary }
-                });
-            }
+          console.log(`[EP Refresh Thesis for ${s.ticker}]: ${ai_summary}`);
         }
 
         // Cache the scoreExplanation in our robust memory/disk cache as a fallback ONLY if NIM AI API is not configured.
@@ -20938,63 +21051,64 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
           saveEpExplanationCache();
         }
 
-        // upsert
-        const existing = await prisma.epFeature.findFirst({
-          where: { symbol: s.ticker, featureDate: featureDate }
-        });
-        
-        if (existing) {
-          await prisma.epFeature.update({
-            where: { id: existing.id },
-            data: feature
-          });
-        } else {
-          await prisma.epFeature.create({
-            data: feature
-          });
-        }
+        // Atomic upsert avoids P2002 / P2025 races against unique (symbol, featureDate)
+        await withPrismaRetry(() => prisma.epFeature.upsert({
+          where: {
+            symbol_featureDate: {
+              symbol: s.ticker,
+              featureDate: featureDate
+            }
+          },
+          update: feature,
+          create: feature
+        }));
 
         // Add to Watchlist if not exists
-        const existingWl = await prisma.epWatchlist.findFirst({
+        const existingWl = await withPrismaRetry(() => prisma.epWatchlist.findFirst({
           where: { symbol: s.ticker, status: 'ACTIVE' }
-        });
+        }));
         
         if (!existingWl && ep_score >= 0.55) {
-          const entryPriceVal = await fetchCurrentPrice(s.ticker) || today_close;
-          const stopPriceVal = today_low > 0 && today_low < entryPriceVal 
-            ? parseFloat(today_low.toFixed(2)) 
-            : parseFloat((entryPriceVal * 0.95).toFixed(2));
-          
-          const riskPerShare = entryPriceVal - stopPriceVal;
-          const suggestedQuantity = Math.floor(5000 / (riskPerShare > 0 ? riskPerShare : entryPriceVal * 0.05));
+          const entryPriceVal = finiteNum(await fetchCurrentPrice(s.ticker) || today_close, 0);
+          if (entryPriceVal > 0) {
+            const stopPriceVal = today_low > 0 && today_low < entryPriceVal 
+              ? parseFloat(today_low.toFixed(2)) 
+              : parseFloat((entryPriceVal * 0.95).toFixed(2));
+            
+            const riskPerShare = Math.max(0.01, entryPriceVal - stopPriceVal);
+            const rawQty = Math.floor(5000 / (riskPerShare > 0 ? riskPerShare : entryPriceVal * 0.05));
+            const suggestedQuantity = Number.isFinite(rawQty) && rawQty > 0 ? Math.min(rawQty, 2_000_000_000) : 1;
 
-          await prisma.epWatchlist.create({
-            data: {
-              symbol: s.ticker,
-              exchange: 'NSE',
-              catalystDate: featureDate,
-              status: 'ACTIVE',
-              daysOnWatch: 0,
-              epScore: parseFloat(ep_score.toFixed(3)),
-              notes: ai_summary || null,
-              entryPrice: entryPriceVal,
-              stopPrice: stopPriceVal,
-              originalStopPrice: stopPriceVal,
-              trailingStopPrice: stopPriceVal,
-              setupState: setupPlaybookResult.state,
-              riskPerShare: parseFloat(riskPerShare.toFixed(2)),
-              suggestedQuantity: suggestedQuantity,
-              rAchieved: 0.0
-            }
-          });
+            await withPrismaRetry(() => prisma.epWatchlist.create({
+              data: {
+                symbol: s.ticker,
+                exchange: 'NSE',
+                catalystDate: featureDate,
+                status: 'ACTIVE',
+                daysOnWatch: 0,
+                epScore: parseFloat(finiteNum(ep_score, 0.55).toFixed(3)),
+                notes: ai_summary || null,
+                entryPrice: entryPriceVal,
+                stopPrice: stopPriceVal,
+                originalStopPrice: stopPriceVal,
+                trailingStopPrice: stopPriceVal,
+                setupState: setupPlaybookResult.state,
+                riskPerShare: parseFloat(riskPerShare.toFixed(2)),
+                suggestedQuantity: suggestedQuantity,
+                rAchieved: 0.0
+              }
+            }));
+          }
         } else if (existingWl) {
           // If already in watchlist, update setupState and notes but keep stops FROZEN
-          const entryPriceVal = existingWl.entryPrice || today_close;
-          const currentStopPrice = existingWl.stopPrice || (entryPriceVal * 0.95);
-          const riskPerShare = entryPriceVal - currentStopPrice;
-          const suggestedQuantity = Math.floor(5000 / (riskPerShare > 0 ? riskPerShare : entryPriceVal * 0.05));
+          const entryPriceVal = finiteNum(existingWl.entryPrice || today_close, 0);
+          const currentStopPrice = finiteNum(existingWl.stopPrice || (entryPriceVal * 0.95), 0);
+          const riskPerShare = Math.max(0, entryPriceVal - currentStopPrice);
+          const denom = riskPerShare > 0 ? riskPerShare : entryPriceVal * 0.05;
+          const rawQty = denom > 0 ? Math.floor(5000 / denom) : 0;
+          const suggestedQuantity = Number.isFinite(rawQty) && rawQty > 0 ? Math.min(rawQty, 2_000_000_000) : (existingWl.suggestedQuantity ?? 1);
 
-          await prisma.epWatchlist.update({
+          await withPrismaRetry(() => prisma.epWatchlist.updateMany({
             where: { id: existingWl.id },
             data: { 
               notes: ai_summary || existingWl.notes,
@@ -21002,34 +21116,34 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
               riskPerShare: parseFloat(riskPerShare.toFixed(2)),
               suggestedQuantity: suggestedQuantity
             }
-          });
+          }));
         }
       }
 
-      // Increment days_on_watch for existing active watch-list items
-      const currentActiveWl = await prisma.epWatchlist.findMany({
+      // Increment days_on_watch for existing active watch-list items using fresh snapshot
+      const currentActiveWl = await withPrismaRetry(() => prisma.epWatchlist.findMany({
         where: { status: 'ACTIVE' }
-      });
+      }));
 
-      for (const wl of activeWl) {
+      for (const wl of currentActiveWl) {
         if (wl.catalystDate !== featureDate) { // only increment if not added today
-          const newDays = wl.daysOnWatch + 1;
+          const newDays = (wl.daysOnWatch || 0) + 1;
           if (newDays > 20) {
-            await prisma.epWatchlist.update({
-              where: { id: wl.id },
+            await withPrismaRetry(() => prisma.epWatchlist.updateMany({
+              where: { id: wl.id, status: 'ACTIVE' },
               data: { status: 'EXPIRED', daysOnWatch: newDays }
-            });
+            }));
           } else {
             // Check real market price against watchlist entry price for breakout trigger confirmation
             let newStatus = 'ACTIVE';
-            const matchStock = stocks.find(st => st.ticker.toUpperCase() === wl.symbol.toUpperCase());
+            const matchStock = stocks.find(st => String(st.ticker || '').toUpperCase() === wl.symbol.toUpperCase());
             if (matchStock && matchStock.close && wl.entryPrice && matchStock.close >= wl.entryPrice * 1.01) {
               newStatus = 'TRIGGERED';
             }
-            await prisma.epWatchlist.update({
-              where: { id: wl.id },
+            await withPrismaRetry(() => prisma.epWatchlist.updateMany({
+              where: { id: wl.id, status: 'ACTIVE' },
               data: { daysOnWatch: newDays, status: newStatus }
-            });
+            }));
           }
         }
       }
@@ -21049,47 +21163,45 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
           return rvolB - rvolA;
       });
 
-      const highBetaTickers = sortedSugar.slice(0, 10);
+      const seenSbTickers = new Set<string>();
+      const highBetaTickers = sortedSugar.filter(s => {
+        const key = String(s?.ticker || '').trim().toUpperCase();
+        if (!key || seenSbTickers.has(key)) return false;
+        seenSbTickers.add(key);
+        return true;
+      }).slice(0, 10);
 
       // Deactivate any existing active Sugar Babies that are NOT micro/small-caps (market cap > 1000 Cr)
-      const allActiveSb = await prisma.sugarBaby.findMany({ where: { isActive: 1 } });
+      const allActiveSb = await withPrismaRetry(() => prisma.sugarBaby.findMany({ where: { isActive: 1 } }));
       for (const sb of allActiveSb) {
-          const match = stocks.find(s => s.ticker.toUpperCase() === sb.symbol.toUpperCase());
+          const match = stocks.find(s => String(s.ticker || '').toUpperCase() === sb.symbol.toUpperCase());
           if (match && match.mkt_cap_cr > 1000.0) {
-              await prisma.sugarBaby.update({
+              await withPrismaRetry(() => prisma.sugarBaby.updateMany({
                   where: { id: sb.id },
                   data: { isActive: 0 }
-              });
+              }));
               console.log(`[Sugar Baby Cleanup] Deactivated ${sb.symbol} (Market Cap: ${match.mkt_cap_cr} Cr > 1000 Cr)`);
           }
       }
 
       for (const s of highBetaTickers) {
-          const existingSb = await prisma.sugarBaby.findUnique({
-              where: { symbol: s.ticker }
-          });
-          
-          if (!existingSb) {
-              await prisma.sugarBaby.create({
-                  data: {
-                      symbol: s.ticker,
-                      exchange: 'NSE',
-                      addedDate: featureDate,
-                      avgBurstPct: s.change ? parseFloat(s.change.toString()) : 0,
-                      avgBurstDays: 1,
-                      episodeCount: 1,
-                      isActive: 1
-                  }
-              });
-          } else {
-              await prisma.sugarBaby.update({
-                  where: { id: existingSb.id },
-                  data: {
-                      isActive: 1,
-                      episodeCount: existingSb.episodeCount ? existingSb.episodeCount + 1 : 2
-                  }
-              });
-          }
+          const burstPct = finiteNum(s.change, 0);
+          await withPrismaRetry(() => prisma.sugarBaby.upsert({
+              where: { symbol: s.ticker },
+              create: {
+                  symbol: s.ticker,
+                  exchange: 'NSE',
+                  addedDate: featureDate,
+                  avgBurstPct: burstPct,
+                  avgBurstDays: 1,
+                  episodeCount: 1,
+                  isActive: 1
+              },
+              update: {
+                  isActive: 1,
+                  episodeCount: { increment: 1 }
+              }
+          }));
       }
 
       invalidateEpPerformanceCache();
@@ -21116,9 +21228,13 @@ app.post(['/api/ep/refresh', '/api/v1/ep/refresh'], async (req, res) => {
       }
 
     } catch (err: any) {
-            console.error('EP Refresh failed:', err);
+      const code = err?.code ? ` [${err.code}]` : '';
+      const meta = err?.meta ? ` meta=${JSON.stringify(err.meta)}` : '';
+      console.error(`EP Refresh failed: ${err?.name || 'Error'}${code}${meta} - ${err?.message || err}`);
     } finally {
-      epRefreshRunning = false;
+      if (epRefreshRunId === myRunId) {
+        epRefreshRunning = false;
+      }
     }
   })();
   
@@ -27058,17 +27174,14 @@ app.post(['/api/ep/backtest', '/api/v1/ep/backtest'], async (req, res) => {
     const firstEntry = entryDates[0];
     const lastExit = exitDates.sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
 
-    const rawTradingDates = await prisma.dailyBar.findMany({
+    const rawTradingDates = await prisma.dailyBar.groupBy({
+      by: ['tradeDate'],
       where: {
         tradeDate: {
           gte: firstEntry,
           lte: lastExit
         }
       },
-      select: {
-        tradeDate: true
-      },
-      distinct: ['tradeDate'],
       orderBy: {
         tradeDate: 'asc'
       }
@@ -29423,6 +29536,119 @@ app.get(['/api/bull_snort/performance/backfill/status', '/api/v1/bull_snort/perf
   }
 });
 
+// Intraday Pro: Strong Start 10-Day Performance & Peak/Failure Tracker Endpoints
+app.get(['/api/intraday/strong-start-tracker/summary', '/api/v1/intraday/strong-start-tracker/summary'], (req, res) => {
+  try {
+    const rangeDays = req.query.range_days ? Number(req.query.range_days) : 0;
+    const source = req.query.source ? String(req.query.source) : 'all';
+    const picks = getStrongStartPicks({ rangeDays, source });
+    const summary = computeStrongStartSummary(picks);
+    res.json({ success: true, data: summary });
+  } catch (error: any) {
+    console.error('Strong Start summary error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to compute summary' });
+  }
+});
+
+app.get(['/api/intraday/strong-start-tracker/picks', '/api/v1/intraday/strong-start-tracker/picks'], (req, res) => {
+  try {
+    const picks = getStrongStartPicks({
+      state: req.query.state ? String(req.query.state) : 'all',
+      dayWindow: req.query.day_window ? String(req.query.day_window) : 'all',
+      source: req.query.source ? String(req.query.source) : 'all',
+      rangeDays: req.query.range_days ? Number(req.query.range_days) : 0,
+      search: req.query.search ? String(req.query.search) : '',
+      sort: req.query.sort ? String(req.query.sort) : 'date_desc'
+    });
+    const summary = computeStrongStartSummary(picks);
+    res.json({ success: true, count: picks.length, data: picks, summary });
+  } catch (error: any) {
+    console.error('Strong Start picks error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to fetch tracked picks' });
+  }
+});
+
+app.post(['/api/intraday/strong-start-tracker/capture', '/api/v1/intraday/strong-start-tracker/capture'], async (req, res) => {
+  try {
+    const rawCandidates = Array.isArray(req.body?.candidates) ? req.body.candidates : [];
+    const benchmarkClose = req.body?.benchmarkClose != null ? Number(req.body.benchmarkClose) : null;
+    const captureDate = typeof req.body?.captureDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.captureDate)
+      ? req.body.captureDate
+      : undefined;
+    const result = await captureStrongStartSnapshots(rawCandidates, {
+      captureDate,
+      source: 'live_15m',
+      benchmarkClose: Number.isFinite(benchmarkClose as number) ? benchmarkClose : null
+    });
+    res.json({ success: true, ...result });
+  } catch (error: any) {
+    console.error('Strong Start capture error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to capture Strong Start snapshot' });
+  }
+});
+
+app.post(['/api/intraday/strong-start-tracker/update', '/api/v1/intraday/strong-start-tracker/update'], async (req, res) => {
+  try {
+    const liveQuotesRaw = req.body?.liveQuotes && typeof req.body.liveQuotes === 'object' ? req.body.liveQuotes : null;
+    const livePriceMap = new Map<string, { open?: number; high?: number; low?: number; close: number; volume?: number; date?: string }>();
+    if (liveQuotesRaw) {
+      for (const [sym, q] of Object.entries<any>(liveQuotesRaw)) {
+        const clean = String(sym || '').toUpperCase().replace(/^NSE:|^BSE:/, '').replace(/\.NS$|\.BO$/, '').trim();
+        if (clean && q && Number(q.close) > 0) {
+          livePriceMap.set(clean, {
+            open: Number(q.open || 0) || undefined,
+            high: Number(q.high || 0) || undefined,
+            low: Number(q.low || 0) || undefined,
+            close: Number(q.close),
+            volume: Number(q.volume || 0) || undefined,
+            date: typeof q.date === 'string' ? q.date : undefined
+          });
+        }
+      }
+    }
+    const result = await updateStrongStartPerformance(prisma, livePriceMap.size > 0 ? livePriceMap : undefined);
+    const summary = computeStrongStartSummary();
+    res.json({ success: true, ...result, summary });
+  } catch (error: any) {
+    console.error('Strong Start update error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to update Strong Start performance' });
+  }
+});
+
+app.post(['/api/intraday/strong-start-tracker/backfill', '/api/v1/intraday/strong-start-tracker/backfill'], async (req, res) => {
+  try {
+    const lookbackDays = req.body?.lookbackDays ? Number(req.body.lookbackDays) : 30;
+    const maxPerDay = req.body?.maxPerDay ? Number(req.body.maxPerDay) : 12;
+    const liquidUniverseSet = new Set<string>();
+    const uni = await getUniverseCached().catch(() => []);
+    for (const s of uni as any[]) {
+      const close = Number(s?.close || 0);
+      const mcapCr = Number(s?.mkt_cap_cr || 0);
+      const turnM = Number(s?.turnover_m || 0);
+      if (close >= 30 && mcapCr >= 1000 && turnM >= 50) {
+        const t = String(s?.ticker || '').toUpperCase().replace(/^NSE:|^BSE:/, '').replace(/\.NS$|\.BO$/, '').trim();
+        if (t) liquidUniverseSet.add(t);
+      }
+    }
+    const result = await startStrongStartBackfill(prisma, {
+      lookbackDays,
+      maxPerDay,
+      liquidUniverseSet: liquidUniverseSet.size >= 100 ? liquidUniverseSet : null
+    });
+    if (!result.started) {
+      return res.status(409).json({ success: false, error: result.message, status: result.status });
+    }
+    res.json({ success: true, message: result.message, status: result.status });
+  } catch (error: any) {
+    console.error('Strong Start backfill start error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to start backfill' });
+  }
+});
+
+app.get(['/api/intraday/strong-start-tracker/backfill/status', '/api/v1/intraday/strong-start-tracker/backfill/status'], (req, res) => {
+  res.json({ success: true, status: getStrongStartBackfillStatus() });
+});
+
 // EP Screener Historical Scan Backfill Job Endpoints
 app.post(['/api/ep/performance/backfill', '/api/v1/ep/performance/backfill'], async (req, res) => {
   try {
@@ -30593,6 +30819,8 @@ app.listen(PORT, '0.0.0.0', () => {
   // Warm up shared Prisma/Cloud SQL pool and non-blocking market caches cleanly on boot
   ensurePrismaConnected()
     .then(() => {
+      hydrateBullSnortStoreFromDb(prisma).catch(err => console.warn('[BullSnort Tracker] DB hydrate notice:', err?.message || err));
+      hydrateStrongStartStoreFromDb(prisma).catch(err => console.warn('[StrongStartTracker] DB hydrate notice:', err?.message || err));
       getVolBenchmarks().catch(err => console.warn('[LowestVol] Background initialization notice:', err?.message || err));
       nseMcpClient.sync().catch(err => console.warn('[NSE MCP] Startup sync notice:', err?.message || err));
       ensureNifty500Cache().catch(err => console.warn('[Nifty500] Background warm-up notice:', err?.message || err));

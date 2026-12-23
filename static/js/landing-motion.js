@@ -9,24 +9,29 @@
 import { LANDING_DATA } from './landing-data.js';
 
 const ASTRYX_THEMES = {
-  obsidian: { label: 'Obsidian Amber',  dot: '#F59E0B', posture: 'dark' },
-  cobalt:   { label: 'Midnight Cobalt', dot: '#38BDF8', posture: 'dark' },
-  emerald:  { label: 'Carbon Emerald',  dot: '#10B981', posture: 'dark' },
-  copper:   { label: 'Volcanic Copper', dot: '#EA7B52', posture: 'dark' },
-  indigo:   { label: 'OLED Indigo',     dot: '#818CF8', posture: 'dark' }
+  'obsidian-pine':   { label: 'Obsidian Pine',   dot: '#3BA08C', posture: 'dark' },
+  obsidian:          { label: 'Obsidian Amber',  dot: '#F59E0B', posture: 'dark' },
+  'silver-noir':     { label: 'Silver Noir',     dot: '#C4C5C1', posture: 'dark' },
+  'champagne-slate': { label: 'Champagne Slate', dot: '#E2D4B7', posture: 'dark' }
 };
 
 const LEGACY_THEME_MAP = {
-  neutral: 'obsidian',
-  light:   'obsidian',
-  stone:   'cobalt',
-  matcha:  'emerald',
-  gothic:  'indigo'
+  neutral:        'obsidian',
+  emerald:        'obsidian-pine',
+  matcha:         'obsidian-pine',
+  light:          'obsidian-pine',
+  cobalt:         'obsidian-pine',
+  stone:          'obsidian-pine',
+  copper:         'obsidian',
+  'nordic-fjord': 'obsidian-pine',
+  'amber-dusk':   'obsidian',
+  indigo:         'silver-noir',
+  gothic:         'silver-noir'
 };
 
 function resolveAstryxTheme(preset) {
   const mapped = LEGACY_THEME_MAP[preset] || preset;
-  return ASTRYX_THEMES[mapped] ? mapped : 'obsidian';
+  return ASTRYX_THEMES[mapped] ? mapped : 'obsidian-pine';
 }
 
 function readStorage(key) {
@@ -205,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const initialPreset = document.documentElement.getAttribute('data-astryx-theme') || readStorage('astryx-theme') || 'obsidian';
+  const initialPreset = document.documentElement.getAttribute('data-astryx-theme') || readStorage('astryx-theme') || 'obsidian-pine';
   applyLandingTheme(initialPreset);
 
   if (themeBtn && themePopover) {

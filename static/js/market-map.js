@@ -176,13 +176,41 @@
     };
   }
 
+  function readThemeRgb(varName, fallback) {
+    try {
+      const target = document.body || document.documentElement;
+      const raw = getComputedStyle(target).getPropertyValue(varName).trim();
+      const hex = raw.match(/^#([0-9a-f]{6})$/i);
+      if (hex) {
+        const h = hex[1];
+        return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+      }
+      const rgb = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    } catch (_) {}
+    return fallback;
+  }
+
+  function liftRgb(rgb, delta) {
+    return [
+      Math.max(0, Math.min(255, Math.round(rgb[0] + delta))),
+      Math.max(0, Math.min(255, Math.round(rgb[1] + delta))),
+      Math.max(0, Math.min(255, Math.round(rgb[2] + delta)))
+    ];
+  }
+
+  function getDarkNeutralRgb() {
+    return liftRgb(readThemeRgb('--surface-card', [28, 36, 48]), 20);
+  }
+
   function computeTileColor(val) {
     const light = isLightTheme();
+    const themeNeutral = light ? null : getDarkNeutralRgb();
 
     if (val === null || val === undefined || !Number.isFinite(val)) {
       return light
         ? { bg: '#e2e8f0', darkText: true, textColor: '#334155' }
-        : { bg: '#252d3a', darkText: false, textColor: '#cbd5e1' };
+        : { bg: rgbStr(liftRgb(themeNeutral, -6)), darkText: false, textColor: '#e2e8f0' };
     }
 
     if (state.colorBy === 'perf') {
@@ -218,10 +246,10 @@
         }
       }
 
-      // Dark terminal Finviz ramp
-      const neutralRgb = [45, 53, 66];
+      // Dark terminal Finviz ramp anchored to active theme surface
+      const neutralRgb = themeNeutral;
       if (Math.abs(ratio) < 0.04) {
-        return { bg: rgbStr(neutralRgb), darkText: false, textColor: '#e2e8f0' };
+        return { bg: rgbStr(neutralRgb), darkText: false, textColor: '#f1f5f9' };
       }
       if (ratio > 0) {
         const midGreen = [22, 130, 74];
@@ -249,7 +277,7 @@
         if (val <= 3.5) return buildTileStyle(lerpRgbArr([253, 230, 138], [245, 158, 11], (val - 2.3) / 1.2), '#ffffff', '#451a03');
         return buildTileStyle(lerpRgbArr([245, 158, 11], [217, 119, 6], Math.min(1, (val - 3.5) / 1.5)), '#ffffff', '#451a03');
       }
-      const c0 = [30, 41, 59];
+      const c0 = liftRgb(themeNeutral, -8);
       const c1 = [30, 64, 108];
       const c2 = [14, 116, 144];
       const c3 = [217, 119, 6];
@@ -268,7 +296,7 @@
       if (val < 78) return buildTileStyle(lerpRgbArr([59, 130, 246], [29, 78, 216], (val - 62) / 16), '#ffffff', '#1e3a8a');
       return buildTileStyle(lerpRgbArr([22, 163, 74], [5, 150, 105], Math.min(1, (val - 78) / 16)), '#ffffff', '#052e16');
     }
-    const s0 = [36, 44, 58];
+    const s0 = liftRgb(themeNeutral, -4);
     const s1 = [30, 64, 175];
     const s2 = [21, 128, 61];
     const s3 = [16, 185, 129];
@@ -893,8 +921,20 @@
       }
 
       const url = forceRefresh ? '/api/v1/market-map?refresh=true' : '/api/v1/market-map';
-      const resp = await fetch(url, { credentials: 'same-origin' });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      let resp = null;
+      const maxAttempts = 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        resp = await fetch(url, { credentials: 'same-origin' });
+        if (resp.ok || (resp.status !== 429 && resp.status !== 503) || attempt === maxAttempts) {
+          break;
+        }
+        const retryAfterHdr = parseInt(resp.headers.get('retry-after') || '', 10);
+        const delayMs = Number.isFinite(retryAfterHdr) && retryAfterHdr > 0
+          ? Math.min(retryAfterHdr * 1000, 6000)
+          : (attempt === 1 ? 1200 : 2600);
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+      if (!resp || !resp.ok) throw new Error(`HTTP ${resp ? resp.status : 'NETWORK'}`);
       const data = await resp.json();
       if (!data || !data.success || !Array.isArray(data.stocks)) {
         throw new Error(data?.error || 'Invalid Market Map payload');
@@ -1139,8 +1179,8 @@
         renderTreemap(false);
       }
     });
-    state.themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
-    state.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    state.themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-astryx-theme'] });
+    state.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-astryx-theme'] });
   }
 
   function initMarketMapWorkspace() {

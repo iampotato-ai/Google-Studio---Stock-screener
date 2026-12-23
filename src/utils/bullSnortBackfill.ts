@@ -5,6 +5,7 @@ import yahooFinanceModule from 'yahoo-finance2';
 import {
   loadStore,
   saveStore,
+  flushBullSnortStoreToDb,
   computeMAStructure,
   repairTrackerHistoryBenchmarks,
   BullSnortPickRecord,
@@ -1058,6 +1059,11 @@ async function executeBackfillJob(
     // Clean any legacy weekend picks and repair placeholder benchmarks across history
     await repairTrackerHistoryBenchmarks().catch((repErr) => {
       console.warn('[BullSnort Backfill] Benchmark repair notice:', repErr?.message || repErr);
+    });
+
+    // Ensure final repaired store is durably persisted to PostgreSQL
+    await flushBullSnortStoreToDb().catch((dbErr) => {
+      console.warn('[BullSnort Backfill] DB flush notice:', dbErr?.message || dbErr);
     });
 
     backfillStatus.running = false;

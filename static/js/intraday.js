@@ -110,8 +110,8 @@
 
     let idpDirection = storage.get('idp_direction_v1', 'LONG'); // 'LONG' | 'SHORT' | 'BOTH'
     if (!['LONG', 'SHORT', 'BOTH'].includes(idpDirection)) idpDirection = 'LONG';
-    let idpViewMode = storage.get('idp_view_mode_v1', 'table'); // 'table' | 'grid'
-    if (!['table', 'grid'].includes(idpViewMode)) idpViewMode = 'table';
+    let idpViewMode = storage.get('idp_view_mode_v1', 'table'); // 'table' | 'grid' | 'tracker'
+    if (!['table', 'grid', 'tracker'].includes(idpViewMode)) idpViewMode = 'table';
     let idpPreopenMode = false;
     let idpActionableOnly = false;
     let idpWatchlistOnly = false;
@@ -137,7 +137,7 @@
 
     let idpPinnedTapeTicker = null;
 
-    // ── Strong Start Evaluator (Canonical: Gap >= +0.5% · 15m Vol >= 15% of 20D Avg · Close > PDH · LoD Stop <= 6%) ──
+    // ── Strong Start Evaluator (Canonical: Gap >= +0.5% · 30m Vol (09:15–09:45) >= 20% of 20D Avg · Close > PDH · LoD Stop <= 6%) ──
     function evaluateStrongStart(row) {
         if (!row) return;
         const sym = row.clean_ticker;
@@ -210,7 +210,7 @@
         const vol15mPct = hasExact15m
             ? parseFloat(Number(rec15.open15mVolPct).toFixed(1))
             : (rvolPct !== null ? parseFloat(rvolPct.toFixed(1)) : null);
-        const volPass = vol15mPct !== null && vol15mPct >= (volExact ? 15 : paceInfo.threshold);
+        const volPass = vol15mPct !== null && vol15mPct >= (volExact ? 20 : paceInfo.threshold);
         const pdhPass = pdh > 0 && closePx > pdh;
         const lodStopPct = (closePx > 0 && lowPx > 0 && lowPx <= closePx)
             ? parseFloat((((closePx - lowPx) / closePx) * 100).toFixed(2))
@@ -285,12 +285,15 @@
                 seedStrongStartTapeEvents();
                 renderTapeRail();
                 if (idpSelectedTicker) renderExecutionDesk(idpSelectedTicker, false);
+                if (typeof window.autoCaptureStrongStartFromPool === 'function') {
+                    window.autoCaptureStrongStartFromPool(idpLiquidPool, Number(idpBenchmarks?.nifty?.price || 0) || null, idpOpen15mTradeDate);
+                }
                 if (force && typeof showToast === 'function') {
-                    showToast(`Synced first-15m opening volume for ${updated} stocks`, 'success');
+                    showToast(`Synced 09:15–09:45 opening 30m volume for ${updated} stocks`, 'success');
                 }
             }
         } catch (err) {
-            console.warn('[IntradayPro] 15m volume hydration notice:', err?.message || err);
+            console.warn('[IntradayPro] 30m volume hydration notice:', err?.message || err);
         } finally {
             idpOpen15mHydrating = false;
         }
@@ -306,10 +309,10 @@
             .sort((a, b) => (Number(b.ss_vol15m_exact) - Number(a.ss_vol15m_exact)) || ((b.ss_vol15m_pct || 0) - (a.ss_vol15m_pct || 0)))
             .slice(0, 6);
         if (!leaders.length) return;
-        const ts = idpSession?.ist_time ? String(idpSession.ist_time).slice(0, 5) : '09:30';
+        const ts = idpSession?.ist_time ? String(idpSession.ist_time).slice(0, 5) : '09:45';
         leaders.reverse().forEach(r => {
             const id = `${r.clean_ticker}_SS`;
-            const vStr = r.ss_vol15m_pct !== null ? `${Math.round(r.ss_vol15m_pct)}%${r.ss_vol15m_exact ? '' : '~'} 15m` : '';
+            const vStr = r.ss_vol15m_pct !== null ? `${Math.round(r.ss_vol15m_pct)}%${r.ss_vol15m_exact ? '' : '~'} 30m` : '';
             const slStr = r.ss_lod_stop_pct !== null ? `SL ${r.ss_lod_stop_pct.toFixed(1)}%` : '';
             const detail = [vStr, slStr].filter(Boolean).join(' · ') || 'Gap + PDH Break';
             const existingIdx = idpTapeEvents.findIndex(e => e.id === id);
@@ -1453,7 +1456,7 @@
             const lv = side === 'SHORT' ? s.short_levels : s.long_levels;
             const armedDot = idpArmedAlerts.has(sym) ? '<span class="idp-tag-inline" style="color:#fbbf24; border-color:rgba(251,191,36,0.4);" title="Alert Armed">ALERT</span>' : '';
             const ssTag = s.is_strong_start
-                ? `<span class="idp-tag-inline" style="color:#10b981; border-color:rgba(16,185,129,0.5); background:rgba(16,185,129,0.12);" title="Strong Start Confirmed: Gap ${s.gap >= 0 ? '+' : ''}${s.gap.toFixed(1)}% · 15m Vol ${s.ss_vol15m_pct != null ? Math.round(s.ss_vol15m_pct) + '%' + (s.ss_vol15m_exact ? '' : '~') : '--'} · >PDH · LoD Stop ${s.ss_lod_stop_pct != null ? s.ss_lod_stop_pct.toFixed(1) + '%' : '--'}">⚡SS</span>`
+                ? `<span class="idp-tag-inline" style="color:#10b981; border-color:rgba(16,185,129,0.5); background:rgba(16,185,129,0.12);" title="Strong Start Confirmed: Gap ${s.gap >= 0 ? '+' : ''}${s.gap.toFixed(1)}% · 30m Vol (09:15–09:45) ${s.ss_vol15m_pct != null ? Math.round(s.ss_vol15m_pct) + '%' + (s.ss_vol15m_exact ? '' : '~') : '--'} · >PDH · LoD Stop ${s.ss_lod_stop_pct != null ? s.ss_lod_stop_pct.toFixed(1) + '%' : '--'}">⚡SS</span>`
                 : '';
             const wlTag = s.in_watchlist ? '<span class="idp-tag-inline" style="color:#fbbf24; border-color:rgba(251,191,36,0.35);" title="In Your Watchlist">WL</span>' : '';
             const guardTag = s.near_circuit
@@ -1461,7 +1464,7 @@
                 : (s.is_extended ? `<span class="idp-tag-inline" style="color:#fbbf24; border-color:rgba(245,158,11,0.4);" title="Extended (${s.dist_to_vwap_pct}% VWAP / ${s.adr_consumed_pct}% ADR)">EXT</span>` : '');
 
             const vol15Sub = (s.ss_vol15m_exact && s.ss_vol15m_pct != null)
-                ? `<div style="color:${s.ss_vol_pass ? '#10b981' : 'var(--idp-text-muted)'}; font-size:0.61rem;" title="First-15m Opening Volume vs 20D Avg">15m ${Math.round(s.ss_vol15m_pct)}%</div>`
+                ? `<div style="color:${s.ss_vol_pass ? '#10b981' : 'var(--idp-text-muted)'}; font-size:0.61rem;" title="Opening 30m Volume (09:15–09:45 IST) vs 20D Avg">30m ${Math.round(s.ss_vol15m_pct)}%</div>`
                 : `<div style="color:var(--idp-text-muted); font-size:0.63rem;">${fmtTurnover(s.turnover_cr)}</div>`;
 
             return `
@@ -2087,7 +2090,7 @@
                         <div class="idp-card-head">
                             <span class="idp-card-title" style="color:${ssStatusCol};">Strong Start · ${ssStatusLbl}</span>
                             <div style="display:flex; gap:5px; align-items:center;">
-                                ${!item.ss_vol15m_exact ? `<button type="button" class="idp-btn" style="padding:2px 6px; font-size:0.62rem;" onclick="window.syncIntradayOpen15m('${escHtml(sym)}')" title="Fetch exact 09:15-09:30 IST opening volume">Sync 15m</button>` : ''}
+                                ${!item.ss_vol15m_exact ? `<button type="button" class="idp-btn" style="padding:2px 6px; font-size:0.62rem;" onclick="window.syncIntradayOpen15m('${escHtml(sym)}')" title="Fetch exact 09:15-09:45 IST opening 30m volume">Sync 30m</button>` : ''}
                                 <button type="button" class="idp-btn idp-ss-lod-btn" onclick="window.applyIdpStrongStartLodStop('${escHtml(sym)}')" title="Set Stop-Loss to today's exact Day Low (LoD)">Use LoD Stop</button>
                             </div>
                         </div>
@@ -2096,8 +2099,8 @@
                                 <div style="font-size:0.58rem; color:var(--idp-text-muted); text-transform:uppercase;">Gap ≥0.5%</div>
                                 <div style="font-size:0.72rem; font-weight:700; color:${item.ss_gap_pass ? 'var(--idp-green, #10b981)' : 'var(--idp-text-muted, #94a3b8)'};">${item.ss_gap_pass ? '✓ ' : ''}${item.gap >= 0 ? '+' : ''}${item.gap.toFixed(1)}%</div>
                             </div>
-                            <div class="idp-ss-metric" title="${item.ss_vol15m_exact ? 'Exact first-15m opening volume vs 20D avg' : 'Session RVOL estimate — click Sync 15m for exact 09:15-09:30 IST volume'}">
-                                <div style="font-size:0.58rem; color:var(--idp-text-muted); text-transform:uppercase;">15m ≥15%</div>
+                            <div class="idp-ss-metric" title="${item.ss_vol15m_exact ? 'Exact opening 30m volume (09:15–09:45 IST) vs 20D avg' : 'Session RVOL estimate — click Sync 30m for exact 09:15-09:45 IST volume'}">
+                                <div style="font-size:0.58rem; color:var(--idp-text-muted); text-transform:uppercase;">30m ≥20%</div>
                                 <div style="font-size:0.72rem; font-weight:700; color:${item.ss_vol_pass ? 'var(--idp-green, #10b981)' : 'var(--idp-text-muted, #94a3b8)'};">${item.ss_vol_pass ? '✓ ' : ''}${vPctStr}</div>
                             </div>
                             <div class="idp-ss-metric" title="Prior Day High: ${item.pdh ? '₹' + fmtNum(item.pdh, 2) : 'N/A'}">
@@ -2229,7 +2232,7 @@
                     : '—';
                 const pdhCol = item.is_pdh_break ? '#38bdf8' : (item.is_pdl_break ? '#f87171' : 'var(--idp-text)');
                 const activeSetups = [
-                    item.is_strong_start && '⚡ Strong Start (Gap + 15m + PDH)',
+                    item.is_strong_start && '⚡ Strong Start (Gap + 30m + PDH)',
                     item.is_gap_go && 'Gap & Go',
                     item.is_vwap_reclaim && 'VWAP Reclaim',
                     item.is_hod_break && 'HOD / ORB Breakout',
@@ -2624,11 +2627,42 @@
         applyFiltersAndRender();
     };
 
+    function applyViewModeLayout() {
+        const isTracker = idpViewMode === 'tracker';
+        const showHide = (sel, show) => {
+            const el = document.querySelector(sel);
+            if (el) el.style.display = show ? '' : 'none';
+        };
+        showHide('#idp-kpi-strip', !isTracker);
+        showHide('.idp-tape-strip', !isTracker);
+        showHide('.idp-sector-panel', !isTracker);
+        showHide('.idp-workspace-split', !isTracker);
+        showHide('#idp-direction-group', !isTracker);
+        showHide('#idp-preopen-toggle-btn', !isTracker);
+        const trackerPane = document.getElementById('idp-tracker-pane');
+        if (trackerPane) trackerPane.style.display = isTracker ? 'flex' : 'none';
+    }
+
+    window.__getIntradayStrongStartContext = function () {
+        return {
+            liquidPool: idpLiquidPool,
+            benchmarkClose: Number(idpBenchmarks?.nifty?.price || 0) || null,
+            tradeDate: idpOpen15mTradeDate || ''
+        };
+    };
+
     window.setIntradayViewMode = function (mode) {
-        idpViewMode = mode === 'grid' ? 'grid' : 'table';
+        idpViewMode = ['table', 'grid', 'tracker'].includes(mode) ? mode : 'table';
         storage.set('idp_view_mode_v1', idpViewMode);
         if (idpViewMode === 'grid') idpPreset = 'all';
         syncHeaderControlsUI();
+        applyViewModeLayout();
+        if (idpViewMode === 'tracker') {
+            if (typeof window.mountStrongStartTracker === 'function') {
+                window.mountStrongStartTracker(false);
+            }
+            return;
+        }
         applyFiltersAndRender();
     };
 
@@ -2655,6 +2689,7 @@
             btn.classList.toggle('active', btn.dataset.mode === idpViewMode);
         });
         syncPreopenToggleUI();
+        applyViewModeLayout();
     }
 
     window.sortIntradayTable = function (field) {
@@ -2797,9 +2832,11 @@
         if (isTyping) return;
         if (e.key === '/') {
             e.preventDefault();
-            document.getElementById('idp-search-input')?.focus();
+            const targetId = idpViewMode === 'tracker' ? 'sst-search-input' : 'idp-search-input';
+            document.getElementById(targetId)?.focus();
             return;
         }
+        if (idpViewMode === 'tracker') return;
         if (['j', 'J', 'ArrowDown', 'k', 'K', 'ArrowUp'].includes(e.key)) {
             const navList = idpFiltered.slice(0, 150);
             if (!navList.length) return;
@@ -2908,8 +2945,12 @@
 
     window.renderIntradayWorkspace = function (fromQuoteUpdate = false) {
         initIntradayTerminal();
+        applyViewModeLayout();
         startCockpitPolling();
         if (!fromQuoteUpdate) fetchArmedAlerts();
+        if (idpViewMode === 'tracker' && !fromQuoteUpdate && typeof window.mountStrongStartTracker === 'function') {
+            window.mountStrongStartTracker(false);
+        }
         if (!idpUniverse.length || (!fromQuoteUpdate && Date.now() - idpLastFetchTs > 20_000)) {
             fetchCockpitSnapshot(false);
         } else {

@@ -317,24 +317,172 @@ export function loadStore(): TrackerStore {
   }
 }
 
+const PG_STORE_ROW_ID = 'tracker_v1';
+let boundPrisma: any = null;
+let pgTableEnsured = false;
+let pgSyncInFlight: Promise<void> | null = null;
+let pgPendingStore: TrackerStore | null = null;
+let pgSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function ensurePgStoreTable(prismaClient: any): Promise<boolean> {
+  if (pgTableEnsured) return true;
+  if (!prismaClient || typeof prismaClient.$executeRawUnsafe !== 'function') return false;
+  await prismaClient.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "BullSnortStore" (
+      "id" TEXT PRIMARY KEY,
+      "payload" JSONB NOT NULL,
+      "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  pgTableEnsured = true;
+  return true;
+}
+
+function writeStoreFileOnly(store: TrackerStore): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const jsonStr = JSON.stringify(store, null, 2);
+  JSON.parse(jsonStr);
+  const tmpFile = `${DB_FILE}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, jsonStr, 'utf-8');
+  fs.renameSync(tmpFile, DB_FILE);
+  fs.copyFileSync(DB_FILE, `${DB_FILE}.bak`);
+}
+
+function mergeStores(localStore: TrackerStore, dbStore: TrackerStore): { merged: TrackerStore; dbHadMore: boolean; localHadMore: boolean } {
+  const mergedSnapshots: Record<string, BullSnortSnapshotRecord> = { ...(dbStore.snapshots || {}) };
+  const mergedPicks: Record<string, BullSnortPickRecord> = { ...(dbStore.picks || {}) };
+  let localHadMore = false;
+  let dbHadMore = false;
+
+  for (const [k, snap] of Object.entries(localStore.snapshots || {})) {
+    const dbSnap = mergedSnapshots[k];
+    if (!dbSnap) {
+      mergedSnapshots[k] = snap;
+      localHadMore = true;
+    } else if ((snap.total_candidates || 0) > (dbSnap.total_candidates || 0)) {
+      mergedSnapshots[k] = snap;
+      localHadMore = true;
+    }
+  }
+  for (const k of Object.keys(dbStore.snapshots || {})) {
+    if (!localStore.snapshots?.[k]) dbHadMore = true;
+  }
+
+  for (const [k, pick] of Object.entries(localStore.picks || {})) {
+    const dbPick = mergedPicks[k];
+    if (!dbPick) {
+      mergedPicks[k] = pick;
+      localHadMore = true;
+    } else {
+      const lTs = Date.parse(pick.updated_at || pick.created_at || '') || 0;
+      const dTs = Date.parse(dbPick.updated_at || dbPick.created_at || '') || 0;
+      if (lTs > dTs) {
+        mergedPicks[k] = pick;
+        localHadMore = true;
+      }
+    }
+  }
+  for (const k of Object.keys(dbStore.picks || {})) {
+    if (!localStore.picks?.[k]) dbHadMore = true;
+  }
+
+  return { merged: { snapshots: mergedSnapshots, picks: mergedPicks }, dbHadMore, localHadMore };
+}
+
+async function runPgPersistLoop(): Promise<void> {
+  if (pgSyncInFlight) return pgSyncInFlight;
+  pgSyncInFlight = (async () => {
+    while (pgPendingStore && boundPrisma) {
+      const toSave = pgPendingStore;
+      pgPendingStore = null;
+      try {
+        await ensurePgStoreTable(boundPrisma);
+        const jsonStr = JSON.stringify(toSave);
+        await boundPrisma.$executeRawUnsafe(
+          `INSERT INTO "BullSnortStore" ("id", "payload", "updatedAt")
+           VALUES ($1, $2::jsonb, NOW())
+           ON CONFLICT ("id") DO UPDATE
+           SET "payload" = EXCLUDED."payload", "updatedAt" = NOW()`,
+          PG_STORE_ROW_ID,
+          jsonStr
+        );
+      } catch (err: any) {
+        console.warn('[BullSnort Tracker] DB persist notice:', err?.message || err);
+      }
+    }
+  })().finally(() => {
+    pgSyncInFlight = null;
+  });
+  return pgSyncInFlight;
+}
+
+function schedulePgPersist(store: TrackerStore): void {
+  if (!boundPrisma) return;
+  pgPendingStore = store;
+  if (pgSyncTimer) return;
+  pgSyncTimer = setTimeout(() => {
+    pgSyncTimer = null;
+    runPgPersistLoop().catch(() => {});
+  }, 400);
+}
+
+export async function flushBullSnortStoreToDb(store?: TrackerStore): Promise<void> {
+  if (!boundPrisma) return;
+  if (pgSyncTimer) {
+    clearTimeout(pgSyncTimer);
+    pgSyncTimer = null;
+  }
+  pgPendingStore = store || loadStore();
+  await runPgPersistLoop();
+}
+
+export async function hydrateBullSnortStoreFromDb(prismaClient: any): Promise<void> {
+  if (!prismaClient) return;
+  boundPrisma = prismaClient;
+  try {
+    const ok = await ensurePgStoreTable(prismaClient);
+    if (!ok) return;
+    const rows: any[] = await prismaClient.$queryRawUnsafe(
+      `SELECT "payload" FROM "BullSnortStore" WHERE "id" = $1 LIMIT 1`,
+      PG_STORE_ROW_ID
+    );
+    const localStore = loadStore();
+    if (!rows || rows.length === 0 || !rows[0]?.payload) {
+      if (Object.keys(localStore.picks || {}).length > 0 || Object.keys(localStore.snapshots || {}).length > 0) {
+        await flushBullSnortStoreToDb(localStore);
+        console.log(`[BullSnort Tracker] Seeded PostgreSQL with ${Object.keys(localStore.picks).length} picks across ${Object.keys(localStore.snapshots).length} snapshots.`);
+      }
+      return;
+    }
+    const rawPayload = rows[0].payload;
+    const dbPayload = typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload;
+    const dbStore: TrackerStore = {
+      snapshots: dbPayload?.snapshots || {},
+      picks: dbPayload?.picks || {}
+    };
+    const { merged, dbHadMore, localHadMore } = mergeStores(localStore, dbStore);
+    if (dbHadMore) {
+      memoryStoreCache = merged;
+      lastCacheTime = Date.now();
+      writeStoreFileOnly(merged);
+      console.log(`[BullSnort Tracker] Hydrated ${Object.keys(merged.picks).length} picks across ${Object.keys(merged.snapshots).length} snapshots from PostgreSQL.`);
+    }
+    if (localHadMore) {
+      await flushBullSnortStoreToDb(merged);
+    }
+  } catch (err: any) {
+    console.warn('[BullSnort Tracker] DB hydrate notice:', err?.message || err);
+  }
+}
+
 export function saveStore(store: TrackerStore): void {
   try {
     memoryStoreCache = store;
     lastCacheTime = Date.now();
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    const jsonStr = JSON.stringify(store, null, 2);
-    // Sanity check valid JSON string before saving
-    JSON.parse(jsonStr);
-
-    const tmpFile = `${DB_FILE}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmpFile, jsonStr, 'utf-8');
-    fs.renameSync(tmpFile, DB_FILE);
-
-    // Keep an automatic backup copy for recovery
-    const backupFile = `${DB_FILE}.bak`;
-    fs.copyFileSync(DB_FILE, backupFile);
+    writeStoreFileOnly(store);
+    schedulePgPersist(store);
   } catch (err) {
     console.error('[BullSnort Tracker] Error saving store to file:', err);
   }

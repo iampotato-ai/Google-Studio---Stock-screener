@@ -384,10 +384,9 @@ async function loadDynamicVolumeBaselines(
 
   try {
     // Pull up to the 20 latest distinct tradeDates prior to the backfill window
-    const priorDatesRaw = await prisma.dailyBar.findMany({
+    const priorDatesRaw = await prisma.dailyBar.groupBy({
+      by: ['tradeDate'],
       where: { tradeDate: { lt: firstTargetDate } },
-      select: { tradeDate: true },
-      distinct: ['tradeDate'],
       orderBy: { tradeDate: 'desc' },
       take: 20,
     });

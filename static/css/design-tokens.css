@@ -1,6 +1,6 @@
 /* ============================================================================
    MomentumScan — Unified Semantic Design Tokens (60 / 30 / 10 Dark Architecture)
-   Supports 5 Dark Themes: obsidian | cobalt | emerald | copper | indigo
+   Supports 4 Dark Themes: obsidian-pine | obsidian | silver-noir | champagne-slate
    ============================================================================ */
 
 :root {
@@ -58,41 +58,41 @@
   --typography-button:          var(--font-heading) 14px 700 1 1.5px;
   --typography-nav-link:        var(--font-heading) 14px 400 1.4 0.5px;
 
-  /* Semantic Surface & Text Defaults — Theme 1: Obsidian Amber (60% #0B0D11 / 30% #151922 / 10% #F59E0B) */
-  --surface-canvas:               #0B0D11;
-  --surface-elevated:             #11151D;
-  --surface-card:                 #171C27;
-  --surface-soft:                 #0E1219;
-  --surface-hover:                rgba(245, 158, 11, 0.09);
-  --surface-row-active:           rgba(245, 158, 11, 0.14);
-  --surface-sticky-header:        rgba(17, 20, 28, 0.96);
-  --surface-sticky-col:           #11141C;
-  --surface-sticky-col-hov:       #1B202C;
-  --surface-input:                rgba(21, 25, 34, 0.92);
-  --surface-overlay:              rgba(5, 6, 9, 0.78);
-  --surface-header:               rgba(11, 13, 17, 0.95);
+  /* Semantic Surface & Text Defaults — Theme 1: Obsidian Pine (60% #0B1F1C / 30% #14352F / 10% #3BA08C) */
+  --surface-canvas:               #0B1F1C;
+  --surface-elevated:             #102B27;
+  --surface-card:                 #14352F;
+  --surface-soft:                 #081715;
+  --surface-hover:                rgba(30, 77, 69, 0.42);
+  --surface-row-active:           rgba(59, 160, 140, 0.16);
+  --surface-sticky-header:        rgba(13, 36, 32, 0.96);
+  --surface-sticky-col:           #0F2824;
+  --surface-sticky-col-hov:       #173B35;
+  --surface-input:                rgba(16, 43, 39, 0.92);
+  --surface-overlay:              rgba(4, 12, 11, 0.78);
+  --surface-header:               rgba(11, 31, 28, 0.95);
 
   /* Architectural Border Scale */
-  --border-subtle:                rgba(203, 213, 225, 0.13);
-  --border-hairline:              rgba(203, 213, 225, 0.22);
-  --border-strong:                rgba(203, 213, 225, 0.34);
-  --border-frame:                 rgba(226, 232, 240, 0.26);
-  --border-bevel:                 rgba(255, 255, 255, 0.08);
-  --border-focus:                 rgba(245, 158, 11, 0.62);
+  --border-subtle:                rgba(143, 168, 155, 0.16);
+  --border-hairline:              rgba(143, 168, 155, 0.26);
+  --border-strong:                rgba(143, 168, 155, 0.38);
+  --border-frame:                 rgba(232, 239, 234, 0.24);
+  --border-bevel:                 rgba(232, 239, 234, 0.08);
+  --border-focus:                 rgba(59, 160, 140, 0.65);
 
   /* Text Hierarchy */
-  --text-institutional-primary:   #F8FAFC;
-  --text-institutional-secondary: #9CA3AF;
-  --text-institutional-muted:     #6B7280;
-  --on-accent:                    #0B0D11;
+  --text-institutional-primary:   #E8EFEA;
+  --text-institutional-secondary: #A7BDB2;
+  --text-institutional-muted:     #738D81;
+  --on-accent:                    #061411;
 
   /* Interactive Accents (10% Budget) */
   --color-m-blue-light:           #0066b1;
   --color-m-blue-dark:            #1c69d4;
   --color-m-red:                  #e22718;
   --color-m-green:                var(--accent-green);
-  --accent-primary:               #F59E0B;
-  --accent-primary-soft:          rgba(245, 158, 11, 0.14);
+  --accent-primary:               #3BA08C;
+  --accent-primary-soft:          rgba(30, 77, 69, 0.42);
   --accent-blue:                  #38BDF8;
   --accent-purple:                #8B5CF6;
   --accent-red:                   #EF4444;
@@ -131,219 +131,176 @@
   --color-warning:                var(--accent-amber);
 }
 
-/* ── Theme 1: Obsidian Amber (Default) — 60% #0B0D11 · 30% #151922 · 10% #F59E0B ── */
+/* ── Theme 1: Obsidian Pine (Default) — 60% #0B1F1C · 30% #14352F · 10% #3BA08C (soft #1E4D45) ── */
+html[data-astryx-theme="obsidian-pine"],
+body[data-astryx-theme="obsidian-pine"] {
+  color-scheme: dark;
+  --surface-canvas:               #0B1F1C;
+  --surface-elevated:             #102B27;
+  --surface-card:                 #14352F;
+  --surface-soft:                 #081715;
+  --surface-hover:                rgba(30, 77, 69, 0.56);
+  --surface-row-active:           rgba(59, 160, 140, 0.17);
+  --surface-sticky-header:        rgba(13, 36, 32, 0.96);
+  --surface-sticky-col:           #0F2824;
+  --surface-sticky-col-hov:       #173B35;
+  --surface-input:                rgba(16, 43, 39, 0.92);
+  --surface-overlay:              rgba(4, 12, 11, 0.76);
+  --surface-header:               rgba(11, 31, 28, 0.95);
+  --border-subtle:                rgba(143, 168, 155, 0.16);
+  --border-hairline:              rgba(143, 168, 155, 0.26);
+  --border-strong:                rgba(143, 168, 155, 0.38);
+  --border-frame:                 rgba(232, 239, 234, 0.24);
+  --border-bevel:                 rgba(232, 239, 234, 0.08);
+  --border-focus:                 rgba(59, 160, 140, 0.65);
+  --text-institutional-primary:   #E8EFEA;
+  --text-institutional-secondary: #A7BDB2;
+  --text-institutional-muted:     #738D81;
+  --accent-primary:               #3BA08C;
+  --accent-primary-hover:         #5FC0AC;
+  --accent-primary-soft:          rgba(30, 77, 69, 0.42);
+  --on-accent:                    #061411;
+
+  --bg-main:                      #0B1F1C;
+  --bg-gradient:                  radial-gradient(ellipse at top, #173B34 0%, #0B1F1C 100%);
+  --panel-bg:                     rgba(16, 43, 39, 0.88);
+  --panel-border:                 rgba(143, 168, 155, 0.26);
+  --panel-border-hover:           rgba(59, 160, 140, 0.5);
+  --color-text-primary:           #E8EFEA;
+  --color-text-secondary:         #A7BDB2;
+  --color-text-muted:             #738D81;
+  --accent-blue:                  #3BA08C;
+  --color-accent:                 #3BA08C;
+  --shadow-premium:               0 12px 32px -8px rgba(0, 0, 0, 0.64);
+}
+
+/* ── Theme 2: Obsidian Amber (Bloomberg Terminal) — 60% #0B0D11 · 30% #151922 · 10% #F59E0B ── */
 html[data-astryx-theme="obsidian"],
 body[data-astryx-theme="obsidian"] {
   color-scheme: dark;
   --surface-canvas:               #0B0D11;
-  --surface-elevated:             #11151D;
-  --surface-card:                 #171C27;
-  --surface-soft:                 #0E1219;
-  --surface-hover:                rgba(30, 36, 50, 0.86);
-  --surface-row-active:           rgba(245, 158, 11, 0.14);
-  --surface-sticky-header:        rgba(17, 20, 28, 0.96);
-  --surface-sticky-col:           #11151E;
-  --surface-sticky-col-hov:       #1B2130;
-  --surface-input:                rgba(21, 25, 34, 0.92);
-  --surface-overlay:              rgba(5, 7, 10, 0.74);
-  --surface-header:               rgba(11, 13, 17, 0.95);
-  --border-subtle:                rgba(186, 198, 214, 0.13);
-  --border-hairline:              rgba(186, 198, 214, 0.22);
-  --border-strong:                rgba(203, 213, 225, 0.34);
-  --border-frame:                 rgba(226, 215, 196, 0.24);
-  --border-bevel:                 rgba(255, 250, 240, 0.075);
-  --border-focus:                 rgba(245, 158, 11, 0.62);
+  --surface-elevated:             #11151C;
+  --surface-card:                 #151922;
+  --surface-soft:                 #080A0D;
+  --surface-hover:                rgba(245, 158, 11, 0.14);
+  --surface-row-active:           rgba(245, 158, 11, 0.16);
+  --surface-sticky-header:        rgba(17, 21, 28, 0.96);
+  --surface-sticky-col:           #11151C;
+  --surface-sticky-col-hov:       #1B212E;
+  --surface-input:                rgba(17, 21, 28, 0.94);
+  --surface-overlay:              rgba(5, 7, 10, 0.80);
+  --surface-header:               rgba(11, 13, 17, 0.96);
+  --border-subtle:                rgba(148, 163, 184, 0.13);
+  --border-hairline:              rgba(148, 163, 184, 0.22);
+  --border-strong:                rgba(148, 163, 184, 0.34);
+  --border-frame:                 rgba(245, 158, 11, 0.24);
+  --border-bevel:                 rgba(248, 250, 252, 0.07);
+  --border-focus:                 rgba(245, 158, 11, 0.68);
   --text-institutional-primary:   #F8FAFC;
-  --text-institutional-secondary: #9CA3AF;
-  --text-institutional-muted:     #64748B;
+  --text-institutional-secondary: #B4BCC8;
+  --text-institutional-muted:     #7B8494;
   --accent-primary:               #F59E0B;
   --accent-primary-hover:         #FBBF24;
-  --accent-primary-soft:          rgba(245, 158, 11, 0.15);
+  --accent-primary-soft:          rgba(245, 158, 11, 0.16);
   --on-accent:                    #0B0D11;
 
   --bg-main:                      #0B0D11;
-  --bg-gradient:                  radial-gradient(ellipse at top, #171C28 0%, #0B0D11 100%);
-  --panel-bg:                     rgba(21, 25, 34, 0.88);
-  --panel-border:                 rgba(186, 198, 214, 0.22);
-  --panel-border-hover:           rgba(245, 158, 11, 0.44);
+  --bg-gradient:                  radial-gradient(ellipse at top, #181D27 0%, #0B0D11 100%);
+  --panel-bg:                     rgba(17, 21, 28, 0.90);
+  --panel-border:                 rgba(148, 163, 184, 0.22);
+  --panel-border-hover:           rgba(245, 158, 11, 0.48);
   --color-text-primary:           #F8FAFC;
-  --color-text-secondary:         #9CA3AF;
-  --color-text-muted:             #64748B;
+  --color-text-secondary:         #B4BCC8;
+  --color-text-muted:             #7B8494;
   --accent-blue:                  #F59E0B;
   --color-accent:                 #F59E0B;
-  --shadow-premium:               0 12px 32px -8px rgba(0, 0, 0, 0.62);
+  --shadow-premium:               0 14px 36px -8px rgba(0, 0, 0, 0.72);
 }
 
-/* ── Theme 2: Midnight Cobalt — 60% #080C14 · 30% #111827 · 10% #38BDF8 ── */
-html[data-astryx-theme="cobalt"],
-body[data-astryx-theme="cobalt"] {
+/* ── Theme 3: Silver Noir — 60% #131416 · 30% #212327 · 10% #C4C5C1 (soft #5A5C60) ── */
+html[data-astryx-theme="silver-noir"],
+body[data-astryx-theme="silver-noir"] {
   color-scheme: dark;
-  --surface-canvas:               #080C14;
-  --surface-elevated:             #0D1422;
-  --surface-card:                 #131D30;
-  --surface-soft:                 #0A101B;
-  --surface-hover:                rgba(30, 41, 59, 0.86);
-  --surface-row-active:           rgba(56, 189, 248, 0.14);
-  --surface-sticky-header:        rgba(14, 21, 35, 0.96);
-  --surface-sticky-col:           #0E1524;
-  --surface-sticky-col-hov:       #17233B;
-  --surface-input:                rgba(17, 24, 39, 0.92);
-  --surface-overlay:              rgba(4, 7, 13, 0.74);
-  --surface-header:               rgba(8, 12, 20, 0.95);
-  --border-subtle:                rgba(148, 180, 218, 0.13);
-  --border-hairline:              rgba(148, 180, 218, 0.23);
-  --border-strong:                rgba(168, 198, 232, 0.35);
-  --border-frame:                 rgba(148, 197, 255, 0.26);
-  --border-bevel:                 rgba(224, 242, 254, 0.08);
-  --border-focus:                 rgba(56, 189, 248, 0.62);
-  --text-institutional-primary:   #F8FAFC;
-  --text-institutional-secondary: #94A3B8;
-  --text-institutional-muted:     #64748B;
-  --accent-primary:               #38BDF8;
-  --accent-primary-hover:         #7DD3FC;
-  --accent-primary-soft:          rgba(56, 189, 248, 0.15);
-  --on-accent:                    #06101B;
+  --surface-canvas:               #131416;
+  --surface-elevated:             #1A1B1E;
+  --surface-card:                 #212327;
+  --surface-soft:                 #0E0F11;
+  --surface-hover:                rgba(90, 92, 96, 0.34);
+  --surface-row-active:           rgba(196, 197, 193, 0.12);
+  --surface-sticky-header:        rgba(22, 23, 27, 0.96);
+  --surface-sticky-col:           #18191D;
+  --surface-sticky-col-hov:       #26282D;
+  --surface-input:                rgba(26, 27, 30, 0.92);
+  --surface-overlay:              rgba(6, 7, 8, 0.78);
+  --surface-header:               rgba(19, 20, 22, 0.96);
+  --border-subtle:                rgba(196, 197, 193, 0.13);
+  --border-hairline:              rgba(196, 197, 193, 0.22);
+  --border-strong:                rgba(196, 197, 193, 0.35);
+  --border-frame:                 rgba(245, 245, 243, 0.22);
+  --border-bevel:                 rgba(245, 245, 243, 0.08);
+  --border-focus:                 rgba(196, 197, 193, 0.62);
+  --text-institutional-primary:   #F5F5F3;
+  --text-institutional-secondary: #C4C5C1;
+  --text-institutional-muted:     #85878B;
+  --accent-primary:               #C4C5C1;
+  --accent-primary-hover:         #F5F5F3;
+  --accent-primary-soft:          rgba(90, 92, 96, 0.30);
+  --on-accent:                    #131416;
 
-  --bg-main:                      #080C14;
-  --bg-gradient:                  radial-gradient(ellipse at top, #121E33 0%, #080C14 100%);
-  --panel-bg:                     rgba(17, 24, 39, 0.88);
-  --panel-border:                 rgba(148, 180, 218, 0.23);
-  --panel-border-hover:           rgba(56, 189, 248, 0.44);
-  --color-text-primary:           #F8FAFC;
-  --color-text-secondary:         #94A3B8;
-  --color-text-muted:             #64748B;
-  --accent-blue:                  #38BDF8;
-  --color-accent:                 #38BDF8;
-  --shadow-premium:               0 12px 32px -8px rgba(0, 0, 0, 0.62);
+  --bg-main:                      #131416;
+  --bg-gradient:                  radial-gradient(ellipse at top, #23252A 0%, #131416 100%);
+  --panel-bg:                     rgba(26, 27, 30, 0.90);
+  --panel-border:                 rgba(196, 197, 193, 0.22);
+  --panel-border-hover:           rgba(196, 197, 193, 0.44);
+  --color-text-primary:           #F5F5F3;
+  --color-text-secondary:         #C4C5C1;
+  --color-text-muted:             #85878B;
+  --accent-blue:                  #C4C5C1;
+  --color-accent:                 #C4C5C1;
+  --shadow-premium:               0 14px 36px -8px rgba(0, 0, 0, 0.68);
 }
 
-/* ── Theme 3: Carbon Emerald — 60% #0A0F0D · 30% #131C18 · 10% #10B981 ── */
-html[data-astryx-theme="emerald"],
-body[data-astryx-theme="emerald"] {
+/* ── Theme 5: Champagne Slate — 60% #1B1A18 · 30% #242321 · 10% #E2D4B7 (soft #8B8780) ── */
+html[data-astryx-theme="champagne-slate"],
+body[data-astryx-theme="champagne-slate"] {
   color-scheme: dark;
-  --surface-canvas:               #0A0F0D;
-  --surface-elevated:             #0F1714;
-  --surface-card:                 #15201B;
-  --surface-soft:                 #0C1310;
-  --surface-hover:                rgba(24, 44, 35, 0.86);
-  --surface-row-active:           rgba(16, 185, 129, 0.15);
-  --surface-sticky-header:        rgba(16, 25, 21, 0.96);
-  --surface-sticky-col:           #0F1714;
-  --surface-sticky-col-hov:       #182922;
-  --surface-input:                rgba(19, 28, 24, 0.92);
-  --surface-overlay:              rgba(4, 9, 7, 0.74);
-  --surface-header:               rgba(10, 15, 13, 0.95);
-  --border-subtle:                rgba(167, 243, 208, 0.12);
-  --border-hairline:              rgba(167, 243, 208, 0.21);
-  --border-strong:                rgba(167, 243, 208, 0.33);
-  --border-frame:                 rgba(167, 243, 208, 0.24);
-  --border-bevel:                 rgba(236, 253, 245, 0.075);
-  --border-focus:                 rgba(16, 185, 129, 0.62);
-  --text-institutional-primary:   #ECFDF5;
-  --text-institutional-secondary: #9EB3A9;
-  --text-institutional-muted:     #647A70;
-  --accent-primary:               #10B981;
-  --accent-primary-hover:         #34D399;
-  --accent-primary-soft:          rgba(16, 185, 129, 0.15);
-  --on-accent:                    #06140E;
+  --surface-canvas:               #1B1A18;
+  --surface-elevated:             #242321;
+  --surface-card:                 #2D2B28;
+  --surface-soft:                 #151412;
+  --surface-hover:                rgba(139, 135, 128, 0.24);
+  --surface-row-active:           rgba(226, 212, 183, 0.14);
+  --surface-sticky-header:        rgba(33, 32, 29, 0.96);
+  --surface-sticky-col:           #22211F;
+  --surface-sticky-col-hov:       #34322E;
+  --surface-input:                rgba(36, 35, 33, 0.92);
+  --surface-overlay:              rgba(10, 10, 8, 0.78);
+  --surface-header:               rgba(27, 26, 24, 0.95);
+  --border-subtle:                rgba(226, 212, 183, 0.14);
+  --border-hairline:              rgba(226, 212, 183, 0.23);
+  --border-strong:                rgba(226, 212, 183, 0.35);
+  --border-frame:                 rgba(249, 245, 235, 0.22);
+  --border-bevel:                 rgba(249, 245, 235, 0.08);
+  --border-focus:                 rgba(226, 212, 183, 0.64);
+  --text-institutional-primary:   #F9F5EB;
+  --text-institutional-secondary: #CBC3B6;
+  --text-institutional-muted:     #918C83;
+  --accent-primary:               #E2D4B7;
+  --accent-primary-hover:         #F9F5EB;
+  --accent-primary-soft:          rgba(139, 135, 128, 0.28);
+  --on-accent:                    #1B1A18;
 
-  --bg-main:                      #0A0F0D;
-  --bg-gradient:                  radial-gradient(ellipse at top, #14241D 0%, #0A0F0D 100%);
-  --panel-bg:                     rgba(19, 28, 24, 0.88);
-  --panel-border:                 rgba(167, 243, 208, 0.21);
-  --panel-border-hover:           rgba(16, 185, 129, 0.44);
-  --color-text-primary:           #ECFDF5;
-  --color-text-secondary:         #9EB3A9;
-  --color-text-muted:             #647A70;
-  --accent-blue:                  #10B981;
-  --color-accent:                 #10B981;
-  --shadow-premium:               0 12px 32px -8px rgba(0, 0, 0, 0.62);
-}
-
-/* ── Theme 4: Volcanic Copper — 60% #100E0D · 30% #1B1816 · 10% #EA7B52 ── */
-html[data-astryx-theme="copper"],
-body[data-astryx-theme="copper"] {
-  color-scheme: dark;
-  --surface-canvas:               #100E0D;
-  --surface-elevated:             #161311;
-  --surface-card:                 #1F1A18;
-  --surface-soft:                 #13100E;
-  --surface-hover:                rgba(46, 38, 34, 0.86);
-  --surface-row-active:           rgba(234, 123, 82, 0.15);
-  --surface-sticky-header:        rgba(24, 20, 18, 0.96);
-  --surface-sticky-col:           #161311;
-  --surface-sticky-col-hov:       #26201D;
-  --surface-input:                rgba(27, 24, 22, 0.92);
-  --surface-overlay:              rgba(9, 7, 6, 0.76);
-  --surface-header:               rgba(16, 14, 13, 0.95);
-  --border-subtle:                rgba(231, 214, 204, 0.12);
-  --border-hairline:              rgba(231, 214, 204, 0.21);
-  --border-strong:                rgba(231, 214, 204, 0.34);
-  --border-frame:                 rgba(238, 211, 196, 0.25);
-  --border-bevel:                 rgba(255, 247, 237, 0.075);
-  --border-focus:                 rgba(234, 123, 82, 0.62);
-  --text-institutional-primary:   #FAF7F5;
-  --text-institutional-secondary: #B4A8A1;
-  --text-institutional-muted:     #7A6F69;
-  --accent-primary:               #EA7B52;
-  --accent-primary-hover:         #F29672;
-  --accent-primary-soft:          rgba(234, 123, 82, 0.15);
-  --on-accent:                    #140D0A;
-
-  --bg-main:                      #100E0D;
-  --bg-gradient:                  radial-gradient(ellipse at top, #221C19 0%, #100E0D 100%);
-  --panel-bg:                     rgba(27, 24, 22, 0.88);
-  --panel-border:                 rgba(231, 214, 204, 0.21);
-  --panel-border-hover:           rgba(234, 123, 82, 0.44);
-  --color-text-primary:           #FAF7F5;
-  --color-text-secondary:         #B4A8A1;
-  --color-text-muted:             #7A6F69;
-  --accent-blue:                  #EA7B52;
-  --color-accent:                 #EA7B52;
-  --shadow-premium:               0 12px 32px -8px rgba(0, 0, 0, 0.65);
-}
-
-/* ── Theme 5: OLED Indigo — 60% #050508 · 30% #111119 · 10% #818CF8 ── */
-html[data-astryx-theme="indigo"],
-body[data-astryx-theme="indigo"] {
-  color-scheme: dark;
-  --surface-canvas:               #050508;
-  --surface-elevated:             #0C0C14;
-  --surface-card:                 #13131E;
-  --surface-soft:                 #08080E;
-  --surface-hover:                rgba(36, 38, 56, 0.86);
-  --surface-row-active:           rgba(129, 140, 248, 0.16);
-  --surface-sticky-header:        rgba(12, 12, 19, 0.97);
-  --surface-sticky-col:           #0B0B12;
-  --surface-sticky-col-hov:       #181826;
-  --surface-input:                rgba(17, 17, 25, 0.92);
-  --surface-overlay:              rgba(2, 2, 5, 0.78);
-  --surface-header:               rgba(5, 5, 8, 0.96);
-  --border-subtle:                rgba(206, 212, 242, 0.13);
-  --border-hairline:              rgba(206, 212, 242, 0.22);
-  --border-strong:                rgba(218, 224, 255, 0.35);
-  --border-frame:                 rgba(199, 210, 254, 0.25);
-  --border-bevel:                 rgba(238, 242, 255, 0.08);
-  --border-focus:                 rgba(129, 140, 248, 0.64);
-  --text-institutional-primary:   #FFFFFF;
-  --text-institutional-secondary: #A1A8BD;
-  --text-institutional-muted:     #6B7280;
-  --accent-primary:               #818CF8;
-  --accent-primary-hover:         #A5B4FC;
-  --accent-primary-soft:          rgba(129, 140, 248, 0.16);
-  --on-accent:                    #090A14;
-
-  --bg-main:                      #050508;
-  --bg-gradient:                  radial-gradient(ellipse at top, #121321 0%, #050508 100%);
-  --panel-bg:                     rgba(17, 17, 25, 0.90);
-  --panel-border:                 rgba(206, 212, 242, 0.22);
-  --panel-border-hover:           rgba(129, 140, 248, 0.46);
-  --color-text-primary:           #FFFFFF;
-  --color-text-secondary:         #A1A8BD;
-  --color-text-muted:             #6B7280;
-  --accent-blue:                  #818CF8;
-  --color-accent:                 #818CF8;
-  --shadow-premium:               0 16px 40px -10px rgba(0, 0, 0, 0.76);
+  --bg-main:                      #1B1A18;
+  --bg-gradient:                  radial-gradient(ellipse at top, #2E2C28 0%, #1B1A18 100%);
+  --panel-bg:                     rgba(36, 35, 33, 0.90);
+  --panel-border:                 rgba(226, 212, 183, 0.23);
+  --panel-border-hover:           rgba(226, 212, 183, 0.44);
+  --color-text-primary:           #F9F5EB;
+  --color-text-secondary:         #CBC3B6;
+  --color-text-muted:             #918C83;
+  --accent-blue:                  #E2D4B7;
+  --color-accent:                 #E2D4B7;
+  --shadow-premium:               0 14px 36px -10px rgba(0, 0, 0, 0.66);
 }
 
 /* ── Rune Icons (runeicons.com) Theme-Adaptive Duotone System ── */

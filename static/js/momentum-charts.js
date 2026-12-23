@@ -123,7 +123,39 @@
     }
 
     function isIntradayInterval(interval) {
-        return interval === '5m' || interval === '15m' || interval === '1h';
+        return interval === '5m' || interval === '15m' || interval === '75m' || interval === '1h';
+    }
+
+    const WL_FLAGS = [
+        { key: 'red', label: 'Red', color: '#ef4444', digit: '1' },
+        { key: 'blue', label: 'Blue', color: '#3b82f6', digit: '2' },
+        { key: 'green', label: 'Green', color: '#10b981', digit: '3' },
+        { key: 'amber', label: 'Amber', color: '#f59e0b', digit: '4' },
+        { key: 'purple', label: 'Purple', color: '#a855f7', digit: '5' },
+        { key: 'cyan', label: 'Cyan', color: '#06b6d4', digit: '6' }
+    ];
+    const WL_FLAGS_BY_KEY = Object.fromEntries(WL_FLAGS.map(f => [f.key, f]));
+    const WL_FLAGS_KEY = 'mc_symbol_flags_v1';
+    const WL_COLLAPSED_KEY = 'mc_wl_collapsed_v1';
+    const CHART_LRU_MAX = 25;
+
+    function loadJsonMapSafe(key, fallback) {
+        try {
+            const raw = window.safeStorage ? window.safeStorage.getItem(key) : localStorage.getItem(key);
+            if (!raw) return fallback;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : fallback;
+        } catch (_) {
+            return fallback;
+        }
+    }
+
+    function saveJsonMapSafe(key, val) {
+        try {
+            const s = JSON.stringify(val);
+            if (window.safeStorage) window.safeStorage.setItem(key, s);
+            else localStorage.setItem(key, s);
+        } catch (_) {}
     }
 
     function formatPrice(val) {
@@ -1077,7 +1109,9 @@
         indicators: { ...DEFAULT_INDICATORS, ...(savedPrefs.indicators || {}) },
         compareSymbols: [],
         panes: [],
-        dataCache: new Map(), // key: `${sym}_${tf}_${range}` -> payload
+        dataCache: new Map(), // bounded LRU (CHART_LRU_MAX = 25)
+        inFlightPrefetch: new Set(),
+        prefetchTimer: null,
         drawingManager: null,
         avwapPickMode: false,
         replay: {
@@ -1093,9 +1127,13 @@
         watchlistLists: [],
         wlListsFetchedAt: 0,
         activeWatchlistId: null,
+        watchlistSections: [], // [{ id, name, tickers: string[] }]
         watchlistItems: [], // { ticker, close, change_pct, ... }
         watchlistTickers: [],
         wlStrongStartOnly: false,
+        wlFlagFilter: 'all', // 'all' | 'red' | 'blue' | 'green' | 'amber' | 'purple' | 'cyan'
+        wlColorFlags: loadJsonMapSafe(WL_FLAGS_KEY, {}), // sym -> flagKey
+        wlCollapsedSections: new Set(Array.isArray(loadJsonMapSafe(WL_COLLAPSED_KEY, [])) ? loadJsonMapSafe(WL_COLLAPSED_KEY, []) : []),
         wlLoadSeq: 0,
         wlAbortCtrl: null,
         wlQuoteAbortCtrl: null,
@@ -2727,14 +2765,83 @@
         await loadAllPanes(false);
     }
 
+    function setChartLruCache(key, data) {
+        if (state.dataCache.has(key)) state.dataCache.delete(key);
+        state.dataCache.set(key, { ts: Date.now(), data });
+        while (state.dataCache.size > CHART_LRU_MAX) {
+            const oldestKey = state.dataCache.keys().next().value;
+            if (oldestKey === undefined) break;
+            state.dataCache.delete(oldestKey);
+        }
+    }
+
+    function getChartLruCache(key, ttl) {
+        const cached = state.dataCache.get(key);
+        if (!cached) return null;
+        if (Date.now() - cached.ts >= ttl) {
+            state.dataCache.delete(key);
+            return null;
+        }
+        // Promote to most-recently-used
+        state.dataCache.delete(key);
+        state.dataCache.set(key, cached);
+        return cached.data;
+    }
+
+    function scheduleAdjacentPrefetch(activeSymbol, interval, range) {
+        if (state.prefetchTimer) clearTimeout(state.prefetchTimer);
+        state.prefetchTimer = setTimeout(() => {
+            const pool = getCyclePoolTickers();
+            if (!pool || pool.length < 2) return;
+            const cleanAct = cleanSym(activeSymbol);
+            const idx = pool.indexOf(cleanAct);
+            if (idx < 0) return;
+            const bench = state.rsBenchmarkMode || 'auto';
+            const ttl = isIntradayInterval(interval) ? 15000 : 60000;
+            const candidateIdx = [
+                (idx + 1) % pool.length,
+                (idx + 2) % pool.length,
+                (idx - 1 + pool.length) % pool.length
+            ];
+            const seen = new Set([cleanAct]);
+            const queue = [];
+            candidateIdx.forEach(i => {
+                const s = cleanSym(pool[i]);
+                if (!s || seen.has(s)) return;
+                seen.add(s);
+                const key = `${s}_${interval}_${range}_${bench}`;
+                if (getChartLruCache(key, ttl) || state.inFlightPrefetch.has(key)) return;
+                queue.push({ sym: s, key });
+            });
+            queue.forEach((item, pos) => {
+                setTimeout(() => {
+                    if (state.inFlightPrefetch.has(item.key)) return;
+                    state.inFlightPrefetch.add(item.key);
+                    const url = `/api/chart/candles/${encodeURIComponent(item.sym)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&benchmark=${encodeURIComponent(bench)}`;
+                    fetch(url)
+                        .then(r => (r.ok ? r.json() : null))
+                        .then(json => {
+                            if (json && json.success && Array.isArray(json.candles)) {
+                                setChartLruCache(item.key, json);
+                            }
+                        })
+                        .catch(() => null)
+                        .finally(() => {
+                            state.inFlightPrefetch.delete(item.key);
+                        });
+                }, pos * 140);
+            });
+        }, 120);
+    }
+
     async function fetchChartDataCached(symbol, interval, range, forceLive = false) {
         const sym = cleanSym(symbol);
         const bench = state.rsBenchmarkMode || 'auto';
         const key = `${sym}_${interval}_${range}_${bench}`;
-        const cached = state.dataCache.get(key);
         const ttl = isIntradayInterval(interval) ? 15000 : 60000;
-        if (!forceLive && cached && (Date.now() - cached.ts < ttl)) {
-            return cached.data;
+        if (!forceLive) {
+            const hit = getChartLruCache(key, ttl);
+            if (hit) return hit;
         }
         try {
             const url = `/api/chart/candles/${encodeURIComponent(sym)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&benchmark=${encodeURIComponent(bench)}${forceLive ? '&live=true' : ''}`;
@@ -2742,7 +2849,7 @@
             if (!res.ok) return null;
             const json = await res.json();
             if (json && json.success && Array.isArray(json.candles)) {
-                state.dataCache.set(key, { ts: Date.now(), data: json });
+                setChartLruCache(key, json);
                 return json;
             }
         } catch (err) {
@@ -2842,6 +2949,8 @@
             startLivePolling();
             // Non-blocking exact 15m opening volume hydration for Strong Start check
             ensureOpen15mForSymbol(pane.symbol, data);
+            // Non-blocking LRU prefetch of adjacent watchlist symbols for 0ms J/K flipping
+            scheduleAdjacentPrefetch(pane.symbol, pane.interval, pane.range);
         }
         // Hydrate Earnings & Splits axis markers + upcoming earnings warning asynchronously
         eventsPromise.then(evData => {
@@ -3352,7 +3461,7 @@
             g.close = Number(c.close);
             const v = Number(c.volume) || 0;
             g.volume += v;
-            if (mins >= 555 && mins < 570) {
+            if (mins >= 555 && mins < 585) {
                 g.open15mVol += v;
                 g.hasOpen15m = true;
             }
@@ -3466,12 +3575,12 @@
             pill.textContent = `SS ${ev.pillars}/3`;
         }
         const vStr = ev.vol15mPct != null ? `${Math.round(ev.vol15mPct)}%${ev.vol15mExact ? '' : '~'}` : '--';
-        const vRule = ev.vol15mExact ? '≥15%' : `≥${ev.rvolThreshold || 100}% ${ev.rvolModeLabel || 'Pace'}`;
+        const vRule = ev.vol15mExact ? '≥20%' : `≥${ev.rvolThreshold || 100}% ${ev.rvolModeLabel || 'Pace'}`;
         const pdhStr = ev.pdh > 0 ? `₹${ev.pdh.toFixed(2)}` : '--';
         const pdhState = ev.abovePdh ? 'Above' : (ev.wickedAbovePdh ? 'Rejected (wicked >PDH)' : 'Below');
         const lodStr = ev.lod > 0 ? `₹${ev.lod.toFixed(2)}` : '--';
         const gapVal = ev.gapPct != null ? ev.gapPct : 0;
-        pill.title = `Strong Start (${ev.pillars}/3${ev.extended ? ' · Extended SL >6%' : ''}) · Gap ${gapVal >= 0 ? '+' : ''}${gapVal.toFixed(2)}% (≥0.5%) · 15m Vol ${vStr} (${vRule}) · ${pdhState} PDH ${pdhStr} · LoD Stop ${lodStr} (${ev.lodStopPct != null ? ev.lodStopPct.toFixed(2) + '%' : '--'}). Click to size with LoD Stop.`;
+        pill.title = `Strong Start (${ev.pillars}/3${ev.extended ? ' · Extended SL >6%' : ''}) · Gap ${gapVal >= 0 ? '+' : ''}${gapVal.toFixed(2)}% (≥0.5%) · 30m Vol (09:15–09:45) ${vStr} (${vRule}) · ${pdhState} PDH ${pdhStr} · LoD Stop ${lodStr} (${ev.lodStopPct != null ? ev.lodStopPct.toFixed(2) + '%' : '--'}). Click to size with LoD Stop.`;
     }
 
     // ==================== TRADE COCKPIT & 1R POSITION SIZER ====================
@@ -3575,7 +3684,7 @@
                     : { threshold: 100, label: 'EOD', isOpening15m: false };
                 const volExact = Boolean(exact15mPct !== null) || (pace.isOpening15m && sessionRvolPct !== null);
                 const effVol = exact15mPct !== null ? exact15mPct : sessionRvolPct;
-                const effThresh = volExact ? 15 : pace.threshold;
+                const effThresh = volExact ? 20 : pace.threshold;
                 const gPass = gapRaw !== null && gapRaw >= 0.5;
                 const vPass = effVol !== null && effVol >= effThresh;
                 const pPass = pdh > 0 && today.close > pdh;
@@ -3591,7 +3700,7 @@
                     vol15mExact: volExact,
                     vol15mSource: exact15mSource || (pace.isOpening15m ? 'live_open' : 'pace_fallback'),
                     rvolThreshold: effThresh,
-                    rvolModeLabel: volExact ? '15m' : pace.label,
+                    rvolModeLabel: volExact ? '30m' : pace.label,
                     gapPass: gPass,
                     vol15mPass: vPass,
                     pdhPass: pPass,
@@ -3603,7 +3712,7 @@
                     confirmed: conf,
                     extended: ext,
                     forming: pCount === 2,
-                    missingPillar: !gPass ? 'Gap ≥+0.5%' : (!vPass ? (volExact ? '15m Vol ≥15%' : `${pace.label} RVOL ≥${effThresh}%`) : (!pPass ? (wPdh ? 'Reclaim >PDH (wick rejected)' : 'Close >PDH') : null))
+                    missingPillar: !gPass ? 'Gap ≥+0.5%' : (!vPass ? (volExact ? '30m Vol ≥20%' : `${pace.label} RVOL ≥${effThresh}%`) : (!pPass ? (wPdh ? 'Reclaim >PDH (wick rejected)' : 'Close >PDH') : null))
                 };
             })();
 
@@ -3694,18 +3803,18 @@
             el.className = `mc-chk-item ${ok ? 'pass' : 'fail'}`;
         };
         setChk('mc-chk-gap', passGap, 'Gap ≥0.5%');
-        setChk('mc-chk-rvol', passVol, vol15mExact ? '15m Vol ≥15%' : `${rvolModeLabel} RVOL ≥${rvolThreshold}%`);
+        setChk('mc-chk-rvol', passVol, vol15mExact ? '30m Vol ≥20%' : `${rvolModeLabel} RVOL ≥${rvolThreshold}%`);
         setChk('mc-chk-pdh', abovePdh, 'Close > PDH');
         setChk('mc-chk-lod', passLodTight, 'LoD Stop ≤6%');
 
         if (confirmed) {
             setTxt('mc-decision-verdict-tag', '⚡ Strong Start Confirmed (3/3)', 'mc-verdict-label bull');
-            setTxt('mc-decision-verdict-sub', `Gap + ${vol15mExact ? '15m Volume' : rvolModeLabel + ' RVOL'} + Close > PDH aligned. Anchor stop at Day Low ₹${lod.toFixed(2)} (${lodStopPct != null ? lodStopPct.toFixed(1) + '%' : '--'}).`);
+            setTxt('mc-decision-verdict-sub', `Gap + ${vol15mExact ? '30m Volume (09:15–09:45)' : rvolModeLabel + ' RVOL'} + Close > PDH aligned. Anchor stop at Day Low ₹${lod.toFixed(2)} (${lodStopPct != null ? lodStopPct.toFixed(1) + '%' : '--'}).`);
         } else if (extended) {
             setTxt('mc-decision-verdict-tag', 'Strong Start 3/3 · Extended (SL >6%)', 'mc-verdict-label warn');
             setTxt('mc-decision-verdict-sub', `All 3 opening pillars met, but Day Low stop ₹${lod.toFixed(2)} is ${lodStopPct != null ? lodStopPct.toFixed(1) + '%' : '--'} away (>6% max risk). Wait for tighter pullback.`);
         } else if (forming) {
-            const missing = canonical.missingPillar || (!passGap ? 'Gap ≥+0.5%' : (!passVol ? '15m Vol ≥15%' : 'Close > PDH'));
+            const missing = canonical.missingPillar || (!passGap ? 'Gap ≥+0.5%' : (!passVol ? '30m Vol ≥20%' : 'Close > PDH'));
             setTxt('mc-decision-verdict-tag', 'Strong Start Forming (2/3)', 'mc-verdict-label warn');
             setTxt('mc-decision-verdict-sub', `Waiting on ${missing} to confirm entry; Day Low stop ₹${lod.toFixed(2)}.`);
         } else {
@@ -4003,6 +4112,10 @@
             ? state.watchlistItems.filter(it => it.ticker.includes(filter))
             : state.watchlistItems.slice();
 
+        if (state.wlFlagFilter && state.wlFlagFilter !== 'all') {
+            rows = rows.filter(it => state.wlColorFlags[it.ticker] === state.wlFlagFilter);
+        }
+
         rows = rows.map(it => ({ ...it, _ss: computeWlItemStrongStart(it) }));
         if (state.wlStrongStartOnly) {
             rows = rows
@@ -4010,6 +4123,230 @@
                 .sort((a, b) => (Number(b._ss.confirmed) - Number(a._ss.confirmed)) || (b._ss.pillars - a._ss.pillars) || ((b._ss.vol15mPct || 0) - (a._ss.vol15mPct || 0)) || (b._ss.gapPct - a._ss.gapPct));
         }
         return rows;
+    }
+
+    function setSymbolFlag(sym, flagKey, silent = false) {
+        const clean = cleanSym(sym);
+        if (!clean) return;
+        if (!flagKey || flagKey === 'none') {
+            delete state.wlColorFlags[clean];
+            saveJsonMapSafe(WL_FLAGS_KEY, state.wlColorFlags);
+            renderWatchlistQueue();
+            updateCycleCounterUI();
+            if (!silent) showToast(`Cleared flag on ${clean}`, 'info');
+            return;
+        }
+        const meta = WL_FLAGS_BY_KEY[flagKey];
+        if (!meta) return;
+        state.wlColorFlags[clean] = flagKey;
+        saveJsonMapSafe(WL_FLAGS_KEY, state.wlColorFlags);
+        renderWatchlistQueue();
+        updateCycleCounterUI();
+        if (!silent) showToast(`${clean} flagged ${meta.label}`, 'info');
+    }
+
+    function toggleSymbolFlag(sym, flagKey) {
+        const clean = cleanSym(sym);
+        if (!clean) return;
+        if (state.wlColorFlags[clean] === flagKey) setSymbolFlag(clean, null);
+        else setSymbolFlag(clean, flagKey);
+    }
+
+    function cycleSymbolFlag(sym) {
+        const clean = cleanSym(sym);
+        if (!clean) return;
+        const cur = state.wlColorFlags[clean];
+        const idx = cur ? WL_FLAGS.findIndex(f => f.key === cur) : -1;
+        if (idx === WL_FLAGS.length - 1) setSymbolFlag(clean, null);
+        else setSymbolFlag(clean, WL_FLAGS[idx + 1].key);
+    }
+
+    function setWatchlistFlagFilter(flagKey) {
+        state.wlFlagFilter = flagKey || 'all';
+        document.querySelectorAll('#mc-wl-flag-bar [data-flag-filter]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-flag-filter') === state.wlFlagFilter);
+        });
+        renderWatchlistQueue();
+        updateCycleCounterUI();
+    }
+
+    function parseBulkPasteSections(rawText) {
+        const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+        const sections = [];
+        let curSec = { name: '', tickers: [] };
+        const pushCur = () => {
+            if (curSec.tickers.length > 0 || curSec.name) {
+                sections.push(curSec);
+            }
+        };
+        const cleanToken = (tok) => {
+            const s = String(tok || '').trim().toUpperCase()
+                .replace(/^NSE:/, '').replace(/^BSE:/, '')
+                .replace(/\.NS$/, '').replace(/\.BO$/, '');
+            if (!s || !/^[A-Z0-9&._-]{1,20}$/.test(s)) return '';
+            return s;
+        };
+        const globalSeen = new Set();
+        for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line) continue;
+            if (line.startsWith('###')) {
+                const secName = line.replace(/^#+\s*/, '').trim();
+                if (secName) {
+                    pushCur();
+                    curSec = { name: secName.slice(0, 60), tickers: [] };
+                }
+                continue;
+            }
+            const parts = line.split(/[\s,;]+/).map(cleanToken).filter(Boolean);
+            for (const p of parts) {
+                if (globalSeen.has(p)) continue;
+                globalSeen.add(p);
+                curSec.tickers.push(p);
+            }
+        }
+        pushCur();
+        const totalSymbols = Array.from(globalSeen).length;
+        const namedSections = sections.filter(s => s.name).length;
+        return { sections, totalSymbols, namedSections };
+    }
+
+    function updateBulkPastePreview() {
+        const input = document.getElementById('mc-bulk-paste-input');
+        const preview = document.getElementById('mc-bulk-paste-preview');
+        if (!input || !preview) return;
+        const parsed = parseBulkPasteSections(input.value);
+        if (!parsed.totalSymbols) {
+            preview.textContent = '0 symbols';
+            return;
+        }
+        preview.textContent = parsed.namedSections > 0
+            ? `${parsed.totalSymbols} symbols across ${parsed.namedSections} section${parsed.namedSections > 1 ? 's' : ''}`
+            : `${parsed.totalSymbols} symbol${parsed.totalSymbols > 1 ? 's' : ''}`;
+    }
+
+    function openBulkPasteModal(prefillText = '') {
+        closeAllDropdowns();
+        closeAllModals();
+        const modal = document.getElementById('mc-bulk-paste-modal');
+        const input = document.getElementById('mc-bulk-paste-input');
+        if (!modal || !input) return;
+        if (prefillText) input.value = prefillText;
+        updateBulkPastePreview();
+        modal.classList.add('open');
+        setTimeout(() => input.focus(), 40);
+    }
+
+    async function submitBulkPasteImport() {
+        const input = document.getElementById('mc-bulk-paste-input');
+        const btn = document.getElementById('mc-bulk-paste-submit');
+        if (!input) return;
+        const parsed = parseBulkPasteSections(input.value);
+        if (!parsed.totalSymbols) {
+            showToast('No valid symbols found to import', 'error');
+            return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+            let wlId = state.activeWatchlistId;
+            if (!wlId && state.watchlistLists.length > 0) wlId = state.watchlistLists[0].id;
+            let imported = 0;
+            for (const sec of parsed.sections) {
+                if (!sec.tickers.length && !sec.name) continue;
+                const res = await fetch('/api/v1/watchlist/sections', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: sec.name || (state.watchlistSections[0]?.name || 'General'),
+                        watchlist_id: wlId || undefined,
+                        tickers: sec.tickers
+                    })
+                });
+                if (res.ok) imported += sec.tickers.length;
+            }
+            if (input) input.value = '';
+            closeAllModals();
+            if (wlId) state.wlItemsCache.delete(String(wlId));
+            await loadWatchlistItems(wlId, true);
+            showToast(`Imported ${imported} symbol${imported === 1 ? '' : 's'} into watchlist`, 'success');
+        } catch (err) {
+            showToast('Bulk import failed — please try again', 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function buildExportText(includeSections) {
+        const secs = state.watchlistSections;
+        if (includeSections && Array.isArray(secs) && secs.length > 0) {
+            const lines = [];
+            secs.forEach(s => {
+                if (!s.tickers || !s.tickers.length) return;
+                if (s.name) lines.push(`### ${s.name.toUpperCase()}`);
+                lines.push(s.tickers.map(t => `NSE:${t}`).join(','));
+            });
+            if (lines.length) return lines.join('\n');
+        }
+        return state.watchlistTickers.map(t => `NSE:${t}`).join(',');
+    }
+
+    function updateExportPreview() {
+        const chk = document.getElementById('mc-wl-export-sections');
+        const out = document.getElementById('mc-wl-export-output');
+        const cnt = document.getElementById('mc-wl-export-count');
+        if (!out) return;
+        out.value = buildExportText(chk ? chk.checked : true);
+        if (cnt) cnt.textContent = `${state.watchlistTickers.length} symbols`;
+    }
+
+    function openExportWatchlistModal() {
+        closeAllDropdowns();
+        closeAllModals();
+        const modal = document.getElementById('mc-wl-export-modal');
+        if (!modal) return;
+        updateExportPreview();
+        modal.classList.add('open');
+    }
+
+    function copyExportCsv() {
+        const out = document.getElementById('mc-wl-export-output');
+        if (!out || !out.value) {
+            showToast('Watchlist is empty', 'info');
+            return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(out.value)
+                .then(() => showToast('Copied watchlist to clipboard', 'success'))
+                .catch(() => {
+                    out.select();
+                    try { document.execCommand('copy'); showToast('Copied watchlist to clipboard', 'success'); }
+                    catch (_) { showToast('Copy blocked by browser', 'error'); }
+                });
+        } else {
+            out.select();
+            try { document.execCommand('copy'); showToast('Copied watchlist to clipboard', 'success'); }
+            catch (_) { showToast('Copy blocked by browser', 'error'); }
+        }
+    }
+
+    function downloadExportTxt() {
+        const out = document.getElementById('mc-wl-export-output');
+        if (!out || !out.value) {
+            showToast('Watchlist is empty', 'info');
+            return;
+        }
+        const wlMeta = state.watchlistLists.find(l => String(l.id) === String(state.activeWatchlistId));
+        const safeName = String(wlMeta?.name || 'watchlist').replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase();
+        const blob = new Blob([out.value], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeName}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Downloaded ${safeName}.txt`, 'success');
     }
 
     function buildWatchlistItemsFromRaw(rawEntries) {
@@ -4242,6 +4579,7 @@
 
         if (localRawTickers) {
             const optimisticItems = buildWatchlistItemsFromRaw(localRawTickers);
+            state.watchlistSections = Array.isArray(cachedEntry?.sections) ? cachedEntry.sections : [];
             state.watchlistItems = optimisticItems;
             state.watchlistTickers = optimisticItems.map(i => i.ticker);
             renderWatchlistQueue();
@@ -4254,7 +4592,8 @@
                 return;
             }
         } else {
-            // Clear stale symbols from previously selected watchlist while loading cold
+            // Clear stale symbols & sections from previously selected watchlist while loading cold
+            state.watchlistSections = [];
             state.watchlistItems = [];
             state.watchlistTickers = [];
             const listEl = document.getElementById('mc-wl-queue-list');
@@ -4280,9 +4619,20 @@
                 : (Array.isArray(json?.data) ? json.data : []);
 
             const rawEntries = [];
-            sections.forEach(sec => {
+            const parsedSections = [];
+            sections.forEach((sec, sIdx) => {
                 const list = Array.isArray(sec?.items) ? sec.items : (Array.isArray(sec?.stocks) ? sec.stocks : []);
-                list.forEach(entry => rawEntries.push(entry));
+                const secTickers = [];
+                list.forEach(entry => {
+                    rawEntries.push(entry);
+                    const tk = cleanSym(typeof entry === 'string' ? entry : (entry?.ticker || entry?.symbol || entry?.clean_ticker));
+                    if (tk && !secTickers.includes(tk)) secTickers.push(tk);
+                });
+                parsedSections.push({
+                    id: String(sec?.id || `sec-${sIdx}`),
+                    name: String(sec?.name || sec?.title || '').trim(),
+                    tickers: secTickers
+                });
             });
 
             if (!rawEntries.length && listMeta && Array.isArray(listMeta.symbols)) {
@@ -4293,7 +4643,7 @@
             const tickers = items.map(i => i.ticker);
 
             if (wlKey) {
-                state.wlItemsCache.set(wlKey, { tickers, ts: Date.now() });
+                state.wlItemsCache.set(wlKey, { tickers, sections: parsedSections, ts: Date.now() });
                 if (listMeta) {
                     listMeta.symbols = tickers;
                     listMeta.symbolCount = tickers.length;
@@ -4303,6 +4653,7 @@
                 }
             }
 
+            state.watchlistSections = parsedSections;
             state.watchlistItems = items;
             state.watchlistTickers = tickers;
             renderWatchlistQueue();
@@ -4315,6 +4666,31 @@
         } catch (err) {
             if (err && err.name === 'AbortError') return;
         }
+    }
+
+    function renderWlRowHtml(it, activeSym) {
+        const hasPrice = Number(it.close) > 0;
+        const chgVal = Number(it.change_pct || 0);
+        const isUp = chgVal >= 0;
+        const isAct = it.ticker === activeSym;
+        const flagKey = state.wlColorFlags[it.ticker] || '';
+        const flagMeta = flagKey ? WL_FLAGS_BY_KEY[flagKey] : null;
+        const ss = it._ss;
+        const ssTag = ss?.confirmed
+            ? `<span class="mc-wl-ss-badge confirmed" title="Strong Start Confirmed (3/3) · Gap ${ss.gapPct >= 0 ? '+' : ''}${ss.gapPct.toFixed(1)}% · 15m ${ss.vol15mPct != null ? Math.round(ss.vol15mPct) + '%' + (ss.hasExact15 ? '' : '~') : '--'} · Close >PDH · SL ${ss.lodStopPct != null ? ss.lodStopPct.toFixed(1) + '%' : '--'}">⚡</span>`
+            : (ss?.extended
+                ? `<span class="mc-wl-ss-badge forming" title="Strong Start 3/3 · Extended LoD Stop ${ss.lodStopPct != null ? ss.lodStopPct.toFixed(1) + '%' : '--'} (>6%)">3/3!</span>`
+                : (ss?.forming ? `<span class="mc-wl-ss-badge forming" title="Strong Start Forming (2/3) · Waiting on ${ss.missingPillar || '3rd pillar'}">2/3</span>` : ''));
+        return `
+            <div class="mc-wl-row ${isAct ? 'active' : ''}" data-wl-sym="${escapeHtml(it.ticker)}">
+                <span class="mc-wl-sym-cell">
+                    <button type="button" class="mc-wl-row-flag ${flagMeta ? 'is-flagged' : ''}" data-flag-sym="${escapeHtml(it.ticker)}" style="${flagMeta ? '--flag-c:' + flagMeta.color + ';' : ''}" title="${flagMeta ? flagMeta.label + ' flag — click to cycle' : 'Click to flag color (Shift+1..6 on active chart)'}"></button>
+                    <span class="mc-wl-sym">${escapeHtml(it.ticker)}${ssTag}</span>
+                </span>
+                <span class="mc-wl-price">${hasPrice ? '₹' + it.close.toFixed(2) : '--'}</span>
+                <span class="mc-wl-chg ${hasPrice ? (isUp ? 'up' : 'dn') : ''}">${hasPrice ? ((isUp ? '+' : '') + chgVal.toFixed(2) + '%') : '--'}</span>
+            </div>
+        `;
     }
 
     function renderWatchlistQueue() {
@@ -4330,33 +4706,62 @@
         }
 
         if (!rows.length) {
-            const emptyMsg = state.wlStrongStartOnly
-                ? 'No Strong Start (Confirmed or Forming) setups in this watchlist right now.'
-                : (filter ? 'No matching symbols in this watchlist.' : 'This watchlist is empty. Click + Add to bookmark the active stock.');
+            const emptyMsg = state.wlFlagFilter !== 'all'
+                ? `No ${WL_FLAGS_BY_KEY[state.wlFlagFilter]?.label || state.wlFlagFilter}-flagged symbols in this watchlist.`
+                : (state.wlStrongStartOnly
+                    ? 'No Strong Start (Confirmed or Forming) setups in this watchlist right now.'
+                    : (filter ? 'No matching symbols in this watchlist.' : 'This watchlist is empty. Click + Add or Import to add stocks.'));
             listEl.innerHTML = `<div class="mc-empty-note">${emptyMsg}</div>`;
             return;
         }
         const activeSym = getActivePane()?.symbol || state.ticker;
-        listEl.innerHTML = rows.map(it => {
-            const hasPrice = Number(it.close) > 0;
-            const chgVal = Number(it.change_pct || 0);
-            const isUp = chgVal >= 0;
-            const isAct = it.ticker === activeSym;
-            const ss = it._ss;
-            const ssTag = ss?.confirmed
-                ? `<span class="mc-wl-ss-badge confirmed" title="Strong Start Confirmed (3/3) · Gap ${ss.gapPct >= 0 ? '+' : ''}${ss.gapPct.toFixed(1)}% · 15m ${ss.vol15mPct != null ? Math.round(ss.vol15mPct) + '%' + (ss.hasExact15 ? '' : '~') : '--'} · Close >PDH · SL ${ss.lodStopPct != null ? ss.lodStopPct.toFixed(1) + '%' : '--'}">⚡</span>`
-                : (ss?.extended
-                    ? `<span class="mc-wl-ss-badge forming" title="Strong Start 3/3 · Extended LoD Stop ${ss.lodStopPct != null ? ss.lodStopPct.toFixed(1) + '%' : '--'} (>6%)">3/3!</span>`
-                    : (ss?.forming ? `<span class="mc-wl-ss-badge forming" title="Strong Start Forming (2/3) · Waiting on ${ss.missingPillar || '3rd pillar'}">2/3</span>` : ''));
-            return `
-                <div class="mc-wl-row ${isAct ? 'active' : ''}" data-wl-sym="${escapeHtml(it.ticker)}">
-                    <span class="mc-wl-sym">${escapeHtml(it.ticker)}${ssTag}</span>
-                    <span class="mc-wl-price">${hasPrice ? '₹' + it.close.toFixed(2) : '--'}</span>
-                    <span class="mc-wl-chg ${hasPrice ? (isUp ? 'up' : 'dn') : ''}">${hasPrice ? ((isUp ? '+' : '') + chgVal.toFixed(2) + '%') : '--'}</span>
-                </div>
-            `;
-        }).join('');
+        const hasNamedSections = !state.wlStrongStartOnly && state.watchlistSections.length > 0 && (
+            state.watchlistSections.length > 1 ||
+            (state.watchlistSections[0].name && !['general', 'default'].includes(state.watchlistSections[0].name.toLowerCase()))
+        );
+        if (hasNamedSections) {
+            const rowBySym = new Map(rows.map(r => [r.ticker, r]));
+            const htmlParts = [];
+            const wlPrefix = String(state.activeWatchlistId || 'default');
+            state.watchlistSections.forEach(sec => {
+                const secRows = (sec.tickers || []).map(tk => rowBySym.get(tk)).filter(Boolean);
+                if (!secRows.length) return;
+                const colKey = `${wlPrefix}::${sec.id}`;
+                const isCollapsed = state.wlCollapsedSections.has(colKey);
+                const label = sec.name ? `### ${sec.name}` : '### UNGROUPED';
+                htmlParts.push(`
+                    <div class="mc-wl-sec-hdr" data-sec-colkey="${escapeHtml(colKey)}" title="Click to ${isCollapsed ? 'expand' : 'collapse'} section">
+                        <span class="mc-wl-sec-chev">${isCollapsed ? '▸' : '▾'}</span>
+                        <span class="mc-wl-sec-name">${escapeHtml(label)}</span>
+                        <span class="mc-wl-sec-cnt">${secRows.length}</span>
+                    </div>
+                `);
+                if (!isCollapsed) {
+                    secRows.forEach(it => htmlParts.push(renderWlRowHtml(it, activeSym)));
+                }
+            });
+            listEl.innerHTML = htmlParts.join('');
+            listEl.querySelectorAll('.mc-wl-sec-hdr').forEach(hdr => {
+                hdr.addEventListener('click', () => {
+                    const ck = hdr.getAttribute('data-sec-colkey');
+                    if (!ck) return;
+                    if (state.wlCollapsedSections.has(ck)) state.wlCollapsedSections.delete(ck);
+                    else state.wlCollapsedSections.add(ck);
+                    saveJsonMapSafe(WL_COLLAPSED_KEY, Array.from(state.wlCollapsedSections));
+                    renderWatchlistQueue();
+                });
+            });
+        } else {
+            listEl.innerHTML = rows.map(it => renderWlRowHtml(it, activeSym)).join('');
+        }
 
+        listEl.querySelectorAll('.mc-wl-row-flag').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const sym = btn.getAttribute('data-flag-sym');
+                if (sym) cycleSymbolFlag(sym);
+            });
+        });
         listEl.querySelectorAll('.mc-wl-row').forEach(row => {
             row.addEventListener('click', () => {
                 const sym = row.getAttribute('data-wl-sym');
@@ -4373,7 +4778,7 @@
     }
 
     function getCyclePoolTickers() {
-        if (state.wlStrongStartOnly) {
+        if (state.wlStrongStartOnly || (state.wlFlagFilter && state.wlFlagFilter !== 'all')) {
             return getVisibleWatchlistQueueRows().map(r => r.ticker);
         }
         return state.watchlistTickers;
@@ -6340,14 +6745,54 @@
         } catch (_) {}
     }
 
+    function computeNseBarCountdownText(interval) {
+        const now = new Date();
+        const istMs = now.getTime() + 5.5 * 60 * 60 * 1000;
+        const ist = new Date(istMs);
+        const dow = ist.getUTCDay();
+        if (dow === 0 || dow === 6) return '';
+        const secOfDay = ist.getUTCHours() * 3600 + ist.getUTCMinutes() * 60 + ist.getUTCSeconds();
+        const OPEN_SEC = 9 * 3600 + 15 * 60;  // 09:15 IST
+        const CLOSE_SEC = 15 * 3600 + 30 * 60; // 15:30 IST
+        if (secOfDay < OPEN_SEC || secOfDay >= CLOSE_SEC) return '';
+        const elapsed = secOfDay - OPEN_SEC;
+        let rem = 0;
+        let label = interval === '1d' ? '1D' : (interval === '1wk' ? '1W' : (interval === '1mo' ? '1M' : interval));
+        if (interval === '5m') rem = 300 - (elapsed % 300);
+        else if (interval === '15m') rem = 900 - (elapsed % 900);
+        else if (interval === '75m') rem = Math.min(CLOSE_SEC - secOfDay, 4500 - (elapsed % 4500));
+        else if (interval === '1h') rem = Math.min(CLOSE_SEC - secOfDay, 3600 - (elapsed % 3600));
+        else rem = CLOSE_SEC - secOfDay;
+        if (rem <= 0) return '';
+        const h = Math.floor(rem / 3600);
+        const m = Math.floor((rem % 3600) / 60);
+        const s = rem % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        const ts = h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+        return `${label} ${ts}`;
+    }
+
     function startIstClock() {
         if (state.clockTimer) clearInterval(state.clockTimer);
         const tickClock = () => {
             const el = document.getElementById('mc-ist-clock');
-            if (!el) return;
-            try {
-                el.textContent = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) + ' IST';
-            } catch (_) {}
+            if (el) {
+                try {
+                    el.textContent = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) + ' IST';
+                } catch (_) {}
+            }
+            const cdEl = document.getElementById('mc-bar-countdown');
+            if (cdEl) {
+                const ap = getActivePane();
+                const tf = ap?.interval || state.interval || '1d';
+                const txt = computeNseBarCountdownText(tf);
+                if (txt) {
+                    cdEl.textContent = txt;
+                    cdEl.style.display = 'inline-flex';
+                } else {
+                    cdEl.style.display = 'none';
+                }
+            }
         };
         tickClock();
         state.clockTimer = setInterval(tickClock, 1000);
@@ -7421,6 +7866,33 @@
         document.getElementById('mc-btn-prev-ticker')?.addEventListener('click', () => cycleTicker(-1));
         document.getElementById('mc-btn-next-ticker')?.addEventListener('click', () => cycleTicker(1));
         document.getElementById('mc-btn-watchlist')?.addEventListener('click', toggleCurrentInWatchlist);
+        document.getElementById('mc-wl-btn-import')?.addEventListener('click', () => openBulkPasteModal(''));
+        document.getElementById('mc-wl-btn-export')?.addEventListener('click', openExportWatchlistModal);
+        document.getElementById('mc-bulk-paste-close')?.addEventListener('click', closeAllModals);
+        document.getElementById('mc-bulk-paste-cancel')?.addEventListener('click', closeAllModals);
+        document.getElementById('mc-bulk-paste-input')?.addEventListener('input', updateBulkPastePreview);
+        document.getElementById('mc-bulk-paste-submit')?.addEventListener('click', submitBulkPasteImport);
+        document.getElementById('mc-wl-export-close')?.addEventListener('click', closeAllModals);
+        document.getElementById('mc-wl-export-sections')?.addEventListener('change', updateExportPreview);
+        document.getElementById('mc-wl-export-copy')?.addEventListener('click', copyExportCsv);
+        document.getElementById('mc-wl-export-download')?.addEventListener('click', downloadExportTxt);
+        document.querySelectorAll('#mc-wl-flag-bar [data-flag-filter]').forEach(btn => {
+            btn.addEventListener('click', () => setWatchlistFlagFilter(btn.getAttribute('data-flag-filter')));
+        });
+        document.addEventListener('paste', (e) => {
+            const view = document.getElementById('view-charts');
+            if (!view || !view.classList.contains('active')) return;
+            const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName);
+            if (inInput) return;
+            if (state.activeDrawer !== 'watchlist') return;
+            const text = e.clipboardData?.getData('text/plain') || '';
+            if (!text.trim()) return;
+            // Open Bulk Paste modal prefilled when user pastes symbols/### sections on Watchlist view
+            if (/###|[A-Z0-9&_-]+[,;\s]+[A-Z0-9&_-]+/i.test(text) || /^NSE:|^BSE:/i.test(text.trim())) {
+                e.preventDefault();
+                openBulkPasteModal(text.trim());
+            }
+        });
 
         // Trade Cockpit & 1R Sizer Controls
         document.getElementById('mc-sizer-preset-lod')?.addEventListener('click', () => applySizerPreset('lod'));
@@ -7646,8 +8118,24 @@
             if (e.key === 'ArrowDown') { e.preventDefault(); cycleTicker(1); return; }
             if (e.key === 'ArrowUp') { e.preventDefault(); cycleTicker(-1); return; }
 
-            // Interval keys 1–6
-            const tfMap = { '1': '5m', '2': '15m', '3': '1h', '4': '1d', '5': '1wk', '6': '1mo' };
+            // Shift+1..6 Color Flag Bookmarks (Shift+0 clears active stock flag)
+            if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                const code = e.code || '';
+                if (/^Digit[0-6]$/.test(code)) {
+                    e.preventDefault();
+                    const digit = code.replace('Digit', '');
+                    const activeSym = getActivePane()?.symbol || state.ticker;
+                    if (digit === '0') {
+                        setSymbolFlag(activeSym, null);
+                    } else {
+                        const fm = WL_FLAGS.find(f => f.digit === digit);
+                        if (fm) toggleSymbolFlag(activeSym, fm.key);
+                    }
+                    return;
+                }
+            }
+            // Interval keys 1–7 (7 = 75m NSE Session)
+            const tfMap = { '1': '5m', '2': '15m', '3': '1h', '4': '1d', '5': '1wk', '6': '1mo', '7': '75m' };
             if (tfMap[e.key]) { e.preventDefault(); setIntervalForActivePane(tfMap[e.key]); return; }
 
             // Indicators modal `/`

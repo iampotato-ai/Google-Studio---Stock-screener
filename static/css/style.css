@@ -15549,8 +15549,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    background: var(--bg-panel, #131922);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-hairline);
     border-radius: 12px;
     padding: 1.35rem !important;
 }
@@ -15561,7 +15561,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     align-items: flex-start;
     gap: 1rem;
     flex-wrap: wrap;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: 1px solid var(--border-subtle);
     padding-bottom: 1rem;
     margin-bottom: 0 !important;
 }
@@ -15582,7 +15582,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-term-title-icon {
     width: 20px;
     height: 20px;
-    color: #60a5fa;
+    color: var(--accent-primary);
     flex-shrink: 0;
 }
 
@@ -15593,9 +15593,9 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-weight: 600;
     padding: 3px 8px;
     border-radius: 5px;
-    background: rgba(59, 130, 246, 0.12);
-    color: #93c5fd;
-    border: 1px solid rgba(59, 130, 246, 0.25);
+    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+    color: var(--accent-primary);
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 34%, transparent);
     white-space: nowrap;
 }
 
@@ -15628,8 +15628,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-term-segmented {
     display: inline-flex;
     align-items: center;
-    background: rgba(9, 13, 20, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-hairline);
     border-radius: 7px;
     padding: 2px;
     gap: 2px;
@@ -15638,7 +15638,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-seg-btn {
     background: transparent;
     border: 1px solid transparent;
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--text-institutional-secondary);
     font-size: 0.76rem;
     font-weight: 600;
     padding: 5px 12px;
@@ -15654,14 +15654,14 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-seg-btn:hover {
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
     background: rgba(255, 255, 255, 0.04);
 }
 
 .rrg-seg-btn.active {
-    background: rgba(59, 130, 246, 0.16);
-    color: #ffffff;
-    border-color: rgba(59, 130, 246, 0.35);
+    background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    color: var(--text-institutional-primary);
+    border-color: color-mix(in srgb, var(--accent-primary) 48%, transparent);
 }
 
 /* 5-Card Institutional KPI Strip */
@@ -15672,8 +15672,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-term-kpi-card {
-    background: rgba(15, 20, 28, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
     border-radius: 9px;
     padding: 0.8rem 0.95rem;
     display: flex;
@@ -15689,8 +15689,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-term-kpi-card.rrg-kpi-clickable:hover,
 .rrg-term-kpi-card.rrg-kpi-clickable:focus-visible {
-    border-color: rgba(96, 165, 250, 0.45);
-    background: rgba(20, 29, 44, 0.9);
+    border-color: color-mix(in srgb, var(--accent-primary) 52%, transparent);
+    background: var(--surface-hover);
     outline: none;
 }
 
@@ -15699,7 +15699,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-weight: 700;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--color-text-muted, #7c8aa0);
+    color: var(--text-institutional-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -15710,7 +15710,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-variant-numeric: tabular-nums;
     font-size: 1.25rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
     line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
@@ -15731,7 +15731,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-kpi-sub {
     font-size: 0.7rem;
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--text-institutional-secondary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -15742,8 +15742,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-    background: rgba(15, 20, 28, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
     border-radius: 9px;
     padding: 0.7rem 0.9rem;
 }
@@ -15757,7 +15757,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-toolbar-row-playback {
     padding-top: 0.6rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--border-subtle);
     margin-bottom: 0 !important;
     background: transparent !important;
     border-left: none !important;
@@ -15780,15 +15780,15 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--color-text-muted, #7c8aa0);
+    color: var(--text-institutional-muted);
     white-space: nowrap;
 }
 
 .rrg-select {
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-strong);
     border-radius: 6px;
-    color: #f1f5f9;
+    color: var(--text-institutional-primary);
     font-size: 0.76rem;
     font-weight: 500;
     padding: 0.34rem 0.6rem;
@@ -15800,7 +15800,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-select:hover,
 .rrg-select:focus {
-    border-color: rgba(59, 130, 246, 0.5);
+    border-color: var(--border-focus);
 }
 
 .rrg-select-compact {
@@ -15822,7 +15822,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-cohort-divider {
     width: 1px;
     height: 20px;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--border-hairline);
 }
 
 .rrg-custom-ticker-wrap {
@@ -15832,10 +15832,10 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-text-input {
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-strong);
     border-radius: 6px;
-    color: #f1f5f9;
+    color: var(--text-institutional-primary);
     font-size: 0.76rem;
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     padding: 0.32rem 0.6rem;
@@ -15845,13 +15845,13 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-text-input:focus {
-    border-color: rgba(59, 130, 246, 0.55);
+    border-color: var(--border-focus);
 }
 
 .rrg-btn-accent {
-    background: rgba(59, 130, 246, 0.18);
-    border: 1px solid rgba(59, 130, 246, 0.42);
-    color: #dbeafe;
+    background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 45%, transparent);
+    color: var(--text-institutional-primary);
     font-size: 0.74rem;
     font-weight: 600;
     padding: 0.32rem 0.75rem;
@@ -15866,14 +15866,14 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-btn-accent:hover {
-    background: rgba(59, 130, 246, 0.3);
+    background: color-mix(in srgb, var(--accent-primary) 28%, transparent);
     color: #ffffff;
 }
 
 .rrg-btn-secondary {
     background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #cbd5e1;
+    border: 1px solid var(--border-hairline);
+    color: var(--text-institutional-secondary);
     font-size: 0.74rem;
     font-weight: 600;
     padding: 0.32rem 0.7rem;
@@ -15887,14 +15887,14 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--border-hairline);
     color: #ffffff;
 }
 
 .rrg-btn-ghost {
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #94a3b8;
+    border: 1px solid var(--border-hairline);
+    color: var(--text-institutional-muted);
     font-size: 0.72rem;
     font-weight: 600;
     padding: 3px 8px;
@@ -15922,16 +15922,16 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     align-items: center;
     justify-content: center;
     background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--border-hairline);
     border-radius: 6px;
-    color: #e2e8f0;
+    color: var(--text-institutional-primary);
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .rrg-icon-btn:hover {
-    background: rgba(59, 130, 246, 0.18);
-    border-color: rgba(59, 130, 246, 0.4);
+    background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent-primary) 48%, transparent);
     color: #ffffff;
 }
 
@@ -15945,9 +15945,9 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-size: 0.7rem;
     font-weight: 700;
-    color: #93c5fd;
-    background: rgba(59, 130, 246, 0.1);
-    border: 1px solid rgba(59, 130, 246, 0.25);
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 34%, transparent);
     border-radius: 6px;
     cursor: pointer;
 }
@@ -15971,7 +15971,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-variant-numeric: tabular-nums;
     font-size: 0.74rem;
     font-weight: 600;
-    color: #e2e8f0;
+    color: var(--text-institutional-primary);
     min-width: 86px;
     white-space: nowrap;
 }
@@ -15984,7 +15984,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-tail-slider {
     width: 78px;
-    accent-color: #3b82f6;
+    accent-color: var(--accent-primary);
     cursor: pointer;
 }
 
@@ -15993,7 +15993,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-variant-numeric: tabular-nums;
     font-size: 0.74rem;
     font-weight: 700;
-    color: #e2e8f0;
+    color: var(--text-institutional-primary);
     min-width: 18px;
     text-align: right;
 }
@@ -16009,8 +16009,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-qfilter-btn {
     background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: #94a3b8;
+    border: 1px solid var(--border-hairline);
+    color: var(--text-institutional-muted);
     font-size: 0.7rem;
     font-weight: 600;
     padding: 4px 8px;
@@ -16021,12 +16021,12 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-qfilter-btn:hover {
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
     border-color: rgba(255, 255, 255, 0.18);
 }
 
 .rrg-qfilter-btn.active {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--border-hairline);
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.28);
 }
@@ -16072,8 +16072,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-canvas-panel {
-    background: #0f141c;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--surface-canvas);
+    border: 1px solid var(--border-hairline);
     border-radius: 10px;
     display: flex;
     flex-direction: column;
@@ -16087,14 +16087,14 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.55rem 0.85rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: rgba(18, 24, 34, 0.75);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-elevated);
 }
 
 .rrg-canvas-meta-left {
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-size: 0.72rem;
-    color: #cbd5e1;
+    color: var(--text-institutional-secondary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -16115,9 +16115,9 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     justify-content: center;
     gap: 4px;
     background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid var(--border-hairline);
     border-radius: 5px;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     font-size: 0.7rem;
     font-weight: 600;
     cursor: pointer;
@@ -16127,13 +16127,13 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-canvas-tool-btn:hover {
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.22);
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--border-subtle);
 }
 
 .rrg-canvas-tool-btn.active {
-    color: #93c5fd;
-    background: rgba(59, 130, 246, 0.14);
-    border-color: rgba(59, 130, 246, 0.35);
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+    border-color: color-mix(in srgb, var(--accent-primary) 42%, transparent);
 }
 
 .rrg-canvas-tool-btn.rrg-tool-accent {
@@ -16148,7 +16148,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     position: relative;
     height: 540px;
     width: 100%;
-    background: #0f141c;
+    background: var(--surface-canvas);
     overflow: hidden;
 }
 
@@ -16161,7 +16161,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-canvas-loader {
     position: absolute;
     inset: 0;
-    background: rgba(11, 16, 23, 0.68);
+    background: var(--surface-overlay);
     backdrop-filter: blur(2px);
     display: flex;
     align-items: center;
@@ -16176,18 +16176,18 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     align-items: center;
     gap: 0.65rem;
     padding: 0.65rem 1.1rem;
-    background: #131922;
-    border: 1px solid rgba(59, 130, 246, 0.35);
+    background: var(--surface-elevated);
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 42%, transparent);
     border-radius: 8px;
     font-size: 0.8rem;
-    color: #e2e8f0;
+    color: var(--text-institutional-primary);
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
 }
 
 .rrg-canvas-empty {
     position: absolute;
     inset: 0;
-    background: rgba(15, 20, 28, 0.9);
+    background: var(--surface-card);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -16199,8 +16199,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-canvas-empty.hidden { display: none !important; }
-.rrg-empty-title { font-size: 0.95rem; font-weight: 700; color: #f1f5f9; }
-.rrg-empty-sub { font-size: 0.78rem; color: #94a3b8; max-width: 340px; margin-bottom: 0.4rem; }
+.rrg-empty-title { font-size: 0.95rem; font-weight: 700; color: var(--text-institutional-primary); }
+.rrg-empty-sub { font-size: 0.78rem; color: var(--text-institutional-muted); max-width: 340px; margin-bottom: 0.4rem; }
 
 .rrg-canvas-footer {
     display: flex;
@@ -16209,19 +16209,19 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     flex-wrap: wrap;
     gap: 0.45rem;
     padding: 0.5rem 0.85rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    background: rgba(18, 24, 34, 0.65);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--surface-elevated);
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
 }
 
 .rrg-footer-sep { color: rgba(255, 255, 255, 0.2); }
-.rrg-footer-hint { color: #64748b; }
+.rrg-footer-hint { color: var(--text-institutional-muted); }
 
 /* Right Tabbed Inspector */
 .rrg-inspector-panel {
-    background: rgba(15, 20, 28, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--surface-card);
+    border: 1px solid var(--border-hairline);
     border-radius: 10px;
     display: flex;
     flex-direction: column;
@@ -16233,15 +16233,15 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-inspector-tabs {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(11, 16, 23, 0.75);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-soft);
 }
 
 .rrg-insp-tab {
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     font-size: 0.75rem;
     font-weight: 600;
     padding: 0.68rem 0.5rem;
@@ -16253,11 +16253,11 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.rrg-insp-tab:hover { color: #f1f5f9; }
+.rrg-insp-tab:hover { color: var(--text-institutional-primary); }
 .rrg-insp-tab.active {
     color: #ffffff;
-    border-bottom-color: #3b82f6;
-    background: rgba(59, 130, 246, 0.06);
+    border-bottom-color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
 }
 
 .rrg-tab-count {
@@ -16266,8 +16266,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-size: 0.66rem;
     padding: 1px 5px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.07);
-    color: #cbd5e1;
+    background: var(--border-subtle);
+    color: var(--text-institutional-secondary);
 }
 
 .rrg-insp-pane {
@@ -16291,12 +16291,12 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-insp-placeholder-title {
     font-size: 0.92rem;
     font-weight: 700;
-    color: #f1f5f9;
+    color: var(--text-institutional-primary);
 }
 
 .rrg-insp-placeholder-copy {
     font-size: 0.76rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     line-height: 1.48;
     margin: 0;
 }
@@ -16313,15 +16313,15 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     flex-direction: column;
     gap: 2px;
     padding: 0.55rem 0.65rem;
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--text-institutional-primary) 3%, transparent);
+    border: 1px solid var(--border-subtle);
     border-radius: 7px;
     font-size: 0.7rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
 }
 
 .rrg-quad-key-item strong {
-    color: #f1f5f9;
+    color: var(--text-institutional-primary);
     font-size: 0.74rem;
     display: flex;
     align-items: center;
@@ -16368,7 +16368,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     height: 10px;
     border-radius: 50%;
     flex-shrink: 0;
-    background: #3b82f6;
+    background: var(--accent-primary);
 }
 
 .rrg-insp-entity-name {
@@ -16381,7 +16381,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-insp-entity-sub {
     font-size: 0.71rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
 }
 
@@ -16413,8 +16413,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-compass-box {
     width: 84px;
     height: 84px;
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -16428,8 +16428,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-stat-cell {
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     padding: 0.38rem 0.5rem;
     display: flex;
@@ -16441,7 +16441,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-size: 0.62rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #7c8aa0;
+    color: var(--text-institutional-muted);
 }
 
 .rrg-stat-v {
@@ -16449,7 +16449,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-variant-numeric: tabular-nums;
     font-size: 0.82rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
 }
 
 .rrg-insp-readout-bar {
@@ -16457,23 +16457,23 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     justify-content: space-between;
     align-items: center;
     padding: 0.42rem 0.6rem;
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--text-institutional-primary) 3%, transparent);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     font-size: 0.71rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-variant-numeric: tabular-nums;
 }
 
-.rrg-insp-readout-bar strong { color: #f8fafc; }
+.rrg-insp-readout-bar strong { color: var(--text-institutional-primary); }
 
 .rrg-section-micro-title {
     font-size: 0.66rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     margin-bottom: 0.35rem;
 }
 
@@ -16484,8 +16484,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-conv-cell {
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     padding: 0.35rem 0.4rem;
     text-align: center;
@@ -16496,21 +16496,21 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-variant-numeric: tabular-nums;
     font-size: 0.82rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
 }
 
 .rrg-conv-lbl {
     font-size: 0.6rem;
-    color: #7c8aa0;
+    color: var(--text-institutional-muted);
     text-transform: uppercase;
 }
 
 .rrg-traj-copy {
     font-size: 0.74rem;
     line-height: 1.45;
-    color: #cbd5e1;
-    background: rgba(255, 255, 255, 0.02);
-    border-left: 2px solid #3b82f6;
+    color: var(--text-institutional-secondary);
+    background: color-mix(in srgb, var(--text-institutional-primary) 3%, transparent);
+    border-left: 2px solid var(--accent-primary);
     padding: 0.45rem 0.65rem;
     border-radius: 0 6px 6px 0;
 }
@@ -16530,7 +16530,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-size: 0.72rem;
     padding: 3px 6px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.015);
+    background: color-mix(in srgb, var(--text-institutional-primary) 2.5%, transparent);
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-variant-numeric: tabular-nums;
 }
@@ -16551,10 +16551,10 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-pane-intro {
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     line-height: 1.4;
     padding-bottom: 0.35rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--border-subtle);
 }
 
 .rrg-insp-list {
@@ -16569,16 +16569,16 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.5rem 0.6rem;
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
     border-radius: 7px;
     cursor: pointer;
     transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .rrg-insp-item-row:hover {
-    border-color: rgba(59, 130, 246, 0.4);
-    background: rgba(59, 130, 246, 0.06);
+    border-color: color-mix(in srgb, var(--accent-primary) 48%, transparent);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
 }
 
 .rrg-insp-item-main {
@@ -16591,7 +16591,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-insp-item-title {
     font-size: 0.8rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
     display: flex;
     align-items: center;
     gap: 5px;
@@ -16600,7 +16600,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-insp-item-sub {
     font-size: 0.69rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-variant-numeric: tabular-nums;
 }
@@ -16654,8 +16654,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-hairline);
     border-radius: 6px;
     padding: 0 0.6rem;
     height: 30px;
@@ -16678,15 +16678,15 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-matrix-count {
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
 }
 
 /* High-Density Sortable Matrix Table */
 .rrg-table-scroll {
     overflow-x: auto;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-hairline);
     border-radius: 8px;
-    background: #0f141c;
+    background: var(--surface-canvas);
 }
 
 .rrg-matrix-table {
@@ -16696,15 +16696,15 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-matrix-table thead th {
-    background: rgba(18, 24, 34, 0.92);
-    color: #94a3b8;
+    background: var(--surface-elevated);
+    color: var(--text-institutional-muted);
     font-size: 0.67rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     padding: 0.62rem 0.65rem;
     text-align: left;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--border-hairline);
     white-space: nowrap;
     user-select: none;
 }
@@ -16719,16 +16719,16 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-matrix-table tbody tr {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+    border-bottom: 1px solid var(--border-subtle);
     transition: background 0.12s ease;
 }
 
 .rrg-matrix-table tbody tr:hover {
-    background: rgba(59, 130, 246, 0.06);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
 }
 
 .rrg-matrix-table tbody tr.is-selected {
-    background: rgba(59, 130, 246, 0.12);
+    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
 }
 
 .rrg-matrix-table tbody tr.is-hidden-trail {
@@ -16737,16 +16737,16 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-matrix-table tbody td {
     padding: 0.52rem 0.65rem;
-    color: #e2e8f0;
+    color: var(--text-institutional-primary);
     vertical-align: middle;
     white-space: nowrap;
 }
 
 .rrg-vis-btn {
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-hairline);
     border-radius: 4px;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     width: 24px;
     height: 24px;
     display: inline-flex;
@@ -16771,7 +16771,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     display: block;
     font-size: 0.66rem;
     font-weight: 500;
-    color: #7c8aa0;
+    color: var(--text-institutional-muted);
 }
 
 .rrg-table-empty {
@@ -16788,8 +16788,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-row-act-btn {
     background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #cbd5e1;
+    border: 1px solid var(--border-hairline);
+    color: var(--text-institutional-secondary);
     font-size: 0.67rem;
     font-weight: 600;
     padding: 2px 7px;
@@ -16798,8 +16798,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-row-act-btn:hover {
-    background: rgba(59, 130, 246, 0.2);
-    border-color: rgba(59, 130, 246, 0.45);
+    background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+    border-color: color-mix(in srgb, var(--accent-primary) 52%, transparent);
     color: #ffffff;
 }
 
@@ -16811,8 +16811,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-subpanel {
-    background: rgba(15, 20, 28, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
     border-radius: 9px;
     padding: 0.9rem;
     display: flex;
@@ -16833,13 +16833,13 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     margin: 0;
     font-size: 0.94rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
 }
 
 .rrg-subpanel-sub {
     margin: 2px 0 0 0;
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
 }
 
 .rrg-mono-pill {
@@ -16849,9 +16849,9 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-weight: 600;
     padding: 3px 8px;
     border-radius: 5px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    color: #cbd5e1;
+    background: var(--border-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--text-institutional-secondary);
     white-space: nowrap;
 }
 
@@ -16869,8 +16869,8 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.48rem 0.65rem;
-    background: #0b1017;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     font-size: 0.74rem;
     cursor: pointer;
@@ -16878,12 +16878,12 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-trans-row:hover {
-    border-color: rgba(59, 130, 246, 0.4);
+    border-color: color-mix(in srgb, var(--accent-primary) 48%, transparent);
 }
 
 .rrg-trans-row.is-active-frame {
-    border-left: 2px solid #3b82f6;
-    background: rgba(59, 130, 246, 0.06);
+    border-left: 2px solid var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
 }
 
 /* Historical Edge Bars */
@@ -16905,7 +16905,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-edge-bar-track {
     width: 110px;
     height: 4px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--border-hairline);
     border-radius: 2px;
     overflow: hidden;
 }
@@ -16913,7 +16913,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-edge-bar-fill {
     height: 100%;
     border-radius: 2px;
-    background: #3b82f6;
+    background: var(--accent-primary);
 }
 
 .rrg-edge-bar-fill.is-strong { background: #10b981; }
@@ -16921,7 +16921,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-val-pos { color: #34d399; }
 .rrg-val-neg { color: #f87171; }
-.rrg-val-muted { color: #94a3b8; }
+.rrg-val-muted { color: var(--text-institutional-muted); }
 
 /* Money Flow Matrix Bottom Tab */
 .rrg-mf-header {
@@ -16936,11 +16936,11 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-mf-verdict {
-    background: rgba(16, 23, 35, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--surface-card);
+    border: 1px solid var(--border-hairline);
     border-radius: 8px;
     padding: 0.8rem 1rem;
-    color: #cbd5e1;
+    color: var(--text-institutional-secondary);
     font-size: 0.84rem;
     line-height: 1.5;
     display: flex;
@@ -16949,7 +16949,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-mf-verdict-main {
-    color: #e2e8f0;
+    color: var(--text-institutional-primary);
 }
 
 .rrg-mf-verdict-main strong,
@@ -16959,7 +16959,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-mf-verdict-sub {
-    color: #94a3b8;
+    color: var(--text-institutional-muted);
     font-size: 0.78rem;
 }
 
@@ -16981,7 +16981,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 }
 
 .rrg-mf-tier-name {
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
     font-size: 0.78rem;
     font-weight: 700;
     text-transform: none;
@@ -16992,7 +16992,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     font-family: var(--font-mono, 'JetBrains Mono', monospace);
     font-size: 0.64rem;
     font-weight: 500;
-    color: #64748b;
+    color: var(--text-institutional-muted);
     text-transform: none;
     letter-spacing: 0;
 }
@@ -17014,7 +17014,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 .rrg-mf-table tbody th.rrg-mf-row-th {
     text-align: left;
     padding: 0.58rem 0.75rem;
-    color: #cbd5e1;
+    color: var(--text-institutional-secondary);
     font-size: 0.78rem;
     font-weight: 600;
     white-space: nowrap;
@@ -17027,7 +17027,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-mf-table tbody td.rrg-mf-best-cell {
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
     background: rgba(16, 185, 129, 0.13);
 }
 
@@ -17041,19 +17041,19 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-mf-pts-val strong {
     font-size: 0.92rem;
-    color: #f8fafc;
+    color: var(--text-institutional-primary);
 }
 
 .rrg-mf-pts-val small {
     font-size: 0.7rem;
-    color: #64748b;
+    color: var(--text-institutional-muted);
 }
 
 .rrg-mf-pts-track {
     width: 78px;
     height: 4px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--border-hairline);
     overflow: hidden;
 }
 
@@ -17061,7 +17061,7 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
     display: block;
     height: 100%;
     border-radius: 2px;
-    background: #38bdf8;
+    background: var(--accent-primary);
 }
 
 .rrg-mf-pts-bar.is-leader {
@@ -17089,14 +17089,14 @@ body[data-astryx-theme="daylight"] .eppf-table th span {
 
 .rrg-mf-footnote {
     font-size: 0.72rem;
-    color: #7c8aa0;
+    color: var(--text-institutional-muted);
     line-height: 1.45;
 }
 
 .rrg-mf-skeleton {
     height: 14px;
     border-radius: 4px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.04) 75%);
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, var(--border-hairline) 50%, rgba(255, 255, 255, 0.04) 75%);
     background-size: 200% 100%;
     animation: rrgMfShimmer 1.3s ease-in-out infinite;
 }

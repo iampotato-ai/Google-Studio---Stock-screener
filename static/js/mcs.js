@@ -1994,9 +1994,10 @@
     }
 
     // ── Data Fetch & Batch Calculation Polling ──────────────────────────────
-    async function fetchMCSData() {
+    async function fetchMCSData(force = false) {
         try {
-            const res = await fetch(`/api/v1/scores?limit=5000&_=${Date.now()}`, { cache: 'no-store' });
+            const forceParam = force ? '&force=1' : '';
+            const res = await fetch(`/api/v1/scores?limit=5000${forceParam}&_=${Date.now()}`, { cache: 'no-store' });
             if (!res.ok) return;
             const json = await res.json();
             mcsData = Array.isArray(json.stocks) ? json.stocks : [];
@@ -2080,7 +2081,7 @@
                     if (st.status === 'completed') {
                         if (bar) bar.style.width = '100%';
                         if (text) text.textContent = 'Complete';
-                        fetchMCSData();
+                        fetchMCSData(true);
                     } else if (text) {
                         text.textContent = `Failed: ${st.error || 'Error'}`;
                     }

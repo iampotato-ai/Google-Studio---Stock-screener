@@ -296,6 +296,87 @@ async function fetchNsePastIssuesRaw(): Promise<any[]> {
     return extractArray(await retryRes.json());
   };
 
+  const fetchChittorgarhMainboardIpos = async (): Promise<any[]> => {
+    const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const istYear = istNow.getUTCFullYear();
+    const istMonth = istNow.getUTCMonth() + 1;
+    const todayIso = istNow.toISOString().slice(0, 10);
+    const fyStart = istMonth >= 4 ? istYear : istYear - 1;
+    const fy = `${fyStart}-${String(fyStart + 1).slice(-2)}`;
+    const url = `https://webnodejs.chittorgarh.com/cloud/report/data-read/82/1/${istMonth}/${istYear}/${fy}/0/mainboard/0?search=&v=18-29`;
+
+    const monthAbbrs = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const formatDdMmmYyyy = (raw: unknown): string => {
+      const ymd = String(raw ?? '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return '';
+      const [yyyy, mm, dd] = ymd.split('-');
+      const mIdx = parseInt(mm, 10) - 1;
+      if (mIdx < 0 || mIdx > 11) return '';
+      return `${dd}-${monthAbbrs[mIdx]}-${yyyy}`;
+    };
+
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': ua,
+        'Accept': 'application/json, text/plain, */*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Referer': 'https://www.chittorgarh.com/'
+      },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!res.ok) {
+      throw new Error(`Chittorgarh mainboard API returned status code ${res.status}`);
+    }
+
+    const parsed: any = await res.json();
+    const rows = Array.isArray(parsed?.reportTableData) ? parsed.reportTableData : [];
+    const mapped: any[] = [];
+
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      const sym = String(row['~nse_symbol'] ?? '').replace(/\.NS$/i, '').replace(/\.BO$/i, '').trim().toUpperCase();
+      if (!sym) continue;
+
+      const listYmd = String(row['~ListingDate'] ?? '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(listYmd) || listYmd > todayIso) continue;
+
+      const rawCompanyHtml = String(row['Company'] ?? '');
+      const anchorMatch = rawCompanyHtml.match(/<a[^>]*>([^<]+)<\/a>/i);
+      const rawName = (anchorMatch ? anchorMatch[1] : rawCompanyHtml.replace(/<[^>]*>/g, ' '))
+        .replace(/&amp;/gi, '&')
+        .replace(/&#39;/g, "'")
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/\s+IPO$/i, '')
+        .trim();
+      const companyName = rawName
+        ? (/\b(limited|ltd\.?)$/i.test(rawName) ? rawName : `${rawName} Limited`)
+        : sym;
+
+      const priceRaw = String(row['Issue Price (Rs.)'] ?? '').trim();
+      const numMatches = priceRaw.match(/\d+(?:\.\d+)?/g);
+      const upperPrice = numMatches && numMatches.length > 0 ? numMatches[numMatches.length - 1] : '';
+
+      mapped.push({
+        symbol: sym,
+        companyName,
+        company: companyName,
+        securityType: 'Equity',
+        issueType: 'Bookbuilding',
+        ipoStartDate: formatDdMmmYyyy(row['~Issue_Open_Date']),
+        ipoEndDate: formatDdMmmYyyy(row['~IssueCloseDate']),
+        listingDate: formatDdMmmYyyy(listYmd),
+        issuePrice: upperPrice,
+        priceRange: priceRaw || upperPrice,
+        series: 'EQ',
+        exchange: 'NSE',
+        bseCode: row['~bse_script_code'] ? String(row['~bse_script_code']).trim() : ''
+      });
+    }
+
+    return mapped;
+  };
+
   nsePastIssuesInFlight = (async () => {
     try {
       const liveArr = await fetchLive();
@@ -310,12 +391,41 @@ async function fetchNsePastIssuesRaw(): Promise<any[]> {
         return liveArr;
       }
     } catch (_) {
-      // Handled smoothly via local cache fallback below
+      // Handled smoothly via secondary live feed and local cache fallback below
     }
 
     const cached = readLocalIpoCache();
+
+    // Secondary live source (bypasses Akamai 403 blocks on nseindia.com from cloud IPs)
+    try {
+      const chittorgarhArr = await fetchChittorgarhMainboardIpos();
+      if (chittorgarhArr.length > 0) {
+        const seen = new Set<string>();
+        const merged: any[] = [];
+        for (const item of [...chittorgarhArr, ...cached]) {
+          if (!item || typeof item !== 'object') continue;
+          const key = String(item.symbol ?? item.ticker ?? '').replace(/\.NS$/i, '').replace(/\.BO$/i, '').trim().toUpperCase();
+          if (!key) continue;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(item);
+        }
+        console.log(`[IPO] Live NSE feed unavailable; synced ${chittorgarhArr.length} listed mainboard IPOs via Chittorgarh fallback (merged total: ${merged.length}).`);
+        nsePastIssuesCache = { data: merged, fetchedAt: Date.now() };
+        try {
+          const backupPath = path.resolve(process.cwd(), 'nse_ipos.json');
+          fs.writeFileSync(backupPath, JSON.stringify({ data: merged }, null, 2), 'utf8');
+        } catch (_) {
+          // Best-effort disk cache update
+        }
+        return merged;
+      }
+    } catch (fallbackErr: any) {
+      console.warn(`[IPO] Chittorgarh fallback failed: ${fallbackErr?.message || fallbackErr}`);
+    }
+
     if (cached.length > 0) {
-      console.log(`[IPO] Using local NSE IPO cache (${cached.length} issues) while live NSE feed is slow.`);
+      console.log(`[IPO] Using local NSE IPO cache (${cached.length} issues) while live feeds are unavailable.`);
       nsePastIssuesCache = { data: cached, fetchedAt: Date.now() - Math.floor(NSE_PAST_ISSUES_CACHE_TTL_MS * 0.75) };
       return cached;
     }
@@ -1034,7 +1144,8 @@ export async function refreshIpoMetrics(prisma: any, yahooFinance: any) {
 
 export async function forceRefreshIpoMetrics(prisma: any, yahooFinance: any) {
   console.log("[IPO] Force Refreshing IPO metrics and seeding...");
-  
+  nsePastIssuesCache = null;
+
   // 1. Ensure initial listings are seeded
   try {
     await checkAndSeedIPOs(prisma);
@@ -1042,6 +1153,6 @@ export async function forceRefreshIpoMetrics(prisma: any, yahooFinance: any) {
     console.warn("[IPO] Failed to seed during force refresh:", seedErr?.message || seedErr);
   }
 
-  // 2. Refresh metrics (which includes live NSE past issues ingestion once)
+  // 2. Refresh metrics (which includes live NSE/Chittorgarh past issues ingestion once)
   await refreshIpoMetrics(prisma, yahooFinance);
 }

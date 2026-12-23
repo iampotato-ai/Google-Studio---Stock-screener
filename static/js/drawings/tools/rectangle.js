@@ -10,6 +10,21 @@
 
     const Coordinates = global.ChartDrawings.Coordinates;
 
+    function estimateBarDelta(chart, x1, x2) {
+        try {
+            if (!chart || !chart.timeScale) return null;
+            const ts = chart.timeScale();
+            if (typeof ts.coordinateToLogical === 'function') {
+                const l1 = ts.coordinateToLogical(x1);
+                const l2 = ts.coordinateToLogical(x2);
+                if (l1 !== null && l2 !== null && isFinite(l1) && isFinite(l2)) {
+                    return Math.abs(Math.round(l2 - l1));
+                }
+            }
+        } catch (_) {}
+        return null;
+    }
+
     const Rectangle = {
         type: 'rectangle',
         name: 'Rectangle',
@@ -27,7 +42,8 @@
                     lineWidth: 1.5,
                     lineStyle: 'solid',
                     labelAlign: 'left',
-                    fontSize: 11
+                    fontSize: 11,
+                    showBaseMetrics: true
                 }
             };
         },
@@ -85,33 +101,53 @@
 
                 ctx.strokeRect(left, top, width, height);
 
-                // Inline Zone Label
-                if (drawing.text && String(drawing.text).trim()) {
-                    const label = String(drawing.text).trim();
+                // Build automatic Base Depth % & Bar Count label (for VCP / base consolidation screening)
+                const showBase = drawing.style?.showBaseMetrics !== false;
+                const hiPrice = Math.max(Number(p1Data.price) || 0, Number(p2Data.price) || 0);
+                const loPrice = Math.min(Number(p1Data.price) || 0, Number(p2Data.price) || 0);
+                let baseLabel = '';
+                if (showBase && hiPrice > 0 && loPrice > 0 && width >= 36 && height >= 14) {
+                    const depthPct = ((hiPrice - loPrice) / hiPrice) * 100;
+                    const barDelta = estimateBarDelta(chart, p1.x, p2.x);
+                    const barsCount = barDelta !== null && isFinite(barDelta) ? barDelta + 1 : null;
+                    baseLabel = barsCount !== null
+                        ? `Base: ${depthPct.toFixed(1)}% | ${barsCount}b`
+                        : `Base: ${depthPct.toFixed(1)}%`;
+                }
+
+                const customLabel = drawing.text ? String(drawing.text).trim() : '';
+                const combinedLabel = customLabel && baseLabel
+                    ? `${customLabel} · ${baseLabel}`
+                    : (customLabel || baseLabel);
+
+                // Inline Zone / Base Metrics Label
+                if (combinedLabel) {
                     const fontSize = drawing.style?.fontSize || 11;
                     ctx.setLineDash([]);
-                    ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-                    const tw = ctx.measureText(label).width;
+                    ctx.font = `600 ${fontSize}px "JetBrains Mono", "Plus Jakarta Sans", -apple-system, sans-serif`;
+                    const tw = ctx.measureText(combinedLabel).width;
                     const align = drawing.style?.labelAlign || 'left';
                     let tx = left + 8;
                     if (align === 'center') tx = left + Math.max(8, (width - tw) / 2);
                     else if (align === 'right') tx = Math.max(left + 8, left + width - tw - 8);
-                    const ty = top + 6;
+                    // Sit neatly above the top edge when space permits, otherwise inside top
+                    const badgeH = fontSize + 6;
+                    const ty = top >= badgeH + 6 ? (top - badgeH - 4) : (top + 6);
                     ctx.fillStyle = pal.badgeBg;
-                    ctx.strokeStyle = Coordinates.toRgba(color, 0.45);
+                    ctx.strokeStyle = Coordinates.toRgba(color, 0.52);
                     ctx.lineWidth = 1;
                     ctx.beginPath();
                     if (typeof ctx.roundRect === 'function') {
-                        ctx.roundRect(tx - 5, ty, tw + 10, fontSize + 6, 4);
+                        ctx.roundRect(tx - 5, ty, tw + 10, badgeH, 4);
                     } else {
-                        ctx.rect(tx - 5, ty, tw + 10, fontSize + 6);
+                        ctx.rect(tx - 5, ty, tw + 10, badgeH);
                     }
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = color;
                     ctx.textAlign = 'left';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(label, tx, ty + (fontSize + 6) / 2);
+                    ctx.fillText(combinedLabel, tx, ty + badgeH / 2);
                 }
 
                 if (isSelected) {

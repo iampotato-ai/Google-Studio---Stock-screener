@@ -975,35 +975,63 @@
         }
       };
     }
+    function readCssColor(varName, fallback) {
+      try {
+        const el = document.body || document.documentElement;
+        const v = getComputedStyle(el).getPropertyValue(varName).trim();
+        return v || fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function toRgba(colorStr, alpha, fallback) {
+      const a = Math.max(0, Math.min(1, alpha));
+      if (!colorStr) return fallback;
+      const hex = colorStr.match(/^#([0-9a-f]{6})$/i);
+      if (hex) return hexWithAlpha(hex[1], a);
+      const rgb = colorStr.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (rgb) return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${a.toFixed(2)})`;
+      return fallback;
+    }
+
+    const bgHex = readCssColor('--surface-canvas', '#0b1f1c');
+    const softHex = readCssColor('--surface-soft', '#081715');
+    const cardHex = readCssColor('--surface-card', '#14352f');
+    const textPri = readCssColor('--text-institutional-primary', '#e8efea');
+    const textSec = readCssColor('--text-institutional-secondary', '#a7bdb2');
+    const textMuted = readCssColor('--text-institutional-muted', '#738d81');
+    const accent = readCssColor('--accent-primary', '#3ba08c');
+
     return {
-      bg: '#0f141c',
-      washLeading: 'rgba(16, 185, 129, 0.038)',
-      washImproving: 'rgba(59, 130, 246, 0.038)',
-      washWeakening: 'rgba(245, 158, 11, 0.035)',
-      washLagging: 'rgba(239, 68, 68, 0.035)',
-      grid: 'rgba(255, 255, 255, 0.035)',
-      rings: 'rgba(148, 163, 184, 0.08)',
-      arcHint: 'rgba(59, 130, 246, 0.16)',
-      centerAxes: 'rgba(255, 255, 255, 0.16)',
-      qLeading: 'rgba(52, 211, 153, 0.55)',
-      qImproving: 'rgba(96, 165, 250, 0.55)',
-      qWeakening: 'rgba(251, 191, 36, 0.55)',
-      qLagging: 'rgba(248, 113, 113, 0.55)',
-      pillBgFocused: 'rgba(11, 16, 23, 0.96)',
-      pillBg: 'rgba(15, 20, 28, 0.82)',
-      pillBorder: 'rgba(255, 255, 255, 0.12)',
-      pillTextFocused: '#ffffff',
-      pillText: 'rgba(241, 245, 249, 0.9)',
-      crosshair: 'rgba(148, 163, 184, 0.25)',
-      plotBorder: 'rgba(255, 255, 255, 0.08)',
-      tickText: '#64748b',
-      tickHighlight: '#cbd5e1',
-      axisPillBg: '#1e293b',
-      axisPillBorder: 'rgba(96, 165, 250, 0.45)',
-      axisPillText: '#f8fafc',
-      tipBg: 'rgba(11, 16, 23, 0.96)',
-      tipTitle: '#ffffff',
-      tipBody: '#cbd5e1',
+      bg: bgHex,
+      washLeading: 'rgba(16, 185, 129, 0.042)',
+      washImproving: 'rgba(59, 130, 246, 0.042)',
+      washWeakening: 'rgba(245, 158, 11, 0.038)',
+      washLagging: 'rgba(239, 68, 68, 0.038)',
+      grid: toRgba(textSec, 0.075, 'rgba(255, 255, 255, 0.04)'),
+      rings: toRgba(textSec, 0.11, 'rgba(148, 163, 184, 0.08)'),
+      arcHint: toRgba(accent, 0.18, 'rgba(59, 130, 246, 0.16)'),
+      centerAxes: toRgba(textPri, 0.22, 'rgba(255, 255, 255, 0.16)'),
+      qLeading: 'rgba(52, 211, 153, 0.62)',
+      qImproving: 'rgba(96, 165, 250, 0.62)',
+      qWeakening: 'rgba(251, 191, 36, 0.62)',
+      qLagging: 'rgba(248, 113, 113, 0.62)',
+      pillBgFocused: toRgba(softHex, 0.96, 'rgba(8, 23, 21, 0.96)'),
+      pillBg: toRgba(bgHex, 0.86, 'rgba(11, 31, 28, 0.86)'),
+      pillBorder: toRgba(textSec, 0.24, 'rgba(255, 255, 255, 0.12)'),
+      pillTextFocused: textPri,
+      pillText: toRgba(textPri, 0.92, 'rgba(241, 245, 249, 0.9)'),
+      crosshair: toRgba(textSec, 0.30, 'rgba(148, 163, 184, 0.25)'),
+      plotBorder: toRgba(textSec, 0.14, 'rgba(255, 255, 255, 0.08)'),
+      tickText: textMuted,
+      tickHighlight: textSec,
+      axisPillBg: cardHex,
+      axisPillBorder: toRgba(accent, 0.55, 'rgba(96, 165, 250, 0.45)'),
+      axisPillText: textPri,
+      tipBg: toRgba(softHex, 0.96, 'rgba(8, 23, 21, 0.96)'),
+      tipTitle: textPri,
+      tipBody: textSec,
       tipSig: '#fcd34d',
       quadMap: QUAD_COLORS
     };
@@ -1278,9 +1306,9 @@
     const ay2 = y2 - Math.sin(rad + spread) * headLen;
 
     const isLight = isLightTheme();
-    const ringStroke = isLight ? 'rgba(15, 23, 42, 0.16)' : 'rgba(255,255,255,0.08)';
-    const lblFill = isLight ? '#475569' : '#64748b';
-    const centerDot = isLight ? '#0f172a' : '#f8fafc';
+    const ringStroke = isLight ? 'rgba(15, 23, 42, 0.16)' : 'var(--border-hairline, rgba(255,255,255,0.12))';
+    const lblFill = isLight ? '#475569' : 'var(--text-institutional-muted, #738d81)';
+    const centerDot = isLight ? '#0f172a' : 'var(--text-institutional-primary, #e8efea)';
 
     return `
       <svg viewBox="0 0 80 80" width="76" height="76" aria-hidden="true">

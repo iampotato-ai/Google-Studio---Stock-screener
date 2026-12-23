@@ -20,13 +20,31 @@
   var VALID_EFFECTS = ['droplet', 'rain', 'diwali'];
 
   var THEME_PALETTES = {
-    daylight: { bg: '#F4F6FA', accent: '#2563EB', spark: '#F59E0B', posture: 'light', label: 'Daylight Slate' },
-    obsidian: { bg: '#0B0D11', accent: '#F59E0B', spark: '#FBBF24', posture: 'dark',  label: 'Obsidian Amber' },
-    cobalt:   { bg: '#080C14', accent: '#38BDF8', spark: '#7DD3FC', posture: 'dark',  label: 'Midnight Cobalt' },
-    emerald:  { bg: '#0A0F0D', accent: '#10B981', spark: '#34D399', posture: 'dark',  label: 'Carbon Emerald' },
-    copper:   { bg: '#100E0D', accent: '#EA7B52', spark: '#FDBA74', posture: 'dark',  label: 'Volcanic Copper' },
-    indigo:   { bg: '#050508', accent: '#818CF8', spark: '#C7D2FE', posture: 'dark',  label: 'OLED Indigo' }
+    daylight:          { bg: '#F4F6FA', accent: '#2563EB', spark: '#F59E0B', posture: 'light', label: 'Daylight Slate' },
+    'obsidian-pine':   { bg: '#0B1F1C', accent: '#3BA08C', spark: '#5FC0AC', posture: 'dark',  label: 'Obsidian Pine' },
+    obsidian:          { bg: '#0B0D11', accent: '#F59E0B', spark: '#FBBF24', posture: 'dark',  label: 'Obsidian Amber' },
+    'silver-noir':     { bg: '#131416', accent: '#C4C5C1', spark: '#F5F5F3', posture: 'dark',  label: 'Silver Noir' },
+    'champagne-slate': { bg: '#1B1A18', accent: '#E2D4B7', spark: '#F9F5EB', posture: 'dark',  label: 'Champagne Slate' }
   };
+
+  var LEGACY_THEME_MAP = {
+    neutral:        'obsidian',
+    emerald:        'obsidian-pine',
+    matcha:         'obsidian-pine',
+    cobalt:         'obsidian-pine',
+    stone:          'obsidian-pine',
+    copper:         'obsidian',
+    'nordic-fjord': 'obsidian-pine',
+    'amber-dusk':   'obsidian',
+    indigo:         'silver-noir',
+    gothic:         'silver-noir',
+    light:          'daylight'
+  };
+
+  function resolveThemeKey(key) {
+    var mapped = LEGACY_THEME_MAP[key] || key;
+    return THEME_PALETTES[mapped] ? mapped : 'obsidian-pine';
+  }
 
   function readStore(key, fallback) {
     try {
@@ -61,13 +79,13 @@
   }
 
   function getActiveThemeKey() {
-    var k = document.documentElement.getAttribute('data-astryx-theme') || 'obsidian';
-    return THEME_PALETTES[k] ? k : 'obsidian';
+    var k = document.documentElement.getAttribute('data-astryx-theme') || 'obsidian-pine';
+    return resolveThemeKey(k);
   }
 
   function getLastDarkPreset() {
-    var d = readStore(LAST_DARK_KEY, 'obsidian');
-    return (THEME_PALETTES[d] && THEME_PALETTES[d].posture === 'dark') ? d : 'obsidian';
+    var d = resolveThemeKey(readStore(LAST_DARK_KEY, 'obsidian-pine'));
+    return (THEME_PALETTES[d] && THEME_PALETTES[d].posture === 'dark') ? d : 'obsidian-pine';
   }
 
   function rememberDarkPreset(key) {
@@ -792,7 +810,7 @@
   }
 
   function transitionToPreset(targetPreset, originEl) {
-    var nextKey = THEME_PALETTES[targetPreset] ? targetPreset : 'obsidian';
+    var nextKey = resolveThemeKey(targetPreset);
     var currentKey = getActiveThemeKey();
     if (nextKey === currentKey) {
       if (typeof global.closeAstryxThemeMenu === 'function') global.closeAstryxThemeMenu();

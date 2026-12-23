@@ -69,7 +69,8 @@
     { re: /^\/api(?:\/v1)?\/rrg/i, domains: ['rrg'] },
     { re: /^\/api(?:\/v1)?\/dashboard\/command-center\/ai-score/i, domains: ['dashboard'] },
     { re: /^\/api(?:\/v1)?\/breadth/i, domains: ['breadth', 'dashboard'] },
-    { re: /^\/api(?:\/v1)?\/screener\/refresh/i, domains: ['screener', 'dashboard', 'breadth'] }
+    { re: /^\/api(?:\/v1)?\/screener\/refresh/i, domains: ['screener', 'dashboard', 'breadth'] },
+    { re: /^\/api(?:\/v1)?\/intraday\/strong-start-tracker/i, domains: ['intraday'] }
   ];
 
   var TAB_PREFETCH_ENDPOINTS = {

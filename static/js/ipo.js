@@ -168,7 +168,7 @@
         range_min: '',
         range_max: '',
         search: '',
-        sort_by: 'swing_score',
+        sort_by: 'listing_date',
         order: 'desc'
     };
 
@@ -368,7 +368,7 @@
         }
 
         try {
-            const url = `/api/v1/ipo?limit=500&sort_by=swing_score&order=desc${force ? '&force=1' : ''}`;
+            const url = `/api/v1/ipo?limit=500&sort_by=listing_date&order=desc${force ? '&force=1' : ''}`;
             const data = await fetchJsonWithRetry(url, {}, 2);
             if (!data || data.error) throw new Error(data?.error || 'Failed to load IPO universe');
 
