@@ -266,6 +266,44 @@
         }
     }
 
+    let industryFilter = 'ALL';
+
+    function ensureMybIndustrySelect() {
+        let indSel = document.getElementById('myb2-filter-industry');
+        if (indSel) return indSel;
+        const secSel = document.getElementById('myb2-filter-sector');
+        if (!secSel || !secSel.parentNode) return null;
+        indSel = document.createElement('select');
+        indSel.id = 'myb2-filter-industry';
+        indSel.className = 'ms-tax-select';
+        indSel.setAttribute('aria-label', 'TradingView industry filter');
+        indSel.innerHTML = '<option value="ALL">All Industries</option>';
+        secSel.parentNode.insertBefore(indSel, secSel.nextSibling);
+        indSel.addEventListener('change', () => {
+            industryFilter = indSel.value || 'ALL';
+            indSel.classList.toggle('has-value', industryFilter !== 'ALL');
+            applyFiltersAndRender();
+        });
+        return indSel;
+    }
+
+    function populateIndustryDropdown() {
+        const indSel = ensureMybIndustrySelect();
+        if (!indSel || !window.StockTaxonomy) return;
+        const scoped = sectorFilter === 'ALL'
+            ? rawRows
+            : rawRows.filter(r => {
+                const m = window.StockTaxonomy.getMeta(r.symbol);
+                const sec = (m && m.r) || r.sector || 'NSE Equity';
+                return sec === sectorFilter;
+            });
+        const counts = window.StockTaxonomy.countRowsByTaxonomy(scoped, r => r.symbol, r => r.sector).byIndustry;
+        industryFilter = window.StockTaxonomy.populateIndustrySelect(indSel, sectorFilter, industryFilter, {
+            allLabel: 'All Industries',
+            countsByIndustry: counts
+        }) || 'ALL';
+    }
+
     function populateSectorDropdown() {
         const sel = document.getElementById('myb2-filter-sector');
         if (!sel) return;
@@ -275,6 +313,7 @@
             sectors.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
         sel.value = sectors.includes(prev) ? prev : 'ALL';
         sectorFilter = sel.value;
+        populateIndustryDropdown();
     }
 
     // ── Filtering & Sorting Pipeline ────────────────────────────────────────
@@ -304,7 +343,8 @@
 
         const q = (document.getElementById('myb2-search')?.value || '').trim().toLowerCase();
         if (q) {
-            const hay = `${item.symbol || ''} ${item.name || ''} ${item.sector || ''}`.toLowerCase();
+            const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(item.symbol) : null;
+            const hay = `${item.symbol || ''} ${item.name || ''} ${item.sector || ''} ${taxMeta?.i || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
 
@@ -314,8 +354,13 @@
         }
 
         if (!ignoreSector && sectorFilter !== 'ALL') {
-            const sec = (typeof item.sector === 'string' && item.sector.trim()) ? item.sector.trim() : 'NSE Equity';
+            const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(item.symbol) : null;
+            const sec = (taxMeta && taxMeta.r) || ((typeof item.sector === 'string' && item.sector.trim()) ? item.sector.trim() : 'NSE Equity');
             if (sec !== sectorFilter) return false;
+        }
+
+        if (industryFilter !== 'ALL' && window.StockTaxonomy && !window.StockTaxonomy.matchesFilter(item.symbol, 'ALL', industryFilter, item.sector)) {
+            return false;
         }
 
         const mcapTier = document.getElementById('myb2-filter-mktcap')?.value || 'ALL';
@@ -398,6 +443,16 @@
                 case 'currentPrice': va = Number(a.currentPrice || 0); vb = Number(b.currentPrice || 0); break;
                 case 'pctAboveAth': va = Number(a.pctAboveAth ?? -999); vb = Number(b.pctAboveAth ?? -999); break;
                 case 'yearsBelowAth': va = Number(a.yearsBelowAth || 0); vb = Number(b.yearsBelowAth || 0); break;
+                case 'breakoutDate': {
+                    const ta = a.breakoutDate ? Date.parse(String(a.breakoutDate).slice(0, 10)) : NaN;
+                    const tb = b.breakoutDate ? Date.parse(String(b.breakoutDate).slice(0, 10)) : NaN;
+                    const aValid = Number.isFinite(ta);
+                    const bValid = Number.isFinite(tb);
+                    if (aValid && !bValid) return -1;
+                    if (!aValid && bValid) return 1;
+                    if (!aValid && !bValid) return Number(b.qualityScore || 0) - Number(a.qualityScore || 0);
+                    return sortDir === 'asc' ? ta - tb : tb - ta;
+                }
                 case 'volumeRatio': va = Number(a.volumeRatio || 0); vb = Number(b.volumeRatio || 0); break;
                 case 'upside': va = Number(a.measuredMove?.upsideToT1Pct ?? -999); vb = Number(b.measuredMove?.upsideToT1Pct ?? -999); break;
                 case 'qualityScore':
@@ -617,6 +672,21 @@
             const arrow = th.querySelector('.myb2-sort-arrow');
             if (arrow) arrow.textContent = col === sortCol ? (sortDir === 'desc' ? ' ↓' : ' ↑') : '';
         });
+        document.querySelectorAll('#myb2-table thead [data-sort-sub]').forEach(sub => {
+            const col = sub.getAttribute('data-sort-sub');
+            const isActive = col === sortCol;
+            sub.classList.toggle('sorted', isActive);
+            const arrow = sub.querySelector('.myb2-sort-arrow-sub');
+            if (arrow) arrow.textContent = isActive ? (sortDir === 'desc' ? ' ↓' : ' ↑') : '';
+        });
+        const dateBtn = document.getElementById('myb2-sort-date-btn');
+        if (dateBtn) {
+            const isDateSorted = sortCol === 'breakoutDate';
+            dateBtn.classList.toggle('active', isDateSorted);
+            dateBtn.textContent = isDateSorted
+                ? (sortDir === 'desc' ? 'Newest BO ↓' : 'Oldest BO ↑')
+                : 'Sort by Date';
+        }
 
         const hiddenByFloor = liquidityFloorOn ? rawRows.filter(r => r.passesLiquidityFloor === false).length : 0;
         if (statusEl) {
@@ -675,7 +745,7 @@
                             ${window.NseRisk ? window.NseRisk.renderInlineTags(sym, { maxTags: 2 }) : ''}
                             <span class="myb2-sym-mcap">${fmtMcap(it.marketCapCr)}</span>
                         </div>
-                        <div class="myb2-sym-sub">${escHtml(it.sector || 'NSE Equity')}</div>
+                        <div class="myb2-sym-sub">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(sym, { fallbackSector: it.sector || 'NSE Equity' }) : escHtml(it.sector || 'NSE Equity')}</div>
                         ${ceParts.length ? `<div class="myb2-ce-line">${ceParts.join(' · ')}</div>` : ''}
                     </div>
                 </td>
@@ -1612,14 +1682,17 @@
         sectorFilter = (sectorFilter === sec) ? 'ALL' : sec;
         const sel = document.getElementById('myb2-filter-sector');
         if (sel) sel.value = sectorFilter;
+        populateIndustryDropdown();
         applyFiltersAndRender();
     };
 
     window.clearMybSectorFilter = function (e) {
         if (e) e.stopPropagation();
         sectorFilter = 'ALL';
+        industryFilter = 'ALL';
         const sel = document.getElementById('myb2-filter-sector');
         if (sel) sel.value = 'ALL';
+        populateIndustryDropdown();
         applyFiltersAndRender();
     };
 
@@ -1627,7 +1700,9 @@
         activePreset = 'ALL';
         activeBaseAge = '2';
         sectorFilter = 'ALL';
+        industryFilter = 'ALL';
         liquidityFloorOn = true;
+        populateIndustryDropdown();
         const ids = {
             'myb2-search': '',
             'myb2-filter-window': '90',
@@ -1943,7 +2018,17 @@
                     if (stopBtn) stopBtn.style.display = 'none';
                     if (prog) prog.style.display = 'none';
                     await fetchMybScreenData(true);
-                    if (typeof showToast === 'function') showToast(`Multi-year scan completed (${st.breakoutsFound || 0} setups)`, 'success');
+                    if (typeof showToast === 'function') {
+                        const saved = st.breakoutsFound || 0;
+                        const upErr = st.upsertErrors || 0;
+                        const fErr = st.fetchErrors || 0;
+                        if (saved === 0 && (upErr > 0 || fErr > 0)) {
+                            const reason = st.lastError ? ` · ${st.lastError}` : '';
+                            showToast(`Scan finished with 0 saved (${fErr} fetch errs, ${upErr} DB errs${reason})`, 'warning');
+                        } else {
+                            showToast(`Multi-year scan completed (${saved} setups${fErr > 0 ? `, ${fErr} skipped` : ''})`, 'success');
+                        }
+                    }
                 }
             } catch {}
         }, 1500);
@@ -2185,6 +2270,7 @@
             secSel.dataset.bound = '1';
             secSel.addEventListener('change', () => {
                 sectorFilter = secSel.value || 'ALL';
+                populateIndustryDropdown();
                 applyFiltersAndRender();
             });
         }

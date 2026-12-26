@@ -85,6 +85,38 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "symbol", "type", "createdAt", "updatedAt"]
+    },
+    "SectorThemeBrief": {
+      "title": "SectorThemeBrief",
+      "description": "Grounded RRG sector rotation theme brief saved to per-user history with cited sources, constituent winners, and compact chart snapshot",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "briefId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sector": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "benchmark": { "type": "string", "maxLength": 32 },
+        "timeframe": { "type": "string", "enum": ["weekly", "daily"] },
+        "quadrant": { "type": "string", "enum": ["Leading", "Improving", "Weakening", "Lagging"] },
+        "rsRatio": { "type": "number" },
+        "rsMomentum": { "type": "number" },
+        "headline": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "rotationThesis": { "type": "string", "maxLength": 2400 },
+        "policyTailwinds": { "type": "array", "description": "Up to 6 grounded policy/regulatory tailwind entries" },
+        "marginCommodityDrivers": { "type": "array", "description": "Up to 6 margin and commodity driver entries" },
+        "demandTrends": { "type": "array", "description": "Up to 6 demand trend entries" },
+        "keyRisks": { "type": "array", "description": "Up to 5 invalidation and risk entries" },
+        "constituentWinners": { "type": "array", "description": "Up to 8 verified leading stocks in this sector" },
+        "sources": { "type": "array", "description": "Up to 15 grounded http(s) web citations" },
+        "chartSnapshot": { "type": "object", "description": "Compact verified RRG trail, sector YoY breadth, and RS/growth scatter snapshot" },
+        "conviction": { "type": "object", "description": "Calibrated rotation conviction rating from Gemini Decision 2 or NIM decision models" },
+        "synthesisProvider": { "type": "string", "maxLength": 32 },
+        "synthesisModel": { "type": "string", "maxLength": 80 },
+        "groundingModel": { "type": "string", "maxLength": 80 },
+        "generatedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["userId", "briefId", "sector", "benchmark", "timeframe", "quadrant", "headline", "rotationThesis", "policyTailwinds", "marginCommodityDrivers", "demandTrends", "keyRisks", "constituentWinners", "sources", "generatedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -107,6 +139,10 @@
     "/users/{userId}/chartDrawings/{drawingId}": {
       "schema": "ChartDrawing",
       "description": "User chart drawings subcollection"
+    },
+    "/users/{userId}/sectorThemeBriefs/{briefId}": {
+      "schema": "SectorThemeBrief",
+      "description": "Saved RRG sector rotation theme briefs per user"
     }
   }
 }

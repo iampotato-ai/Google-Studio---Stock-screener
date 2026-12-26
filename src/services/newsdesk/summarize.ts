@@ -321,13 +321,23 @@ function escapeReaderHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function safeReaderUrl(raw: string): string {
+  try {
+    const u = new URL(String(raw || '').trim());
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {
+    // Reject malformed or non-http(s) URLs
+  }
+  return '#';
+}
+
 export function renderCleanReaderHtml(
   data: ArticleSummaryResult,
   opts: { fallbackTitle?: string; fallbackDescription?: string; fallbackSource?: string; originalUrl: string }
 ): string {
   const title = escapeReaderHtml(opts.fallbackTitle || data.title || 'Financial Market Dispatch');
   const host = escapeReaderHtml(data.host || opts.fallbackSource || 'Financial Publication');
-  const targetUrl = escapeReaderHtml(data.url || opts.originalUrl);
+  const targetUrl = escapeReaderHtml(safeReaderUrl(data.url || opts.originalUrl));
   const readMin = data.readingMinutes || 1;
   const wordCount = data.words || 0;
   const isFallback = data.status === 'blocked' || !data.paragraphs || data.paragraphs.length < 2;

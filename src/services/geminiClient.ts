@@ -3,8 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 export const FALLBACK_GEMINI_MODELS = [
   'gemini-4-hydrogen',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
+  'gemini-helium',
 ] as const;
 
 let cachedClient: GoogleGenAI | null = null;
@@ -26,6 +25,7 @@ export function createGeminiClient(): GoogleGenAI {
   cachedApiKey = key;
   cachedClient = new GoogleGenAI({
     apiKey: key,
+    apiVersion: 'v1beta',
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',

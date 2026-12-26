@@ -12,6 +12,13 @@ class MarketPulse {
     this.particles = [];
     this.score = options.initialScore || 50;
     this.animationFrameId = null;
+    this.svgWidth = 120;
+    this.svgHeight = 120;
+    this._prefersReducedMotion = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
+    this._onVisibilityChange = () => this.syncAnimationState();
+    this._viewObserver = null;
 
     // Set initial ARIA attributes
     this.updateARIAAttributes();
@@ -29,7 +36,42 @@ class MarketPulse {
     window.marketPulse = this;
 
     this.init();
-    this.animate();
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    const dashView = document.getElementById('view-dashboard');
+    if (dashView && typeof MutationObserver !== 'undefined') {
+      this._viewObserver = new MutationObserver(() => this.syncAnimationState());
+      this._viewObserver.observe(dashView, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    this.syncAnimationState();
+  }
+
+  shouldAnimate() {
+    if (!this.svg || this._prefersReducedMotion || document.hidden) return false;
+    const dashView = document.getElementById('view-dashboard');
+    if (dashView && !dashView.classList.contains('active')) return false;
+    return true;
+  }
+
+  syncAnimationState() {
+    if (this.shouldAnimate()) {
+      if (!this.animationFrameId) {
+        this.updateDimensions();
+        this.animationFrameId = requestAnimationFrame(() => this.animate());
+      }
+    } else if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+  }
+
+  updateDimensions() {
+    if (!this.svg) return;
+    const w = this.svg.width && this.svg.width.baseVal ? this.svg.width.baseVal.value : 0;
+    const h = this.svg.height && this.svg.height.baseVal ? this.svg.height.baseVal.value : 0;
+    const vbW = this.svg.viewBox && this.svg.viewBox.baseVal ? this.svg.viewBox.baseVal.width : 0;
+    const vbH = this.svg.viewBox && this.svg.viewBox.baseVal ? this.svg.viewBox.baseVal.height : 0;
+    this.svgWidth = w || vbW || 120;
+    this.svgHeight = h || vbH || 120;
   }
 
   updateARIAAttributes() {
@@ -47,6 +89,8 @@ class MarketPulse {
 
   init() {
     if (!this.svg) return;
+
+    this.updateDimensions();
 
     // Create particles
     for (let i = 0; i < this.particleCount; i++) {
@@ -74,6 +118,9 @@ class MarketPulse {
     this.trackElement.setAttribute('fill', 'none');
     this.trackElement.setAttribute('stroke', `var(--color-accent-track)`);
     this.trackElement.setAttribute('stroke-width', '8');
+    this.trackElement.setAttribute('cx', '60');
+    this.trackElement.setAttribute('cy', '60');
+    this.trackElement.setAttribute('r', '50');
     this.svg.appendChild(this.trackElement);
 
     // Create arc element
@@ -140,7 +187,7 @@ class MarketPulse {
       p.speedY = (p.speedY / speedY) * speedY * speedFactor * 0.5;
     });
 
-    this.render();
+    this.renderArc();
 
     // Update ARIA attributes when score changes
     this.updateARIAAttributes();
@@ -153,59 +200,56 @@ class MarketPulse {
     }
   }
 
-  render() {
-    if (!this.svg) return;
+  renderParticles() {
+    if (!this.svg || !this.particleElements) return;
 
-    // Update particles
-    this.particles.forEach((p, index) => {
-      const circle = this.particleElements[index];
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      const circle = this.particleElements[i];
       if (circle) {
-        circle.setAttribute('cx', p.x);
-        circle.setAttribute('cy', p.y);
+        circle.setAttribute('cx', p.x.toFixed(1));
+        circle.setAttribute('cy', p.y.toFixed(1));
         circle.setAttribute('r', p.radius);
         circle.setAttribute('opacity', p.opacity);
       }
-    });
-
-    // Update track
-    if (this.trackElement) {
-      this.trackElement.setAttribute('cx', '60');
-      this.trackElement.setAttribute('cy', '60');
-      this.trackElement.setAttribute('r', '50');
-    }
-
-    // Update score arc (progress indicator)
-    if (this.arcElement) {
-      const endAngle = (this.score / 100) * 2 * Math.PI;
-      const largeArc = this.score > 50 ? '1' : '0';
-      const d = `
-        M 60,10
-        A 50,50 0 ${largeArc} 1
-        ${60 + 50 * Math.sin(endAngle)},${60 - 50 * Math.cos(endAngle)}
-      `;
-      this.arcElement.setAttribute('d', d.trim());
     }
   }
 
+  renderArc() {
+    if (!this.arcElement) return;
+    const endAngle = (this.score / 100) * 2 * Math.PI;
+    const largeArc = this.score > 50 ? '1' : '0';
+    const d = `M 60,10 A 50,50 0 ${largeArc} 1 ${60 + 50 * Math.sin(endAngle)},${60 - 50 * Math.cos(endAngle)}`;
+    this.arcElement.setAttribute('d', d);
+  }
+
+  render() {
+    this.renderParticles();
+    this.renderArc();
+  }
+
   animate() {
-    if (!this.svg) return;
+    if (!this.shouldAnimate()) {
+      this.animationFrameId = null;
+      return;
+    }
+
+    const svgWidth = this.svgWidth;
+    const svgHeight = this.svgHeight;
 
     // Update particle positions
-    this.particles.forEach(p => {
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
       p.x += p.speedX;
       p.y += p.speedY;
-
-      // Wrap around boundaries using actual SVG dimensions
-      const svgWidth = this.svg.width.baseVal.value || this.svg.viewBox.baseVal.width || 120;
-      const svgHeight = this.svg.height.baseVal.value || this.svg.viewBox.baseVal.height || 120;
 
       if (p.x < 0) p.x = svgWidth;
       if (p.x > svgWidth) p.x = 0;
       if (p.y < 0) p.y = svgHeight;
       if (p.y > svgHeight) p.y = 0;
-    });
+    }
 
-    this.render();
+    this.renderParticles();
     this.animationFrameId = requestAnimationFrame(() => this.animate());
   }
 
@@ -213,6 +257,13 @@ class MarketPulse {
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
+    }
+    if (this._viewObserver) {
+      this._viewObserver.disconnect();
+      this._viewObserver = null;
+    }
+    if (this._onVisibilityChange) {
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
     }
   }
 }

@@ -28,6 +28,8 @@
         requiredEngines: new Set(),
         deliveryMin: null,
         deltaOnly: false,
+        playbookMode: 'daily', // 'daily' | 'weekly'
+        swingPlaybookFilter: null, // null | 'tb' | 'pb10' | 'pb20' | 'w3t' | 'wpb10' | 'wbo'
         activeStopPreset: 'atr15',
         aiSectors: null, // null or Set<string>
         activePlaybook: 'all',
@@ -39,6 +41,164 @@
         riskPct: 1.0,
         initialized: false
     };
+
+    const swingPlaybookState = {
+        loaded: false,
+        warming: false,
+        loading: false,
+        items: {},
+        counts: { pb10: 0, pb20: 0, tb: 0, w3t: 0, wpb10: 0, wbo: 0 },
+        lastCompletedWeekEnd: null,
+        retryTimer: null,
+        promise: null
+    };
+
+    function getSwingPlaybookEntry(stockOrSym) {
+        const raw = (stockOrSym && typeof stockOrSym === 'object')
+            ? (stockOrSym.clean_ticker || stockOrSym.name || stockOrSym.ticker || '')
+            : stockOrSym;
+        const sym = String(raw || '').trim().split(':').pop().replace(/\.(NS|BO)$/i, '').trim().toUpperCase();
+        return sym ? (swingPlaybookState.items[sym] || null) : null;
+    }
+
+    function loadSwingPlaybooks(force = false) {
+        if (swingPlaybookState.promise && !force) return swingPlaybookState.promise;
+        swingPlaybookState.loading = true;
+        const url = force ? '/api/screener/swing-playbooks?force=1' : '/api/screener/swing-playbooks';
+        const p = fetch(url)
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+                if (!data || !data.success) return null;
+                swingPlaybookState.items = (data.items && typeof data.items === 'object') ? data.items : {};
+                swingPlaybookState.counts = data.counts || { pb10: 0, pb20: 0, tb: 0, w3t: 0, wpb10: 0, wbo: 0 };
+                swingPlaybookState.lastCompletedWeekEnd = data.lastCompletedWeekEnd || null;
+                swingPlaybookState.warming = Boolean(data.warming);
+                swingPlaybookState.loaded = true;
+                updateSwingPlaybookButtonTooltips();
+                if (state.swingPlaybookFilter) {
+                    getBridge()?.applyAndRender();
+                }
+                if (swingPlaybookState.warming && !swingPlaybookState.retryTimer) {
+                    swingPlaybookState.retryTimer = setTimeout(() => {
+                        swingPlaybookState.retryTimer = null;
+                        loadSwingPlaybooks(false);
+                    }, 6000);
+                }
+                return data;
+            })
+            .catch(() => null)
+            .finally(() => {
+                swingPlaybookState.loading = false;
+                swingPlaybookState.promise = null;
+            });
+        swingPlaybookState.promise = p;
+        return p;
+    }
+
+    function formatFridayShort(ymd) {
+        if (!ymd || typeof ymd !== 'string') return '';
+        const dt = new Date(`${ymd}T00:00:00Z`);
+        if (isNaN(dt.getTime())) return ymd;
+        return new Intl.DateTimeFormat('en-IN', {
+            timeZone: 'UTC',
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short'
+        }).format(dt);
+    }
+
+    const WEEKLY_PLAYBOOK_IDS = new Set(['weekly-3-tight', 'weekly-pullback-10', 'weekly-breakout']);
+    const DAILY_PLAYBOOK_IDS = new Set([
+        'a-plus-confluence', 'minervini-vcp', 'pocket-pivot', 'high-tight-flag',
+        'near-52w-breakout', 'delivery-accum', 'earnings-safe-coil',
+        'tight-base', 'pullback-10-ema', 'pullback-20-ema'
+    ]);
+
+    function setPlaybookMode(mode, opts = {}) {
+        const next = mode === 'weekly' ? 'weekly' : 'daily';
+        state.playbookMode = next;
+        document.querySelectorAll('#sp-pb-mode-toggle [data-pb-mode]').forEach(btn => {
+            const act = btn.dataset.pbMode === next;
+            btn.classList.toggle('active', act);
+            btn.setAttribute('aria-selected', act ? 'true' : 'false');
+        });
+        document.getElementById('sp-pb-daily-group')?.classList.toggle('hidden', next !== 'daily');
+        document.getElementById('sp-pb-weekly-group')?.classList.toggle('hidden', next !== 'weekly');
+
+        // Clear hidden active playbook when the user explicitly switches Daily <-> Weekly
+        if (!opts.preserveFilter && state.activePlaybook && state.activePlaybook !== 'all') {
+            const hideActive = (next === 'weekly' && DAILY_PLAYBOOK_IDS.has(state.activePlaybook))
+                || (next === 'daily' && WEEKLY_PLAYBOOK_IDS.has(state.activePlaybook));
+            if (hideActive) {
+                applyFilterSnapshot(PRO_PLAYBOOKS.all, 'all');
+                setPlaybookMode(next, { preserveFilter: true });
+                return;
+            }
+        }
+        updateSwingPlaybookButtonTooltips();
+    }
+
+    function computeLiveSwingCounts() {
+        const fallback = swingPlaybookState.counts || { pb10: 0, pb20: 0, tb: 0, w3t: 0, wpb10: 0, wbo: 0 };
+        if (!Array.isArray(state.allStocks) || !state.allStocks.length || !swingPlaybookState.loaded) {
+            return fallback;
+        }
+        const live = { pb10: 0, pb20: 0, tb: 0, w3t: 0, wpb10: 0, wbo: 0 };
+        for (const stock of state.allStocks) {
+            const entry = getSwingPlaybookEntry(stock);
+            if (!entry) continue;
+            const rs = Number(stock.rs_rating ?? stock.rs ?? NaN);
+            if (Number.isFinite(rs) && rs < 70) continue;
+            const hi52 = Number(stock.price_52_week_high || 0);
+            const close = Number(stock.close || stock.price || 0);
+            const dailyOk = !(hi52 > 0 && close > 0 && close < hi52 * 0.75);
+            if (dailyOk) {
+                if (entry.tb) live.tb++;
+                if (entry.pb10) live.pb10++;
+                if (entry.pb20) live.pb20++;
+            }
+            if (entry.w3t) live.w3t++;
+            if (entry.wpb10) live.wpb10++;
+            if (entry.wbo) live.wbo++;
+        }
+        return live;
+    }
+
+    function updateSwingPlaybookButtonTooltips() {
+        const map = [
+            { pb: 'tight-base', key: 'tb', base: 'RS ≥ 70 · ≤25% off 52W · Rising 50 SMA · 10D range ≤8% & quiet volume' },
+            { pb: 'pullback-10-ema', key: 'pb10', base: 'Close ±2% of rising 10 EMA · ≥3% off 20D high · ≥20% prior 63D run · RS ≥ 70' },
+            { pb: 'pullback-20-ema', key: 'pb20', base: 'Close ±2% of rising 20 EMA · ≥3% off 20D high · ≥20% prior 63D run · RS ≥ 70' },
+            { pb: 'weekly-3-tight', key: 'w3t', base: 'Last 3 finished Friday closes within 1.5% · RS ≥ 70 · Close > rising 30W SMA' },
+            { pb: 'weekly-pullback-10', key: 'wpb10', base: 'Close ±3% of rising 10W SMA (>30W) · ≥5% under 10W high close · RS ≥ 70' },
+            { pb: 'weekly-breakout', key: 'wbo', base: 'Close above prior 10W high · Weekly vol ≥ 1.5× 50W avg · RS ≥ 70' }
+        ];
+        const counts = computeLiveSwingCounts();
+        const hasItems = Object.keys(swingPlaybookState.items || {}).length > 0;
+        map.forEach(({ pb, key, base }) => {
+            const btn = document.querySelector(`#sp-playbook-strip .sp-playbook-btn[data-playbook="${pb}"]`);
+            if (!btn) return;
+            const cntEl = btn.querySelector(`[data-pb-count="${key}"]`);
+            if (swingPlaybookState.warming && !hasItems) {
+                btn.title = `${base} (computing finished bars…)`;
+                if (cntEl) cntEl.textContent = '';
+            } else if (swingPlaybookState.loaded) {
+                const cnt = Number(counts[key] || 0);
+                btn.title = `${base} — ${cnt} match${cnt === 1 ? '' : 'es'} in active scan`;
+                if (cntEl) cntEl.textContent = String(cnt);
+            }
+        });
+        const weekMeta = document.getElementById('sp-pb-week-meta');
+        if (weekMeta) {
+            if (swingPlaybookState.lastCompletedWeekEnd) {
+                weekMeta.textContent = `Week ending ${formatFridayShort(swingPlaybookState.lastCompletedWeekEnd)}`;
+            } else if (swingPlaybookState.warming) {
+                weekMeta.textContent = 'Computing finished weeks…';
+            } else {
+                weekMeta.textContent = '';
+            }
+        }
+    }
 
     const candleCache = new Map();
     const intelCache = new Map();
@@ -254,6 +414,20 @@
             if (!(stock.scanDelta && stock.scanDelta.message)) return false;
         }
 
+        // Exact Daily & Finished-Friday Weekly Swing Playbooks
+        if (state.swingPlaybookFilter) {
+            const entry = getSwingPlaybookEntry(stock);
+            if (!entry || !entry[state.swingPlaybookFilter]) return false;
+            const rs = Number(stock.rs_rating ?? stock.rs ?? NaN);
+            if (Number.isFinite(rs) && rs < 70) return false;
+            const isDailyPb = state.swingPlaybookFilter === 'tb' || state.swingPlaybookFilter === 'pb10' || state.swingPlaybookFilter === 'pb20';
+            if (isDailyPb) {
+                const hi52 = Number(stock.price_52_week_high || 0);
+                const close = Number(stock.close || stock.price || 0);
+                if (hi52 > 0 && close > 0 && close < hi52 * 0.75) return false;
+            }
+        }
+
         return true;
     }
 
@@ -263,6 +437,7 @@
         c += state.requiredEngines.size;
         if (state.deliveryMin !== null && Number.isFinite(state.deliveryMin)) c++;
         if (state.deltaOnly) c++;
+        if (state.swingPlaybookFilter) c++;
         if (state.aiSectors && state.aiSectors.size > 0) c++;
         return c;
     }
@@ -311,6 +486,7 @@
         state.requiredEngines.clear();
         state.deliveryMin = null;
         state.deltaOnly = false;
+        state.swingPlaybookFilter = null;
         state.aiSectors = null;
         state.activePlaybook = 'all';
         syncProFilterUI();
@@ -392,6 +568,11 @@
     let inspVolCtx = null;
     function destroyInspectorChart() {
         inspVolCtx = null;
+        const volHud = document.getElementById('sp-insp-vol-hud');
+        if (volHud) {
+            volHud.classList.add('hidden');
+            volHud.innerHTML = '';
+        }
         if (inspResizeObserver) {
             try { inspResizeObserver.disconnect(); } catch (_) {}
             inspResizeObserver = null;
@@ -429,9 +610,20 @@
         const chg = Number(stock?.change || 0);
         if (symEl) symEl.textContent = sym;
         if (subEl) {
-            const parts = [stock?.description || '', stock?.sector || ''].filter(Boolean);
-            subEl.textContent = parts.join(' · ') || 'NSE Equity';
-            subEl.title = subEl.textContent;
+            const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(sym) : null;
+            const descTxt = stock?.description || '';
+            subEl.textContent = descTxt || (!taxMeta && stock?.sector ? stock.sector : 'NSE Equity');
+            subEl.title = descTxt || subEl.textContent;
+            let taxSlot = document.getElementById('sp-insp-tax-slot');
+            if (!taxSlot && subEl.parentNode) {
+                taxSlot = document.createElement('div');
+                taxSlot.id = 'sp-insp-tax-slot';
+                taxSlot.style.cssText = 'margin-top:2px;min-width:0;overflow:hidden;';
+                subEl.parentNode.insertBefore(taxSlot, subEl.nextSibling);
+            }
+            if (taxSlot && window.StockTaxonomy) {
+                taxSlot.innerHTML = window.StockTaxonomy.renderBreadcrumb(sym, { fallbackSector: stock?.sector || '' });
+            }
         }
         if (cmpEl) cmpEl.textContent = fmtPrice(price);
         if (chgEl) {
@@ -699,11 +891,17 @@
                 crosshairMarkerVisible: false
             });
 
-            // Compact Simple Volume Stats HUD inside Inspector chart box
-            box.style.position = 'relative';
-            const volHudEl = document.createElement('div');
-            volHudEl.className = 'svpp-hud svpp-hud-compact hidden';
-            box.appendChild(volHudEl);
+            // Dock Simple Volume Stats HUD below the chart box so candlesticks & price axis stay 100% unobstructed
+            let volHudEl = document.getElementById('sp-insp-vol-hud');
+            if (!volHudEl && box.parentNode) {
+                volHudEl = document.createElement('div');
+                volHudEl.id = 'sp-insp-vol-hud';
+                box.parentNode.insertBefore(volHudEl, box.nextSibling);
+            }
+            if (volHudEl) {
+                volHudEl.className = 'svpp-hud svpp-hud-inline hidden';
+                volHudEl.innerHTML = '';
+            }
 
             function renderInspectorVolume(barTimeKey) {
                 const sv = window.MomentumSimpleVolume;
@@ -718,12 +916,14 @@
                 inspVolCtx = { candles, tf, volSeries, volMaSeries, volHudEl, sigMap: prof.sigMap, summary: prof.summary, refresh: () => renderInspectorVolume(null) };
                 const activeSig = barTimeKey ? prof.sigMap.get(String(barTimeKey)) : null;
                 const hudHtml = sv.renderHudHtml(prof.summary, activeSig, { compact: true, settings: prof.settings });
-                if (hudHtml) {
-                    volHudEl.innerHTML = hudHtml;
-                    volHudEl.classList.remove('hidden');
-                } else {
-                    volHudEl.classList.add('hidden');
-                    volHudEl.innerHTML = '';
+                if (volHudEl) {
+                    if (hudHtml) {
+                        volHudEl.innerHTML = hudHtml;
+                        volHudEl.classList.remove('hidden');
+                    } else {
+                        volHudEl.classList.add('hidden');
+                        volHudEl.innerHTML = '';
+                    }
                 }
             }
 
@@ -735,7 +935,7 @@
                     if (!cfg.showStatsHud) return;
                     const activeSig = param && param.time != null ? inspVolCtx.sigMap.get(String(param.time)) : null;
                     const html = window.MomentumSimpleVolume.renderHudHtml(inspVolCtx.summary, activeSig, { compact: true, settings: cfg });
-                    if (html) {
+                    if (html && inspVolCtx.volHudEl) {
                         inspVolCtx.volHudEl.innerHTML = html;
                         inspVolCtx.volHudEl.classList.remove('hidden');
                     }
@@ -1135,8 +1335,12 @@
             const swingTxt = stock.swingscore != null ? `SW ${Number(stock.swingscore).toFixed(0)}` : '';
             const engTxt = engines.length ? engines.join('·') : (stock.setupLabel || '');
 
+            const taxLineHtml = window.StockTaxonomy
+                ? window.StockTaxonomy.renderInline(sym, { block: true, fallbackSector: stock.sector || '' })
+                : (stock.sector ? `<span class="ms-tax-block"><span class="ms-tax-sector">${esc(stock.sector)}</span></span>` : '');
+
             return `
-                <article class="sp-chart-card ${isAct ? 'active' : ''}" data-ticker="${esc(sym)}">
+                <article class="sp-chart-card ${isAct ? 'active' : ''}" data-ticker="${esc(sym)}" data-tax-symbol="${esc(sym)}">
                     <div class="sp-chart-card-head">
                         <div class="sp-chart-card-sym">
                             <input type="checkbox" class="sp-grid-chk" data-ticker="${esc(sym)}" ${isChk} aria-label="Select ${esc(sym)}">
@@ -1147,6 +1351,7 @@
                             <span style="color:${chgClr};margin-left:5px;">${chgSign}${chg.toFixed(2)}%</span>
                         </div>
                     </div>
+                    ${taxLineHtml ? `<div style="padding:0 8px 4px;line-height:1.25;overflow:hidden;">${taxLineHtml}</div>` : ''}
                     <div class="sp-chart-card-canvas" data-canvas-ticker="${esc(sym)}">
                         <div class="sp-chart-card-skel">Loading...</div>
                     </div>
@@ -1321,7 +1526,8 @@
 
         const map = new Map();
         list.forEach(s => {
-            const sec = String(s.sector || 'Unclassified').trim() || 'Unclassified';
+            const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(s.clean_ticker || s.ticker) : null;
+            const sec = String((taxMeta && taxMeta.r) || s.sector || 'Unclassified').trim() || 'Unclassified';
             let g = map.get(sec);
             if (!g) {
                 g = { sector: sec, count: 0, sumChg: 0, sumRvol: 0, rvolN: 0, rrgCounts: {} };
@@ -1507,17 +1713,27 @@
         if (cfg.deliveryMin !== undefined && cfg.deliveryMin !== null && cfg.deliveryMin !== '') {
             state.deliveryMin = Number(cfg.deliveryMin);
         }
+        if (cfg.swingPlaybook && ['tb', 'pb10', 'pb20', 'w3t', 'wpb10', 'wbo'].includes(cfg.swingPlaybook)) {
+            state.swingPlaybookFilter = cfg.swingPlaybook;
+            const isWeeklyPb = cfg.swingPlaybook === 'w3t' || cfg.swingPlaybook === 'wpb10' || cfg.swingPlaybook === 'wbo';
+            setPlaybookMode(isWeeklyPb ? 'weekly' : 'daily', { preserveFilter: true });
+            if (!swingPlaybookState.loaded || swingPlaybookState.warming || !Object.keys(swingPlaybookState.items).length) {
+                loadSwingPlaybooks(false);
+                if (swingPlaybookState.warming || !Object.keys(swingPlaybookState.items).length) {
+                    toast(isWeeklyPb ? 'Computing finished-Friday weekly setups…' : 'Computing daily swing setups from historical bars…', 'info');
+                }
+            }
+        }
 
         syncProFilterUI();
         if (syncFundamentalsAccordionBadge() > 0) {
             const acc = document.getElementById('sp-acc-fundamentals');
             if (acc) acc.open = true;
         }
-        bridge.applyAndRender();
-
         if (cfg.sortBy) {
-            bridge.setSort(cfg.sortBy, cfg.sortOrder || 'desc');
+            bridge.setSort(cfg.sortBy, cfg.sortOrder || 'desc', true);
         }
+        bridge.applyAndRender();
     }
 
     // ── Built-in Institutional Pro Playbooks ──
@@ -1567,6 +1783,36 @@
             swingScore: 'strong',
             sortBy: 'swingscore',
             sortOrder: 'desc'
+        },
+        'tight-base': {
+            swingPlaybook: 'tb',
+            sortBy: 'tight_range_pct',
+            sortOrder: 'asc'
+        },
+        'pullback-10-ema': {
+            swingPlaybook: 'pb10',
+            sortBy: 'ema10_dist_abs',
+            sortOrder: 'asc'
+        },
+        'pullback-20-ema': {
+            swingPlaybook: 'pb20',
+            sortBy: 'ema20_dist_abs',
+            sortOrder: 'asc'
+        },
+        'weekly-3-tight': {
+            swingPlaybook: 'w3t',
+            sortBy: 'w3_spread_pct',
+            sortOrder: 'asc'
+        },
+        'weekly-pullback-10': {
+            swingPlaybook: 'wpb10',
+            sortBy: 'w10_dist_abs',
+            sortOrder: 'asc'
+        },
+        'weekly-breakout': {
+            swingPlaybook: 'wbo',
+            sortBy: 'w_vol_ratio',
+            sortOrder: 'desc'
         }
     };
 
@@ -1612,6 +1858,7 @@
             confluenceMin: state.confluenceMin,
             engines: Array.from(state.requiredEngines),
             deliveryMin: state.deliveryMin,
+            swingPlaybook: state.swingPlaybookFilter || null,
             sortBy: sort.field || 'swingscore',
             sortOrder: sort.order || 'desc'
         };
@@ -1953,6 +2200,7 @@
 
         renderSectorStrip();
         renderCohortPulse();
+        updateSwingPlaybookButtonTooltips();
 
         if (state.viewMode === 'grid') {
             renderChartGrid();
@@ -2139,6 +2387,13 @@
             document.getElementById(id)?.addEventListener('input', () => syncFundamentalsAccordionBadge());
         });
 
+        // Daily | Weekly Playbook Mode Toggle
+        document.querySelectorAll('#sp-pb-mode-toggle [data-pb-mode]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                setPlaybookMode(btn.dataset.pbMode);
+            });
+        });
+
         // Pro Playbook Preset Buttons
         document.querySelectorAll('#sp-playbook-strip .sp-playbook-btn[data-playbook]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -2294,6 +2549,8 @@
             const pag = getBridge()?.getPagination() || { currentPage: 1, itemsPerPage: 25 };
             onResultsUpdated(existingFiltered, existingAll, pag.currentPage, pag.itemsPerPage);
         }
+        // Quietly warm exact daily-bar swing playbooks cache in background
+        loadSwingPlaybooks(false);
     }
 
     // Export Public Controller
@@ -2305,6 +2562,9 @@
         onSelectionUpdated,
         inspectStock,
         getActiveTicker: () => state.activeTicker,
+        getSwingPlaybookEntry,
+        getActiveSwingPlaybookFilter: () => state.swingPlaybookFilter,
+        loadSwingPlaybooks,
         setViewMode,
         toggleInspector,
         openFilterDrawer,

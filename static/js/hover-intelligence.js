@@ -1040,6 +1040,7 @@
 
   // Interactive hoverable candidate selector
   var CANDIDATE_SELECTOR = [
+    '[data-tax-symbol]',
     '[data-tip-key]',
     '[data-tip-title]',
     '[data-tip]',
@@ -1244,9 +1245,25 @@
     var rawNative = el.getAttribute('data-hi-title') || el.getAttribute('title') || el.getAttribute('data-tooltip') || el.getAttribute('data-tip') || el.getAttribute('data-sk-title') || '';
     var entry = null;
 
+    // Tier 0: Unified Sector & Industry Taxonomy card
+    var taxSym = el.getAttribute('data-tax-symbol');
+    if (taxSym && global.StockTaxonomy && typeof global.StockTaxonomy.getMeta === 'function') {
+      var meta = global.StockTaxonomy.getMeta(taxSym);
+      if (meta) {
+        entry = {
+          title: taxSym + ' · ' + meta.r,
+          category: 'Taxonomy · TradingView India',
+          meaning: 'TV Sector: ' + (meta.s || '—') + '  →  TV Industry: ' + (meta.i || '—'),
+          formula: 'RRG: ' + meta.r + '  /  ' + (meta.s || '—') + '  /  ' + (meta.i || '—'),
+          signal: meta.o && meta.n ? 'Reclassified: ' + meta.n : 'Click a segment in the detail header to inspect peers in this industry.',
+          tone: meta.o ? 'caution' : 'neutral'
+        };
+      }
+    }
+
     // Tier 1: Explicit glossary key
     var tipKey = el.getAttribute('data-tip-key');
-    if (tipKey && GLOSSARY[tipKey]) {
+    if (!entry && tipKey && GLOSSARY[tipKey]) {
       entry = Object.assign({}, GLOSSARY[tipKey]);
     }
 

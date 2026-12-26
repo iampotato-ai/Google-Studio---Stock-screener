@@ -14,6 +14,9 @@ import {
   StageAnalysisStock
 } from './src/services/stageAnalysisService.js';
 import {
+  getSwingPlaybooksSnapshot
+} from './src/services/swingPlaybookService.js';
+import {
   buildEarningsDataset,
   getNseOfficialEarningsCalendar,
   getIstTodayStr,
@@ -25,8 +28,17 @@ import {
 import {
   getChartFundamentalDossier,
   getFastCachedChartDossier,
+  getCachedAiConcallAudit,
   runAiConcallAudit
 } from './src/services/chartProDossierService.js';
+import {
+  buildPeerComps,
+  fetchComparisonSeries,
+  cleanEquitySymbol
+} from './src/services/peerCompsService.js';
+import { getBloombergStockAnalytics } from './src/services/bloombergAnalyticsService.js';
+import { buildImapBreadthMatrix } from './src/services/imapBreadthService.js';
+import { getInstitutionalFlowData, buildMostActiveTape } from './src/services/dashboardFlowService.js';
 import {
   calculateMcsEngine,
   getBenchmarkSeries,
@@ -114,6 +126,18 @@ import {
   RotationRebalanceFreq,
   RotationWeighting
 } from './src/utils/sectorRotationEngine.js';
+import {
+  getSectorRevenueSnapshot,
+  getSectorRevenueDetail,
+  RrgSectorOverlayDatum
+} from './src/services/rrgSectorRevenueService.js';
+import {
+  generateRrgSectorThemeBrief
+} from './src/services/rrgThemeBriefService.js';
+import {
+  getStockTaxonomySnapshot,
+  resolveStockTaxonomy
+} from './src/services/stockTaxonomyService.js';
 import { nseMcpClient } from './src/utils/nseMcpClient.js';
 import {
   getArticlesByCompany as getNewsdeskArticlesByCompany,
@@ -159,7 +183,9 @@ import {
 import {
   resolveRequestUserScope,
   isAllowedCorsOrigin,
-  checkActionCooldown
+  checkActionCooldown,
+  getClientIp,
+  checkIpRateLimit
 } from './src/utils/requestScope.js';
 import {
   apiSwrCache,
@@ -324,28 +350,26 @@ async function fallbackToNvidiaNim(params: { model: string; contents: any; confi
       ? { type: 'json_object' as const } 
       : undefined;
 
-    try {
-      const r = await callNvidiaNimWithRetry(openai, {
-        model: 'meta/llama-3.2-11b-vision-instruct',
-        messages: [{ role: 'user', content: promptText }],
-        max_tokens: 1500,
-        temperature: 0.2,
-        response_format: responseFormat,
-      }, 1, 300, 25000, true);
+    const nimModels = [
+      'nvidia/nemotron-3.5-lightning-30b-a3b',
+      'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    ];
+    for (const nimModel of nimModels) {
+      try {
+        const r = await callNvidiaNimWithRetry(openai, {
+          model: nimModel,
+          messages: [{ role: 'user', content: promptText }],
+          max_tokens: 1500,
+          temperature: 0.2,
+          response_format: responseFormat,
+          chat_template_kwargs: { enable_thinking: false },
+        } as any, 1, 300, 25000, true);
 
-      const content = r.choices[0]?.message?.content || '';
-      return { text: content };
-    } catch (primaryErr: any) {
-      const r = await callNvidiaNimWithRetry(openai, {
-        model: 'meta/llama-3.2-11b-vision-instruct',
-        messages: [{ role: 'user', content: promptText }],
-        max_tokens: 1500,
-        temperature: 0.2,
-        response_format: responseFormat,
-      }, 1, 300, 25000, true);
-
-      const content = r.choices[0]?.message?.content || '';
-      return { text: content };
+        const content = r.choices[0]?.message?.content || '';
+        if (content) return { text: content };
+      } catch (nimModelErr: any) {
+        continue;
+      }
     }
   } catch (nimErr: any) {
     return null;
@@ -401,10 +425,26 @@ async function generateContentWithRetry(ai: any, params: { model: string; conten
   return { text: "" };
 }
 
-// Middleware to verify Firebase token (Disabled/Bypassed)
+// Middleware to verify Firebase ID token on protected endpoints
 const requireAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  (req as any).user = { uid: 'anonymous', email: 'anonymous@example.com' };
-  next();
+  const authHeader = String(req.get('authorization') || '');
+  if (!authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ success: false, error: 'Authentication required' });
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token || getApps().length === 0) {
+    return res.status(401).json({ success: false, error: 'Invalid authentication token' });
+  }
+  try {
+    const decoded = await getAuth().verifyIdToken(token);
+    if (!decoded || !decoded.uid) {
+      return res.status(401).json({ success: false, error: 'Invalid authentication token' });
+    }
+    (req as any).user = { uid: decoded.uid, email: decoded.email || null };
+    return next();
+  } catch {
+    return res.status(401).json({ success: false, error: 'Authentication token expired or invalid' });
+  }
 };
 
 
@@ -1113,21 +1153,55 @@ cron.schedule('40 16 * * 1-5', async () => {
 }, { timezone: 'Asia/Kolkata' });
 
 
-// Scoped CORS for API routes and preview environments
-app.use((req, res, next) => {
+// Baseline HTTP security headers (iframe-compatible; omits X-Frame-Options for preview embeds)
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+// Scoped CORS for API routes (never emits wildcard ACAO on HTML pages or credentialed endpoints)
+app.use('/api', (req, res, next) => {
   const origin = req.get('origin');
-  const isUserScopedPath = /^\/api\/(?:v1\/)?(?:journal|watchlist|alerts|drawings|bull_snort\/watchlist)\b/i.test(req.path);
   if (origin && isAllowedCorsOrigin(origin, req)) {
     res.header('Access-Control-Allow-Origin', origin);
     res.header('Access-Control-Allow-Credentials', 'true');
     res.header('Vary', 'Origin');
-  } else if (!origin || !isUserScopedPath) {
-    res.header('Access-Control-Allow-Origin', origin && isAllowedCorsOrigin(origin, req) ? origin : '*');
+  } else if (origin) {
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(403);
+    }
   }
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Journal-Scope, X-Active-Watchlist-Id');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
+  }
+  next();
+});
+
+// Per-IP rate limits on paid AI endpoints and heavy full-universe refresh routes
+app.use((req, res, next) => {
+  if (req.method !== 'POST' && req.method !== 'PUT' && req.method !== 'DELETE') {
+    return next();
+  }
+  const p = req.path.toLowerCase();
+  const isAiRoute = /\/api\/(?:v1\/)?(?:chart\/ai-|screener\/ai-|myb\/ai-|multiyear-breakout\/ai-|bull[_-]snort\/ai-|dashboard\/command-center\/ai-|analyze\/)/.test(p);
+  const isHeavyRefresh = /\/api\/(?:v1\/)?(?:score\/calculate_all|screener\/refresh|breadth-backfill|ipo\/(?:force-)?refresh|ep\/refresh|myb\/refresh|multiyear-breakout\/refresh|surveillance\/refresh|bull_snort\/performance\/backfill|intraday\/strong-start-tracker\/backfill|ep\/performance\/backfill)/.test(p);
+  if (!isAiRoute && !isHeavyRefresh) return next();
+
+  const ip = getClientIp(req);
+  const check = isAiRoute
+    ? checkIpRateLimit(`ai:${ip}`, 15, 60_000)
+    : checkIpRateLimit(`refresh:${ip}`, 6, 60_000);
+  if (!check.allowed) {
+    res.setHeader('Retry-After', String(check.retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      error: `Too many requests. Please wait ${check.retryAfterSec}s before trying again.`
+    });
   }
   next();
 });
@@ -1183,8 +1257,11 @@ const DASHBOARD_CSS_FILES = [
   'tradingview-watchlist.css',
   'momentum-charts.css',
   'momentum-charts-pro.css',
+  'chart-rv-comp.css',
+  'chart-bloomberg.css',
   'newsdesk.css',
   'dashboard.css',
+  'dashboard-bloomberg.css',
   'mcs.css',
   'ipo.css',
   'intraday.css',
@@ -1206,11 +1283,14 @@ const DASHBOARD_CSS_FILES = [
   'smart-watchlist.css',
   'watchlist-pro.css',
   'rrg-rotational.css',
+  'rrg-sector-revenue.css',
+  'rrg-theme-brief.css',
   'sidebar-polish.css',
   'nse-risk.css',
   'market-map.css',
   'stage-analysis.css',
   'earnings-calendar.css',
+  'stock-taxonomy.css',
 ];
 
 let dashboardCssCache: { sig: string; etag: string; raw: Buffer; gz: Buffer } | null = null;
@@ -1289,6 +1369,7 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
     'motion-notifications-list.js',
     'motion-scroll-linked.js',
     'silk-background.js',
+    'stock-taxonomy.js',
     'hover-intelligence.js',
     'pinui-theme-switch.js',
     'orbit-loader.js',
@@ -1318,8 +1399,11 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
   'workspaces-bundle.js': [
     'rrg.js',
     'rrg-rotational.js',
+    'rrg-sector-revenue.js',
+    'rrg-theme-brief.js',
     'newsdesk.js',
     'dashboard.js',
+    'dashboard-bloomberg.js',
     'drawings/drawing-coordinates.js',
     'drawings/drawing-store.js',
     'drawings/tools/trend-line.js',
@@ -1340,6 +1424,9 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
     'drawings/drawing-manager.js',
     'momentum-charts.js',
     'momentum-charts-pro.js',
+    'chart-rv-comp.js',
+    'chart-bloomberg-tabs.js',
+    'market-imap.js',
     'mcs.js',
     'ipo.js',
     'intraday.js',
@@ -1858,6 +1945,12 @@ function mapTradingViewToNSESector(tvSector, tvIndustry, ticker, name) {
     const s = (tvSector && typeof tvSector === 'string') ? tvSector.trim().toLowerCase() : '';
     const ind = (tvIndustry && typeof tvIndustry === 'string') ? tvIndustry.trim().toLowerCase() : '';
     const desc = (name && typeof name === 'string') ? name.trim().toLowerCase() : '';
+
+    // 0. Unified TradingView India taxonomy core (single source of truth across all tabs)
+    const unified = resolveStockTaxonomy(tvSector, tvIndustry, t, name);
+    if (unified.rrgSector) {
+        return unified.rrgSector;
+    }
 
     // 1. Explicit Stock Overrides for Indian stocks
     const KNOWN_TICKER_OVERRIDES = {
@@ -4335,17 +4428,18 @@ Return ONLY valid JSON.`;
             baseURL: 'https://integrate.api.nvidia.com/v1',
           });
           const r = await callNvidiaNimWithRetry(openai, {
-            model: 'meta/llama-3.2-11b-vision-instruct',
+            model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
             messages: [{ role: 'user', content: prompt }],
             max_tokens: 500,
             temperature: 0.7,
-            response_format: { type: 'json_object' }
-          }, 1, 300, 6000, false);
+            response_format: { type: 'json_object' },
+            chat_template_kwargs: { enable_thinking: false },
+          } as any, 1, 300, 6000, false);
           const content = r.choices[0]?.message?.content || '';
           const jsonMatch = content.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             const parsed = JSON.parse(jsonMatch[0]);
-            parsed._modelUsed = "NVIDIA NIM (Llama 3.2 - Collaborative Agents)";
+            parsed._modelUsed = "NVIDIA NIM (Nemotron 3.5 Lightning 30B)";
             return parsed;
           }
         } catch (err: any) {
@@ -4902,7 +4996,7 @@ async function computeScreenerScanPayload(limit: number): Promise<any> {
           orderBy: { date: 'desc' },
           take: 1500
         }), []),
-        safeDbQuery(() => prisma.multiYearBreakout.findMany(), [])
+        getMybRowsFromStore(false)
       ]);
 
       const mcsBySym = new Map<string, number>();
@@ -5585,9 +5679,20 @@ app.post(['/api/breadth-snapshot', '/api/v1/breadth-snapshot'], async (req, res)
   }
 });
 
+// Fast in-memory cache & throttled persistence for Market Regime / breadth-latest
+let breadthLatestCache: { ts: number; payload: any } | null = null;
+const BREADTH_LATEST_CACHE_TTL_MS = 30_000;
+const lastBreadthUpsertByDate = new Map<string, number>();
+const BREADTH_UPSERT_THROTTLE_MS = 5 * 60_000;
+
 // Market Breadth latest snapshot (Dynamic live data)
 app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
   try {
+    const forceRefresh = req.query.refresh === '1';
+    if (!forceRefresh && breadthLatestCache && (Date.now() - breadthLatestCache.ts) < BREADTH_LATEST_CACHE_TTL_MS) {
+      return res.json(breadthLatestCache.payload);
+    }
+
     const sessionInfo = getLatestNseTradingSession();
     const stocks = await getUniverseCached();
     if (stocks.length === 0) {
@@ -5660,45 +5765,61 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
     const scoreVal = unified.regimeScore;
     const band = unified.regimeBand;
 
+    // Bound external quote fetch so Market Regime never stalls on upstream latency
     let niftyQuote: any = null;
     let bankNiftyQuote: any = null;
+    let quoteTimer: ReturnType<typeof setTimeout> | null = null;
     try {
-      const idxQuotes = await getRealTimeQuotes(['^NSEI', '^NSEBANK']);
-      niftyQuote = idxQuotes.get('^NSEI');
-      bankNiftyQuote = idxQuotes.get('^NSEBANK');
-    } catch(e) {}
-
-    // Persist latest session snapshot so /api/breadth-history includes the latest EOD session
-    await safeDbQuery(() => prisma.breadthHistory.upsert({
-      where: { date: sessionInfo.tradeDate },
-      update: {
-        time: sessionInfo.timeStr,
-        advances,
-        declines,
-        unchanged,
-        pctSma21: pctAboveSMA21,
-        pctSma50: pctAboveSMA50,
-        pct52High: pctNear52High,
-        avgRecommend,
-        regimeScore: scoreVal,
-        regimeBand: band
-      },
-      create: {
-        date: sessionInfo.tradeDate,
-        time: sessionInfo.timeStr,
-        advances,
-        declines,
-        unchanged,
-        pctSma21: pctAboveSMA21,
-        pctSma50: pctAboveSMA50,
-        pct52High: pctNear52High,
-        avgRecommend,
-        regimeScore: scoreVal,
-        regimeBand: band
+      const idxQuotes = await Promise.race([
+        getRealTimeQuotes(['^NSEI', '^NSEBANK']),
+        new Promise<null>((resolve) => {
+          quoteTimer = setTimeout(() => resolve(null), 1200);
+        })
+      ]);
+      if (idxQuotes && typeof (idxQuotes as any).get === 'function') {
+        niftyQuote = (idxQuotes as any).get('^NSEI');
+        bankNiftyQuote = (idxQuotes as any).get('^NSEBANK');
       }
-    }), null);
+    } catch (e) {} finally {
+      if (quoteTimer) clearTimeout(quoteTimer);
+    }
 
-    res.json({
+    // Fire-and-forget throttled snapshot persistence (at most once per 5 min per tradeDate)
+    const now = Date.now();
+    const lastUpsert = lastBreadthUpsertByDate.get(sessionInfo.tradeDate) || 0;
+    if (now - lastUpsert >= BREADTH_UPSERT_THROTTLE_MS) {
+      lastBreadthUpsertByDate.set(sessionInfo.tradeDate, now);
+      safeDbQuery(() => prisma.breadthHistory.upsert({
+        where: { date: sessionInfo.tradeDate },
+        update: {
+          time: sessionInfo.timeStr,
+          advances,
+          declines,
+          unchanged,
+          pctSma21: pctAboveSMA21,
+          pctSma50: pctAboveSMA50,
+          pct52High: pctNear52High,
+          avgRecommend,
+          regimeScore: scoreVal,
+          regimeBand: band
+        },
+        create: {
+          date: sessionInfo.tradeDate,
+          time: sessionInfo.timeStr,
+          advances,
+          declines,
+          unchanged,
+          pctSma21: pctAboveSMA21,
+          pctSma50: pctAboveSMA50,
+          pct52High: pctNear52High,
+          avgRecommend,
+          regimeScore: scoreVal,
+          regimeBand: band
+        }
+      }), null).catch(() => {});
+    }
+
+    const payload = {
       success: true,
       feed_source: sessionInfo.isLive ? 'LIVE_NSE' : 'NSE_EOD',
       data_delay: sessionInfo.isLive ? '0s (Real-Time)' : 'EOD Close',
@@ -5708,6 +5829,7 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
         advances,
         declines,
         unchanged,
+        total,
         adRatio,
         pctAboveSMA21,
         pctAboveSMA50,
@@ -5721,7 +5843,9 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
         is_eod: !sessionInfo.isLive,
         data_delay: sessionInfo.isLive ? '0s (Real-Time)' : 'EOD Close'
       }
-    });
+    };
+    breadthLatestCache = { ts: now, payload };
+    res.json(payload);
   } catch (err) {
     console.error("Error calculating live breadth-latest:", err);
     res.status(500).json({ success: false, error: 'Internal server error' });
@@ -9759,9 +9883,7 @@ app.get(['/api/chart/intel/:ticker', '/api/v1/chart/intel/:ticker'], async (req,
     const [stock, signals, mybRow, mcsRow] = await Promise.all([
       findOrFetchStock(cleanTicker).catch(() => null),
       getMcsCrossEngineSignals().catch(() => null),
-      safeDbQuery(() => prisma.multiYearBreakout.findFirst({
-        where: { symbol: cleanTicker }
-      }), null),
+      getMybRowBySymbol(cleanTicker),
       safeDbQuery(() => prisma.momentumScore.findFirst({
         where: { symbol: cleanTicker },
         orderBy: { date: 'desc' }
@@ -10610,6 +10732,132 @@ function findCachedStockSync(cleanTicker: string): any | null {
   return cachedFilteredStocks.find(match) || cachedUniverseStocks.find(match) || null;
 }
 
+app.get(['/api/chart/peer-comps/:ticker', '/api/v1/chart/peer-comps/:ticker'], async (req, res) => {
+  try {
+    const cleanTicker = cleanEquitySymbol(String(req.params.ticker || ''));
+    if (!cleanTicker || BENCHMARK_INDEX_SYMBOLS.has(cleanTicker) || cleanTicker.startsWith('^')) {
+      return res.json({ success: true, isIndex: true, comps: null });
+    }
+
+    if (cachedUniverseStocks.length === 0) {
+      await getTradingViewStocks().catch(() => {});
+    } else if (Date.now() - lastFetchTime > CACHE_TTL && !activeFetchPromise) {
+      getTradingViewStocks().catch(() => {});
+    }
+
+    const rawPeers = String(req.query.peers || '').trim();
+    const customPeers = rawPeers
+      ? rawPeers.split(',').map(p => cleanEquitySymbol(p)).filter(Boolean).slice(0, 12)
+      : undefined;
+    const limitParam = Math.max(3, Math.min(12, parseInt(String(req.query.limit || '7'), 10) || 7));
+
+    const universe = cachedUniverseStocks.length > 0 ? cachedUniverseStocks : cachedFilteredStocks;
+    const comps = buildPeerComps(cleanTicker, universe, { customPeers, limit: limitParam });
+    if (!comps) {
+      return res.status(404).json({ success: false, error: `Symbol ${cleanTicker} not found in universe` });
+    }
+
+    res.json({ success: true, comps });
+  } catch (err: any) {
+    console.error('[PeerComps Error]', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to load peer comps' });
+  }
+});
+
+app.get(['/api/chart/compare', '/api/v1/chart/compare'], async (req, res) => {
+  try {
+    const rawSyms = String(req.query.symbols || '').trim();
+    if (!rawSyms) {
+      return res.status(400).json({ success: false, error: 'symbols query parameter is required' });
+    }
+    const symbols = rawSyms
+      .split(',')
+      .map(s => s.trim().toUpperCase())
+      .filter(Boolean)
+      .slice(0, 6);
+    if (symbols.length === 0) {
+      return res.status(400).json({ success: false, error: 'At least one valid symbol is required' });
+    }
+    const range = String(req.query.range || '6mo').trim().toLowerCase();
+    const bench = String(req.query.bench || '^NSEI').trim().toUpperCase();
+
+    const data = await fetchComparisonSeries(symbols, range, yahooFinance, bench);
+    res.json({ success: true, data });
+  } catch (err: any) {
+    console.error('[CompareSeries Error]', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to build comparison series' });
+  }
+});
+
+app.get(['/api/chart/analytics/:ticker', '/api/v1/chart/analytics/:ticker'], async (req, res) => {
+  try {
+    const rawParam = String(req.params.ticker || '').trim().toUpperCase();
+    const rawNoPrefix = rawParam.replace(/^(NSE:|BSE:)/i, '').replace(/\.(NS|BO)$/i, '');
+    if (!rawNoPrefix) {
+      return res.status(400).json({ success: false, error: 'Ticker is required' });
+    }
+    if (BENCHMARK_INDEX_SYMBOLS.has(rawNoPrefix) || rawNoPrefix.startsWith('^')) {
+      return res.json({ success: true, isIndex: true, analytics: null });
+    }
+    if (!/^[A-Z0-9&._-]{1,20}$/.test(rawNoPrefix)) {
+      return res.status(400).json({ success: false, error: 'Invalid ticker symbol' });
+    }
+    const cleanTicker = cleanEquitySymbol(rawNoPrefix);
+    const stockHint = findCachedStockSync(cleanTicker);
+    const analytics = await getBloombergStockAnalytics(cleanTicker, yahooFinance, stockHint);
+    res.json({ success: true, analytics });
+  } catch (err: any) {
+    console.error('[BloombergAnalytics Error]', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to load stock analytics' });
+  }
+});
+
+app.get(['/api/market/imap-breadth', '/api/v1/market/imap-breadth'], async (_req, res) => {
+  try {
+    if (cachedUniverseStocks.length === 0) {
+      await getTradingViewStocks().catch(() => {});
+    } else if (Date.now() - lastFetchTime > CACHE_TTL && !activeFetchPromise) {
+      getTradingViewStocks().catch(() => {});
+    }
+    const universe = cachedUniverseStocks.length > 0 ? cachedUniverseStocks : cachedFilteredStocks;
+    const imap = buildImapBreadthMatrix(universe);
+    res.json({ success: true, imap });
+  } catch (err: any) {
+    console.error('[ImapBreadth Error]', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to compute index attribution & sector breadth' });
+  }
+});
+
+app.get(['/api/market/fii-dii-flow', '/api/v1/market/fii-dii-flow'], async (req, res) => {
+  try {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const flow = await getInstitutionalFlowData(force);
+    if (!flow) {
+      return res.status(503).json({ success: false, error: 'FII/DII flow data temporarily unavailable' });
+    }
+    res.json({ success: true, flow });
+  } catch (err: any) {
+    console.error('[FiiDiiFlow Error]', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to load institutional FII/DII flows' });
+  }
+});
+
+app.get(['/api/market/most-active', '/api/v1/market/most-active'], async (_req, res) => {
+  try {
+    if (cachedUniverseStocks.length === 0) {
+      await getTradingViewStocks().catch(() => {});
+    } else if (Date.now() - lastFetchTime > CACHE_TTL && !activeFetchPromise) {
+      getTradingViewStocks().catch(() => {});
+    }
+    const universe = cachedUniverseStocks.length > 0 ? cachedUniverseStocks : cachedFilteredStocks;
+    const mostActive = buildMostActiveTape(universe);
+    res.json({ success: true, mostActive });
+  } catch (err: any) {
+    console.error('[MostActive Error]', err?.message || err);
+    res.status(500).json({ success: false, error: 'Failed to build most active tape' });
+  }
+});
+
 app.get(['/api/chart/dossier/:ticker', '/api/v1/chart/dossier/:ticker'], async (req, res) => {
   try {
     const rawTicker = String(req.params.ticker || '').trim().toUpperCase();
@@ -10660,7 +10908,12 @@ app.get(['/api/chart/dossier/:ticker', '/api/v1/chart/dossier/:ticker'], async (
             pe: Number(stock?.pe || stock?.pe_ratio || 0) || null,
           }, true).catch(() => {});
         }
-        return res.json({ success: true, isIndex: false, dossier: fastHit.dossier });
+        return res.json({
+          success: true,
+          isIndex: false,
+          dossier: fastHit.dossier,
+          cachedAudit: getCachedAiConcallAudit(cleanTicker),
+        });
       }
     }
 
@@ -10705,7 +10958,12 @@ app.get(['/api/chart/dossier/:ticker', '/api/v1/chart/dossier/:ticker'], async (
       recentNews
     }, force);
 
-    return res.json({ success: true, isIndex: false, dossier });
+    return res.json({
+      success: true,
+      isIndex: false,
+      dossier,
+      cachedAudit: getCachedAiConcallAudit(cleanTicker),
+    });
   } catch (err: any) {
     console.warn('[Chart Dossier] Error:', err?.message || err);
     return res.status(500).json({ success: false, error: err?.message || 'Failed to load chart fundamental dossier' });
@@ -10733,11 +10991,16 @@ app.post(['/api/chart/ai-concall-audit', '/api/v1/chart/ai-concall-audit'], asyn
     const audit = await runAiConcallAudit(cleanTicker, dossier, force);
     return res.json({ success: true, symbol: cleanTicker, audit });
   } catch (err: any) {
-    console.error('[Chart AI Concall Audit] Error:', err?.message || err);
     const status = err?.statusCode || (err?.status === 429 ? 429 : (err?.status === 401 || err?.status === 403 ? 403 : 500));
+    if (status === 429 || status === 503 || status === 504) {
+      console.info(`[Chart AI Concall Audit] Upstream unavailable (${status}):`, err?.message || err);
+    } else {
+      console.error('[Chart AI Concall Audit] Error:', err?.message || err);
+    }
     return res.status(status).json({
       success: false,
-      error: err?.message || 'AI Concall Audit failed. Please check Gemini API configuration and try again.'
+      code: status === 429 ? 'RATE_LIMIT' : (status === 504 ? 'TIMEOUT' : (status === 503 ? 'UNAVAILABLE' : 'ERROR')),
+      error: err?.message || 'AI Concall Audit failed. Please check AI API configuration and try again.'
     });
   }
 });
@@ -11802,12 +12065,13 @@ app.post(['/api/watchlist/signals', '/api/v1/watchlist/signals'], async (req, re
         }),
         []
       ),
-      safeDbQuery(
-        () => prisma.multiYearBreakout.findMany({
-          where: { symbol: { in: symbols } },
-          select: { symbol: true, yearsBelowAth: true, pctAboveAth: true, rsVsNifty: true }
-        }),
-        []
+      getMybRowsForSymbols(symbols).then(rows =>
+        rows.map((r: any) => ({
+          symbol: r.symbol,
+          yearsBelowAth: r.yearsBelowAth,
+          pctAboveAth: r.pctAboveAth,
+          rsVsNifty: r.rsVsNifty
+        }))
       ),
       safeDbQuery(
         () => prisma.ipoMetricsCache.findMany({
@@ -13559,10 +13823,11 @@ Compile them into a structured JSON array named "news". For each, provide the or
 Return strictly JSON with the {"news": [...]} schema.`;
 
             const response = await callNvidiaNimWithRetry(openai, {
-              model: "meta/llama-3.2-11b-vision-instruct",
+              model: "nvidia/nemotron-3.5-lightning-30b-a3b",
               messages: [{ role: 'user', content: prompt }],
-              response_format: { type: "json_object" }
-            }, 1, 300, 5000, true);
+              response_format: { type: "json_object" },
+              chat_template_kwargs: { enable_thinking: false },
+            } as any, 1, 300, 8000, true);
 
             const txt = response.choices[0]?.message?.content;
             if (txt) {
@@ -15495,24 +15760,49 @@ app.get(['/api/news/article-proxy', '/api/v1/news/article-proxy'], async (req, r
 });
 
 
-// Corporate Announcements
-app.all(['/api/announcements', '/api/v1/announcements'], async (req, res) => {
-  let requestedSymbols: string[] = [];
+// Safely parse and normalize symbols from body/query without crashing on null, objects, or section headers
+function normalizeRequestedSymbols(req: any): string[] {
+  const raw: any[] = [];
   if (req.body && Array.isArray(req.body.symbols)) {
-    requestedSymbols = req.body.symbols;
-  } else if (req.query && typeof req.query.symbols === 'string') {
-    requestedSymbols = (req.query.symbols as string).split(',');
-  } else if (req.query && Array.isArray(req.query.symbols)) {
-    requestedSymbols = req.query.symbols as string[];
+    raw.push(...req.body.symbols);
   } else if (req.body && typeof req.body.symbols === 'string') {
-    requestedSymbols = [req.body.symbols];
-  } else if (req.query && req.query.symbol) {
-    requestedSymbols = [req.query.symbol as string];
+    raw.push(...req.body.symbols.split(','));
+  } else if (req.body && typeof req.body.symbol === 'string') {
+    raw.push(req.body.symbol);
+  }
+  if (req.query && typeof req.query.symbols === 'string') {
+    raw.push(...req.query.symbols.split(','));
+  } else if (req.query && Array.isArray(req.query.symbols)) {
+    raw.push(...req.query.symbols);
+  } else if (req.query && typeof req.query.symbol === 'string') {
+    raw.push(req.query.symbol);
   }
 
-  const symbolsList = Array.from(new Set(requestedSymbols.map(s => s.split(':').pop()!.trim().toUpperCase()))).filter(Boolean);
+  const out = new Set<string>();
+  for (const item of raw) {
+    let text = '';
+    if (typeof item === 'string') {
+      text = item;
+    } else if (item && typeof item === 'object') {
+      text = String(item.symbol || item.ticker || item.clean_ticker || '');
+    } else if (item != null && typeof item !== 'boolean') {
+      text = String(item);
+    }
+    text = text.trim();
+    if (!text || text.startsWith('###')) continue;
+    const cleaned = text.split(':').pop()!.replace(/\.(NS|BO)$/i, '').trim().toUpperCase();
+    if (cleaned && /^[A-Z0-9&._-]{1,32}$/.test(cleaned)) {
+      out.add(cleaned);
+      if (out.size >= 500) break;
+    }
+  }
+  return Array.from(out);
+}
 
+// Corporate Announcements
+app.all(['/api/announcements', '/api/v1/announcements'], async (req, res) => {
   try {
+    const symbolsList = normalizeRequestedSymbols(req);
     const oneYearAgo = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
     const whereClause: any = {
       eventDate: { gte: oneYearAgo }
@@ -15541,14 +15831,13 @@ app.all(['/api/announcements', '/api/v1/announcements'], async (req, res) => {
       summary: e.summary || e.headline
     }));
 
-    // If certain symbols have no DB events, provide realistic dynamic announcements
-    const coveredSymbols = new Set(announcements.map(a => a.ticker));
-    res.json({
+    return res.json({
       success: true,
       announcements
     });
   } catch (err: any) {
-    res.json({
+    console.warn('[Announcements] Query fallback:', err?.message || err);
+    return res.json({
       success: true,
       announcements: []
     });
@@ -15557,22 +15846,8 @@ app.all(['/api/announcements', '/api/v1/announcements'], async (req, res) => {
 
 // Corporate Events
 app.all(['/api/events', '/api/v1/events'], async (req, res) => {
-  let requestedSymbols: string[] = [];
-  if (req.body && Array.isArray(req.body.symbols)) {
-    requestedSymbols = req.body.symbols;
-  } else if (req.query && typeof req.query.symbols === 'string') {
-    requestedSymbols = (req.query.symbols as string).split(',');
-  } else if (req.query && Array.isArray(req.query.symbols)) {
-    requestedSymbols = req.query.symbols as string[];
-  } else if (req.body && typeof req.body.symbols === 'string') {
-    requestedSymbols = [req.body.symbols];
-  } else if (req.query && req.query.symbol) {
-    requestedSymbols = [req.query.symbol as string];
-  }
-
-  const symbolsList = Array.from(new Set(requestedSymbols.map(s => s.split(':').pop()!.trim().toUpperCase()))).filter(Boolean);
-
   try {
+    const symbolsList = normalizeRequestedSymbols(req);
     const oneYearAgo = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
     const whereClause: any = {
       eventDate: { gte: oneYearAgo }
@@ -15599,12 +15874,13 @@ app.all(['/api/events', '/api/v1/events'], async (req, res) => {
       source: e.source || 'NSE India'
     }));
 
-    res.json({
+    return res.json({
       success: true,
       events
     });
   } catch (err: any) {
-    res.json({
+    console.warn('[Events] Query fallback:', err?.message || err);
+    return res.json({
       success: true,
       events: []
     });
@@ -16971,6 +17247,254 @@ app.get(['/api/rrg/money-flow', '/api/v1/rrg/money-flow'], async (req, res) => {
       error: error?.message || 'Failed to compute NSE Money Flow Matrix',
       tiers: [],
       sectors: []
+    });
+  }
+});
+
+// RRG Sector Revenue & Profit Intelligence Endpoints (Live TradingView + Lazy Yahoo Quarterly)
+app.get(['/api/rrg/sector-revenue', '/api/v1/rrg/sector-revenue'], async (req, res) => {
+  try {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    if (force) {
+      const cd = checkActionCooldown('rrg_sector_revenue_force', 15_000);
+      if (!cd.allowed) {
+        return res.status(429).json({
+          success: false,
+          error: `Sector Revenue recently refreshed. Retry in ${cd.retryAfterSec}s.`,
+          retry_after_sec: cd.retryAfterSec
+        });
+      }
+    }
+
+    const rrgSectorMap: Record<string, RrgSectorOverlayDatum> = {};
+    try {
+      let rrgFrames: any[] | null = cachedRrgSectorFrames.length > 0 ? cachedRrgSectorFrames : null;
+      if (!rrgFrames) {
+        rrgFrames = await Promise.race([
+          calculateRealSectorRrgFrames(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000))
+        ]);
+      }
+      if (!Array.isArray(rrgFrames) || rrgFrames.length === 0) {
+        rrgFrames = await hydrateRrgFramesFromDb().catch(() => []);
+      }
+      if (Array.isArray(rrgFrames) && rrgFrames.length > 0) {
+        const latestFrame = rrgFrames[rrgFrames.length - 1];
+        const items = Array.isArray(latestFrame?.sectors)
+          ? latestFrame.sectors
+          : Array.isArray((latestFrame as any)?.items)
+          ? (latestFrame as any).items
+          : [];
+        for (const it of items) {
+          const name = String(it?.name || it?.sector || '').trim();
+          if (!name) continue;
+          rrgSectorMap[name] = {
+            quadrant: it?.quadrant,
+            jdk_rs: Number(it?.jdk_rs),
+            jdk_rs_momentum: Number(it?.jdk_rs_momentum),
+            score: Number(it?.score),
+            isSweetSpot: Boolean(it?.isSweetSpot),
+            weeksInQuadrant: typeof it?.weeksInQuadrant === 'number' ? it.weeksInQuadrant : undefined
+          };
+        }
+      }
+    } catch {
+      // Non-fatal: Revenue snapshot remains complete even if RRG overlay times out
+    }
+
+    const data = await getSectorRevenueSnapshot({ force, rrgSectorMap });
+    res.json({ success: true, ...data });
+  } catch (error: any) {
+    console.error('Error in /api/rrg/sector-revenue:', error);
+    res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to compute Sector Revenue & Profit snapshot'
+    });
+  }
+});
+
+app.get(['/api/rrg/sector-revenue/detail', '/api/v1/rrg/sector-revenue/detail'], async (req, res) => {
+  try {
+    const sector = String(req.query.sector || '').trim();
+    if (!sector) {
+      return res.status(400).json({ success: false, error: 'Query parameter "sector" is required.' });
+    }
+    const enrichYahoo = req.query.enrich === '1' || req.query.enrich === 'true';
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const detail = await getSectorRevenueDetail(sector, { enrichYahoo, force });
+    res.json({ success: true, ...detail });
+  } catch (error: any) {
+    console.error('Error in /api/rrg/sector-revenue/detail:', error);
+    const isNotFound = /Unknown RRG sector/i.test(String(error?.message || ''));
+    res.status(isNotFound ? 404 : 500).json({
+      success: false,
+      error: error?.message || 'Failed to load sector revenue constituents'
+    });
+  }
+});
+
+app.post(['/api/rrg/theme-brief', '/api/v1/rrg/theme-brief'], async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const sector = String(body.sector || '').trim();
+    if (!sector || sector.length > 64) {
+      return res.status(400).json({
+        success: false,
+        error: 'A valid "sector" name is required.'
+      });
+    }
+
+    const allowedBenchmarks: RrgBenchmarkKey[] = [
+      'nifty_50',
+      'nifty_500',
+      'midcap_100',
+      'nifty_bank',
+      'market_median',
+      'parent_sector'
+    ];
+    const rawBench = String(body.benchmark || 'nifty_50').trim().toLowerCase() as RrgBenchmarkKey;
+    const benchmark: RrgBenchmarkKey = allowedBenchmarks.includes(rawBench) ? rawBench : 'nifty_50';
+    const timeframe: RrgTimeframe = String(body.timeframe || 'weekly').trim().toLowerCase() === 'daily' ? 'daily' : 'weekly';
+    const force = Boolean(body.force);
+
+    // Fetch live RRG terminal frames and sector revenue snapshot/detail in parallel
+    let rrgFrames: any[] = [];
+    let currentItem: any = null;
+    const [rrgResult, revSnapResult, revDetailResult] = await Promise.allSettled([
+      (async () => {
+        const sources = await getRrgConvergenceSources();
+        const payload = await computeRrgTerminalData({
+          mode: 'sectors',
+          benchmark,
+          timeframe,
+          windowSize: timeframe === 'weekly' ? 16 : 30,
+          cohort: null,
+          sectorFilter: null,
+          tickers: [],
+          universeStocks: sources.universeStocks,
+          epPicks: sources.epPicks,
+          bullSnortPicks: sources.bullSnortPicks,
+          watchlistTickers: sources.watchlistTickers,
+          mapSymbolForYf,
+          forceRefresh: false
+        });
+        return payload.frames || [];
+      })(),
+      getSectorRevenueSnapshot({ force: false }),
+      getSectorRevenueDetail(sector, { enrichYahoo: false, force: false })
+    ]);
+
+    if (rrgResult.status === 'fulfilled' && Array.isArray(rrgResult.value)) {
+      rrgFrames = rrgResult.value;
+    } else if (Array.isArray(cachedRrgSectorFrames) && cachedRrgSectorFrames.length > 0) {
+      rrgFrames = cachedRrgSectorFrames;
+    }
+
+    if (rrgFrames.length > 0) {
+      const lastFrame = rrgFrames[rrgFrames.length - 1];
+      const items = Array.isArray(lastFrame?.items)
+        ? lastFrame.items
+        : Array.isArray(lastFrame?.sectors)
+        ? lastFrame.sectors
+        : [];
+      const want = sector.toLowerCase();
+      currentItem = items.find(
+        (it: any) => String(it?.sector || it?.name || it?.id || '').trim().toLowerCase() === want
+      ) || null;
+    }
+
+    const revenueSnapshot = revSnapResult.status === 'fulfilled' ? revSnapResult.value : null;
+    const revenueCard = revenueSnapshot
+      ? revenueSnapshot.sectors.find(
+          (s) => s.name.toLowerCase() === sector.toLowerCase() || s.id.toLowerCase() === sector.toLowerCase()
+        ) || null
+      : null;
+    const sectorDetail = revDetailResult.status === 'fulfilled' ? revDetailResult.value : null;
+
+    // Pull recent desk news for top sector constituents when available
+    let newsItems: Array<{ title: string; source?: string; pubDate?: string; sentiment?: string }> = [];
+    try {
+      const topSyms = (sectorDetail?.constituents || []).slice(0, 10).map((c) => c.symbol).filter(Boolean);
+      if (topSyms.length > 0 && typeof getNewsdeskArticlesByCompanies === 'function') {
+        const rawNews: any = await getNewsdeskArticlesByCompanies(topSyms, 10);
+        const list = Array.isArray(rawNews)
+          ? rawNews
+          : Array.isArray(rawNews?.articles)
+          ? rawNews.articles
+          : [];
+        newsItems = list
+          .filter((a: any) => Boolean(a?.title))
+          .slice(0, 10)
+          .map((a: any) => ({
+            title: String(a.title || ''),
+            source: String(a.source || a.source_name || ''),
+            pubDate: String(a.pubDate || a.published_at || ''),
+            sentiment: String(a.sentiment || '')
+          }));
+      }
+    } catch {
+      newsItems = [];
+    }
+
+    const brief = await generateRrgSectorThemeBrief({
+      sector: sectorDetail?.sector || revenueCard?.name || sector,
+      benchmark,
+      timeframe,
+      rrgFrames,
+      currentItem,
+      revenueSnapshot,
+      revenueCard,
+      sectorDetail,
+      newsItems,
+      force
+    });
+
+    res.json({ success: true, brief });
+  } catch (error: any) {
+    console.error('Error in /api/rrg/theme-brief:', error);
+    res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to generate Sector Rotation Theme Brief'
+    });
+  }
+});
+
+// Unified TradingView India Sector & Industry Taxonomy Endpoint
+app.get(['/api/taxonomy', '/api/v1/taxonomy'], async (req, res) => {
+  try {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const { etag, snapshot } = await getStockTaxonomySnapshot(force);
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+    if (!force && req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+    res.json({ success: true, ...snapshot });
+  } catch (error: any) {
+    console.error('Error in /api/taxonomy:', error);
+    res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to load stock taxonomy'
+    });
+  }
+});
+
+// Exact Daily-Bar Swing Playbooks (Tight Base, Pullback 10 EMA, Pullback 20 EMA)
+app.get(['/api/screener/swing-playbooks', '/api/v1/screener/swing-playbooks'], async (req, res) => {
+  try {
+    const force = req.query.force === '1' || req.query.refresh === '1' || req.query.force === 'true';
+    const snap = await getSwingPlaybooksSnapshot(getStocksCached, yahooFinance, { force, allowStaleWhileWarm: !force });
+    res.setHeader('ETag', snap.etag);
+    res.setHeader('Cache-Control', snap.warming ? 'no-store' : 'public, max-age=180, stale-while-revalidate=900');
+    if (!force && !snap.warming && req.headers['if-none-match'] === snap.etag) {
+      return res.status(304).end();
+    }
+    return res.json(snap);
+  } catch (error: any) {
+    console.error('Error in /api/screener/swing-playbooks:', error);
+    return res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to compute swing playbooks'
     });
   }
 });
@@ -21249,14 +21773,258 @@ app.get(['/api/ep/refresh/status', '/api/v1/ep/refresh/status'], (req, res) => {
 });
 
 let mybRefreshRunning = false;
+let mybDbTableStatus: 'unknown' | 'available' | 'unavailable' = 'unknown';
+let mybDbNoticeLogged = false;
+const MYB_FALLBACK_CACHE_PATH = path.resolve(process.cwd(), 'cache', 'myb_rows.json');
+const mybFallbackRows = new Map<string, any>();
+let mybFallbackLoaded = false;
+let mybFallbackDirty = false;
 let mybRefreshStatus = {
   total: 0,
   processed: 0,
   breakoutsFound: 0,
+  detectedCount: 0,
+  fetchErrors: 0,
+  upsertErrors: 0,
+  storageMode: 'unknown' as 'unknown' | 'postgres' | 'fallback_cache',
+  lastError: null as string | null,
   currentSymbol: '',
   startedAt: null as Date | null,
   completedAt: null as Date | null
 };
+
+function isMissingMybTableError(err: any): boolean {
+  const code = String(err?.code || err?.meta?.code || '');
+  const msg = String(err?.message || err || '');
+  return (
+    code === 'P2021' ||
+    /table\s+[`"]?(?:public\.)?MultiYearBreakout[`"]?\s+does not exist/i.test(msg) ||
+    /relation\s+[`"]?(?:public\.)?MultiYearBreakout[`"]?\s+does not exist/i.test(msg)
+  );
+}
+
+function loadMybFallbackRows(): void {
+  if (mybFallbackLoaded) return;
+  mybFallbackLoaded = true;
+  try {
+    if (!fs.existsSync(MYB_FALLBACK_CACHE_PATH)) return;
+    const raw = JSON.parse(fs.readFileSync(MYB_FALLBACK_CACHE_PATH, 'utf8'));
+    const rows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+    for (const r of rows) {
+      const sym = String(r?.symbol || '').toUpperCase().trim();
+      if (!sym) continue;
+      mybFallbackRows.set(sym, {
+        ...r,
+        symbol: sym,
+        calculatedAt: r.calculatedAt ? new Date(r.calculatedAt) : new Date()
+      });
+    }
+  } catch (err: any) {
+    console.warn('[MYB] Could not read fallback MYB cache:', err?.message || err);
+  }
+}
+
+function persistMybFallbackRows(): void {
+  if (!mybFallbackDirty) return;
+  try {
+    const dir = path.dirname(MYB_FALLBACK_CACHE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${MYB_FALLBACK_CACHE_PATH}.tmp`;
+    const serialized = JSON.stringify(Array.from(mybFallbackRows.values()));
+    fs.writeFileSync(tmpPath, serialized, 'utf8');
+    fs.renameSync(tmpPath, MYB_FALLBACK_CACHE_PATH);
+    mybFallbackDirty = false;
+  } catch (err: any) {
+    console.warn('[MYB] Could not persist fallback MYB cache:', err?.message || err);
+  }
+}
+
+async function ensureMybTableExists(forceRecheck = false): Promise<boolean> {
+  loadMybFallbackRows();
+  if (!forceRecheck && mybDbTableStatus === 'available') return true;
+  if (!forceRecheck && mybDbTableStatus === 'unavailable') return false;
+
+  const dbUrl = String(resolvedDbUrl || process.env.DATABASE_URL || '').trim().replace(/^["']|["']$/g, '');
+  if (!dbUrl.startsWith('postgres')) {
+    mybDbTableStatus = 'available';
+    mybRefreshStatus.storageMode = 'postgres';
+    return true;
+  }
+
+  try {
+    const probe = await prisma.$queryRawUnsafe<Array<{ reg: string | null; can_create: boolean }>>(
+      `SELECT to_regclass('public."MultiYearBreakout"')::text AS reg, has_schema_privilege(current_user, 'public', 'CREATE') AS can_create`
+    );
+    const exists = Boolean(probe?.[0]?.reg);
+    const canCreate = Boolean(probe?.[0]?.can_create);
+
+    if (exists) {
+      mybDbTableStatus = 'available';
+      mybRefreshStatus.storageMode = 'postgres';
+      return true;
+    }
+
+    if (!canCreate) {
+      mybDbTableStatus = 'unavailable';
+      mybRefreshStatus.storageMode = 'fallback_cache';
+      if (!mybDbNoticeLogged) {
+        mybDbNoticeLogged = true;
+        console.log('[MYB] public.MultiYearBreakout missing and DB user lacks CREATE privilege on public — using in-memory/disk MYB store.');
+      }
+      return false;
+    }
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "public"."MultiYearBreakout" (
+        "symbol" TEXT NOT NULL PRIMARY KEY,
+        "currentPrice" DOUBLE PRECISION NOT NULL,
+        "priorAthPrice" DOUBLE PRECISION,
+        "priorAthDate" TEXT,
+        "breakoutDate" TEXT,
+        "yearsBelowAth" DOUBLE PRECISION,
+        "pctAboveAth" DOUBLE PRECISION,
+        "volumeConfirmation" BOOLEAN,
+        "consolidationRange" DOUBLE PRECISION,
+        "marketCapCr" DOUBLE PRECISION,
+        "sector" TEXT,
+        "rsVsNifty" DOUBLE PRECISION,
+        "calculatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    mybDbTableStatus = 'available';
+    mybRefreshStatus.storageMode = 'postgres';
+    return true;
+  } catch (err: any) {
+    const code = String(err?.code || err?.meta?.code || '');
+    const msg = String(err?.message || err || '');
+    if (code === '42501' || /permission denied/i.test(msg)) {
+      mybDbTableStatus = 'unavailable';
+      mybRefreshStatus.storageMode = 'fallback_cache';
+      if (!mybDbNoticeLogged) {
+        mybDbNoticeLogged = true;
+        console.log('[MYB] Permission denied creating public.MultiYearBreakout — using in-memory/disk MYB store.');
+      }
+      return false;
+    }
+    console.warn('[MYB] Could not ensure public.MultiYearBreakout table:', msg.slice(0, 200));
+    return false;
+  }
+}
+
+async function getMybRowsFromStore(orderByYearsDesc = false): Promise<any[]> {
+  const tableReady = await ensureMybTableExists();
+  if (tableReady) {
+    try {
+      const rows = await prisma.multiYearBreakout.findMany(
+        orderByYearsDesc ? { orderBy: { yearsBelowAth: 'desc' } } : undefined
+      );
+      return rows;
+    } catch (err: any) {
+      if (isMissingMybTableError(err)) {
+        mybDbTableStatus = 'unavailable';
+        mybRefreshStatus.storageMode = 'fallback_cache';
+      } else {
+        console.warn('[MYB] DB read failed, using fallback store:', String(err?.message || err).slice(0, 160));
+      }
+    }
+  }
+  loadMybFallbackRows();
+  const list = Array.from(mybFallbackRows.values());
+  if (orderByYearsDesc) {
+    list.sort((a, b) => (Number(b?.yearsBelowAth) || 0) - (Number(a?.yearsBelowAth) || 0));
+  }
+  return list;
+}
+
+async function getMybRowBySymbol(sym: string): Promise<any | null> {
+  const clean = String(sym || '').toUpperCase().trim();
+  if (!clean) return null;
+  const tableReady = await ensureMybTableExists();
+  if (tableReady) {
+    try {
+      return await prisma.multiYearBreakout.findUnique({ where: { symbol: clean } });
+    } catch (err: any) {
+      if (isMissingMybTableError(err)) {
+        mybDbTableStatus = 'unavailable';
+        mybRefreshStatus.storageMode = 'fallback_cache';
+      }
+    }
+  }
+  loadMybFallbackRows();
+  return mybFallbackRows.get(clean) || null;
+}
+
+async function getMybRowsForSymbols(symbols: string[]): Promise<any[]> {
+  if (!Array.isArray(symbols) || symbols.length === 0) return [];
+  const tableReady = await ensureMybTableExists();
+  if (tableReady) {
+    try {
+      return await prisma.multiYearBreakout.findMany({
+        where: { symbol: { in: symbols } }
+      });
+    } catch (err: any) {
+      if (isMissingMybTableError(err)) {
+        mybDbTableStatus = 'unavailable';
+        mybRefreshStatus.storageMode = 'fallback_cache';
+      }
+    }
+  }
+  loadMybFallbackRows();
+  const out: any[] = [];
+  for (const s of symbols) {
+    const r = mybFallbackRows.get(String(s || '').toUpperCase().trim());
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+async function upsertMybRow(sym: string, payload: any): Promise<'postgres' | 'fallback_cache'> {
+  const clean = String(sym || '').toUpperCase().trim();
+  const tableReady = await ensureMybTableExists();
+  if (tableReady) {
+    try {
+      await prisma.multiYearBreakout.upsert({
+        where: { symbol: clean },
+        update: payload,
+        create: { symbol: clean, ...payload }
+      });
+      return 'postgres';
+    } catch (err: any) {
+      if (!isMissingMybTableError(err)) {
+        throw err;
+      }
+      mybDbTableStatus = 'unavailable';
+      mybRefreshStatus.storageMode = 'fallback_cache';
+      if (!mybDbNoticeLogged) {
+        mybDbNoticeLogged = true;
+        console.log('[MYB] public.MultiYearBreakout missing during upsert — switching cleanly to fallback MYB store.');
+      }
+    }
+  }
+  loadMybFallbackRows();
+  mybFallbackRows.set(clean, { symbol: clean, ...payload });
+  mybFallbackDirty = true;
+  return 'fallback_cache';
+}
+
+async function deleteMybRows(symbols: string[]): Promise<void> {
+  const cleanList = symbols.map(s => String(s || '').toUpperCase().trim()).filter(Boolean);
+  if (cleanList.length === 0) return;
+  loadMybFallbackRows();
+  for (const s of cleanList) {
+    if (mybFallbackRows.delete(s)) mybFallbackDirty = true;
+  }
+  if (mybDbTableStatus === 'available') {
+    await prisma.multiYearBreakout.deleteMany({
+      where: cleanList.length === 1 ? { symbol: cleanList[0] } : { symbol: { in: cleanList } }
+    }).catch(() => {});
+  }
+}
+
+function finiteOrNull(v: any): number | null {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 // Multi-Year Breakout screener routes
 interface MybOhlcvBar {
@@ -21530,9 +22298,7 @@ function resolveMybEpProfile(params: {
 
 app.get(['/api/myb/screen', '/api/v1/myb/screen', '/api/multiyear-breakout', '/api/v1/multiyear-breakout'], async (req, res) => {
   try {
-    let list = await safeDbQuery(() => prisma.multiYearBreakout.findMany({
-      orderBy: { yearsBelowAth: 'desc' }
-    }), []);
+    let list = await getMybRowsFromStore(true);
     
     // Auto-seed if database is empty (only in local development to seed the SQLite database)
     const isLocalDev = !process.env.DATABASE_URL || process.env.DATABASE_URL.startsWith('file:');
@@ -21753,10 +22519,7 @@ app.get(['/api/myb/screen', '/api/v1/myb/screen', '/api/multiyear-breakout', '/a
             if (mybExtendedCache.delete(sym)) cacheDirty = true;
           }
           if (cacheDirty) persistMybExtendedCache();
-          safeDbQuery(
-            () => prisma.multiYearBreakout.deleteMany({ where: { symbol: { in: nonEquitySymbols } } }),
-            null
-          ).catch(() => {});
+          deleteMybRows(nonEquitySymbols).then(() => persistMybFallbackRows()).catch(() => {});
         }
 
         const mybMcsLookup = new Map<string, { score: number; delta5d: number }>();
@@ -22208,14 +22971,14 @@ app.post(['/api/myb/refresh', '/api/v1/myb/refresh', '/api/multiyear-breakout/re
         return !isMybNonEquityInstrument(sym, uStock);
       });
 
-      // Purge any non-equity rows already sitting in MultiYearBreakout table
+      // Purge any non-equity rows already sitting in MultiYearBreakout store
       try {
-        const existingRows = await safeDbQuery(() => prisma.multiYearBreakout.findMany({ select: { symbol: true } }), []);
+        const existingRows = await getMybRowsFromStore(false);
         const toPurge = existingRows
           .map((r: any) => String(r.symbol || '').toUpperCase().trim())
           .filter((sym: string) => isMybNonEquityInstrument(sym, stockMap.get(sym)));
         if (toPurge.length > 0) {
-          await safeDbQuery(() => prisma.multiYearBreakout.deleteMany({ where: { symbol: { in: toPurge } } }), null);
+          await deleteMybRows(toPurge);
           toPurge.forEach((sym: string) => mybExtendedCache.delete(sym));
         }
       } catch {
@@ -22231,81 +22994,114 @@ app.post(['/api/myb/refresh', '/api/v1/myb/refresh', '/api/multiyear-breakout/re
           })
         : allNseTickers;
         
+      const tableReady = await ensureMybTableExists();
+      mybRefreshStatus.storageMode = tableReady ? 'postgres' : 'fallback_cache';
       mybRefreshStatus.total = tickers.length;
       mybRefreshStatus.processed = 0;
       mybRefreshStatus.breakoutsFound = 0;
+      mybRefreshStatus.detectedCount = 0;
+      mybRefreshStatus.fetchErrors = 0;
+      mybRefreshStatus.upsertErrors = 0;
+      mybRefreshStatus.lastError = null;
       mybRefreshStatus.startedAt = new Date();
       mybRefreshStatus.completedAt = null;
       
-      const concurrency = 6;
+      const concurrency = 4;
       let currentIndex = 0;
+      let loggedErrors = 0;
       
       const workers = Array.from({ length: concurrency }, async () => {
         while (currentIndex < tickers.length && mybRefreshRunning) {
           const idx = currentIndex++;
           const sym = tickers[idx];
           mybRefreshStatus.currentSymbol = sym;
+          const fetchMeta: { fetchFailed?: boolean; fetchStatus?: number; fetchError?: string } = {};
           
           try {
             const stockObj = stockMap.get(sym);
             const marketCapCr = stockObj?.market_cap_basic ? (stockObj.market_cap_basic / 10000000) : undefined;
             const sector = stockObj?.sector || undefined;
             
-            const myb = await calculateMyb(sym, min_base_years, breakout_window_days, marketCapCr, sector, { includeCoils: true, include3yRes: true });
-            if (myb) {
-              await prisma.multiYearBreakout.upsert({
-                where: { symbol: sym },
-                update: {
-                  currentPrice: myb.currentPrice,
-                  priorAthPrice: myb.priorAthPrice,
-                  priorAthDate: myb.priorAthDate,
-                  breakoutDate: myb.breakoutDate,
-                  yearsBelowAth: myb.yearsBelowAth,
-                  pctAboveAth: myb.pctAboveAth,
-                  volumeConfirmation: myb.volumeConfirmation,
-                  consolidationRange: myb.consolidationRange,
-                  marketCapCr: myb.marketCapCr,
-                  sector: myb.sector,
-                  rsVsNifty: myb.rsVsNifty,
-                  calculatedAt: new Date()
-                },
-                create: {
-                  symbol: sym,
-                  currentPrice: myb.currentPrice,
-                  priorAthPrice: myb.priorAthPrice,
-                  priorAthDate: myb.priorAthDate,
-                  breakoutDate: myb.breakoutDate,
-                  yearsBelowAth: myb.yearsBelowAth,
-                  pctAboveAth: myb.pctAboveAth,
-                  volumeConfirmation: myb.volumeConfirmation,
-                  consolidationRange: myb.consolidationRange,
-                  marketCapCr: myb.marketCapCr,
-                  sector: myb.sector,
-                  rsVsNifty: myb.rsVsNifty,
-                  calculatedAt: new Date()
-                }
-              });
-              mybRefreshStatus.breakoutsFound++;
-            } else {
-              await prisma.multiYearBreakout.deleteMany({
-                where: { symbol: sym }
-              });
+            const myb = await calculateMyb(sym, min_base_years, breakout_window_days, marketCapCr, sector, {
+              includeCoils: true,
+              include3yRes: true,
+              meta: fetchMeta
+            });
+
+            if (fetchMeta.fetchFailed) {
+              mybRefreshStatus.fetchErrors++;
+              mybRefreshStatus.lastError = `${sym}: ${fetchMeta.fetchError || `HTTP ${fetchMeta.fetchStatus || 'ERR'}`}`;
+              if (loggedErrors < 5) {
+                loggedErrors++;
+                console.warn(`[MYB Refresh] Fetch failed for ${sym}: ${mybRefreshStatus.lastError}`);
+              }
+              if (fetchMeta.fetchStatus === 429) {
+                await new Promise(resolve => setTimeout(resolve, 1200));
+              }
+              continue; // NEVER delete existing DB rows on transient Yahoo fetch failure!
             }
-          } catch (err) {
-            // Ignore individual stock failures
+
+            if (myb) {
+              mybRefreshStatus.detectedCount++;
+              const safePrice = finiteOrNull(myb.currentPrice) ?? 0;
+              if (safePrice <= 0) continue;
+              const payload = {
+                currentPrice: safePrice,
+                priorAthPrice: finiteOrNull(myb.priorAthPrice),
+                priorAthDate: myb.priorAthDate || null,
+                breakoutDate: myb.breakoutDate || null,
+                yearsBelowAth: finiteOrNull(myb.yearsBelowAth),
+                pctAboveAth: finiteOrNull(myb.pctAboveAth),
+                volumeConfirmation: typeof myb.volumeConfirmation === 'boolean' ? myb.volumeConfirmation : null,
+                consolidationRange: finiteOrNull(myb.consolidationRange),
+                marketCapCr: finiteOrNull(myb.marketCapCr),
+                sector: myb.sector || null,
+                rsVsNifty: finiteOrNull(myb.rsVsNifty),
+                calculatedAt: new Date()
+              };
+              try {
+                const mode = await upsertMybRow(sym, payload);
+                mybRefreshStatus.storageMode = mode;
+                mybRefreshStatus.breakoutsFound++;
+                if (mode === 'fallback_cache' && mybRefreshStatus.breakoutsFound % 10 === 0) {
+                  persistMybFallbackRows();
+                }
+              } catch (dbErr: any) {
+                mybRefreshStatus.upsertErrors++;
+                mybRefreshStatus.lastError = `DB upsert ${sym}: ${String(dbErr?.message || dbErr).slice(0, 160)}`;
+                if (loggedErrors < 5) {
+                  loggedErrors++;
+                  console.error(`[MYB Refresh] ${mybRefreshStatus.lastError}`);
+                }
+              }
+            } else {
+              await deleteMybRows([sym]);
+            }
+          } catch (err: any) {
+            mybRefreshStatus.fetchErrors++;
+            mybRefreshStatus.lastError = `${sym}: ${String(err?.message || err).slice(0, 160)}`;
+            if (loggedErrors < 5) {
+              loggedErrors++;
+              console.warn(`[MYB Refresh] Worker error for ${sym}: ${mybRefreshStatus.lastError}`);
+            }
           } finally {
             mybRefreshStatus.processed++;
           }
           
-          // Brief pause between requests to respect rate limits
-          await new Promise(resolve => setTimeout(resolve, 30));
+          // Gentle spacing between requests to reduce Yahoo 429s in Cloud Run prod
+          await new Promise(resolve => setTimeout(resolve, 120));
         }
       });
       
       await Promise.all(workers);
       persistMybExtendedCache();
+      persistMybFallbackRows();
       mybRefreshStatus.completedAt = new Date();
+      console.log(
+        `[MYB Refresh] Complete (${mybRefreshStatus.storageMode}): processed=${mybRefreshStatus.processed}/${mybRefreshStatus.total}, detected=${mybRefreshStatus.detectedCount}, saved=${mybRefreshStatus.breakoutsFound}, fetchErrors=${mybRefreshStatus.fetchErrors}, upsertErrors=${mybRefreshStatus.upsertErrors}`
+      );
     } catch (err: any) {
+      mybRefreshStatus.lastError = String(err?.message || err).slice(0, 180);
       console.error('[MYB Refresh] Background task failed:', err.message || err);
     } finally {
       mybRefreshRunning = false;
@@ -22336,7 +23132,8 @@ app.post(['/api/myb/evaluate-symbol', '/api/v1/myb/evaluate-symbol'], async (req
     const universe = await getUniverseCached().catch(() => []);
     const uStock = universe.find((s: any) => String(s.ticker || '').toUpperCase() === sym);
     if (isMybNonEquityInstrument(sym, uStock)) {
-      await safeDbQuery(() => prisma.multiYearBreakout.deleteMany({ where: { symbol: sym } }), null);
+      await deleteMybRows([sym]);
+      persistMybFallbackRows();
       mybExtendedCache.delete(sym);
       return res.json({
         success: false,
@@ -22348,38 +23145,21 @@ app.post(['/api/myb/evaluate-symbol', '/api/v1/myb/evaluate-symbol'], async (req
 
     const myb = await calculateMyb(sym, min_base_years, breakout_window_days, marketCapCr, sector, { includeCoils: true, include3yRes: true });
     if (myb) {
-      await prisma.multiYearBreakout.upsert({
-        where: { symbol: sym },
-        update: {
-          currentPrice: myb.currentPrice,
-          priorAthPrice: myb.priorAthPrice,
-          priorAthDate: myb.priorAthDate,
-          breakoutDate: myb.breakoutDate,
-          yearsBelowAth: myb.yearsBelowAth,
-          pctAboveAth: myb.pctAboveAth,
-          volumeConfirmation: myb.volumeConfirmation,
-          consolidationRange: myb.consolidationRange,
-          marketCapCr: myb.marketCapCr,
-          sector: myb.sector,
-          rsVsNifty: myb.rsVsNifty,
-          calculatedAt: new Date()
-        },
-        create: {
-          symbol: sym,
-          currentPrice: myb.currentPrice,
-          priorAthPrice: myb.priorAthPrice,
-          priorAthDate: myb.priorAthDate,
-          breakoutDate: myb.breakoutDate,
-          yearsBelowAth: myb.yearsBelowAth,
-          pctAboveAth: myb.pctAboveAth,
-          volumeConfirmation: myb.volumeConfirmation,
-          consolidationRange: myb.consolidationRange,
-          marketCapCr: myb.marketCapCr,
-          sector: myb.sector,
-          rsVsNifty: myb.rsVsNifty,
-          calculatedAt: new Date()
-        }
+      await upsertMybRow(sym, {
+        currentPrice: finiteOrNull(myb.currentPrice) ?? 0,
+        priorAthPrice: finiteOrNull(myb.priorAthPrice),
+        priorAthDate: myb.priorAthDate || null,
+        breakoutDate: myb.breakoutDate || null,
+        yearsBelowAth: finiteOrNull(myb.yearsBelowAth),
+        pctAboveAth: finiteOrNull(myb.pctAboveAth),
+        volumeConfirmation: typeof myb.volumeConfirmation === 'boolean' ? myb.volumeConfirmation : null,
+        consolidationRange: finiteOrNull(myb.consolidationRange),
+        marketCapCr: finiteOrNull(myb.marketCapCr),
+        sector: myb.sector || null,
+        rsVsNifty: finiteOrNull(myb.rsVsNifty),
+        calculatedAt: new Date()
       });
+      persistMybFallbackRows();
       const stageDesc = myb.breakoutType === 'RES_3Y_BREAKOUT'
         ? '3Y Resistance Breakout'
         : (myb.setupStage === 'COILING' ? 'Pre-Breakout Coil (-5% to 0%)' : 'Multi-Year ATH Breakout');
@@ -22525,9 +23305,7 @@ app.post(['/api/myb/ai-analyze', '/api/v1/myb/ai-analyze', '/api/multiyear-break
 
     // If partial data passed, attempt to fetch from DB
     if (!priorAthPrice) {
-      const dbRecord = await prisma.multiYearBreakout.findUnique({
-        where: { symbol: cleanSym }
-      });
+      const dbRecord = await getMybRowBySymbol(cleanSym);
       if (dbRecord) {
         currentPrice = dbRecord.currentPrice;
         priorAthPrice = dbRecord.priorAthPrice;
@@ -24495,10 +25273,11 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
 4) "nlp_category" as a short capitalized string representing category (e.g. "Dividend", "Order Win", "Agreements", "Earnings", "Regulatory", "Credit Rating", "Acquisition", "Personnel Change", "Other").
 5) "summary" as a short 1-sentence factual summary based ONLY on the explicit headline text. CRITICAL: If the headline is generic (such as bare "Credit Rating", "General Updates", or "Outcome of Board Meeting") and does not explicitly state an upgrade, downgrade, or financial result, do NOT invent or guess an upgrade/positive outcome — set sentiment=0, catalyst_score=0.50, and write a neutral factual summary.`;
                             const r = await callNvidiaNimWithRetry(openai, {
-                                model: 'meta/llama-3.2-11b-vision-instruct',
+                                model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
                                 messages: [{role: 'user', content: p}],
-                                response_format: { type: "json_object" }
-                            });
+                                response_format: { type: "json_object" },
+                                chat_template_kwargs: { enable_thinking: false },
+                            } as any);
                             const txt = r.choices[0]?.message?.content;
                             if (txt) {
                                 const parsed = cleanAndParseJson(txt);
@@ -25319,10 +26098,11 @@ STRICT ACCURACY RULES:
                 baseURL: 'https://integrate.api.nvidia.com/v1',
               });
               const r = await callNvidiaNimWithRetry(openai, {
-                model: 'meta/llama-3.2-11b-vision-instruct',
+                model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
                 messages: [{role: 'user', content: p}],
-                max_tokens: 250
-              }, 1, 300, 8000, false);
+                max_tokens: 250,
+                chat_template_kwargs: { enable_thinking: false },
+              } as any, 1, 300, 8000, false);
               const msg = r.choices[0]?.message;
               txt = msg?.content || "";
               raw_reasoning = (msg as any)?.reasoning_content || (msg as any)?.reasoning || (msg as any)?.thought || "";
@@ -28201,13 +28981,14 @@ async function enrichBullSnortRowsWithCrossEngine(rows: any[]): Promise<{ rows: 
         )
       : Promise.resolve([]),
     syms.length > 0
-      ? safeDbQuery(
-          () =>
-            prisma.multiYearBreakout.findMany({
-              where: { symbol: { in: syms } },
-              select: { symbol: true, yearsBelowAth: true, pctAboveAth: true, priorAthPrice: true, breakoutDate: true }
-            }),
-          []
+      ? getMybRowsForSymbols(syms).then(rows =>
+          rows.map((r: any) => ({
+            symbol: r.symbol,
+            yearsBelowAth: r.yearsBelowAth,
+            pctAboveAth: r.pctAboveAth,
+            priorAthPrice: r.priorAthPrice,
+            breakoutDate: r.breakoutDate
+          }))
         )
       : Promise.resolve([])
   ]);
@@ -30299,7 +31080,7 @@ app.get(['/api/v1/stage-analysis', '/api/stage-analysis'], async (req, res) => {
         orderBy: { date: 'desc' },
         take: 2500
       }), []),
-      safeDbQuery(() => prisma.multiYearBreakout.findMany(), [])
+      getMybRowsFromStore(false)
     ]);
 
     const nifty50Set = new Set<string>(constituents.nifty50 || []);

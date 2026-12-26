@@ -831,6 +831,38 @@
     color: var(--myb-text);
 }
 
+#view-myb .myb2-status-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#view-myb .myb2-sort-date-btn {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--myb-border);
+    background: var(--myb-bg);
+    color: var(--myb-text-sec);
+    font-family: var(--myb-font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+#view-myb .myb2-sort-date-btn:hover {
+    border-color: var(--myb-accent);
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-sort-date-btn.active {
+    border-color: var(--myb-accent);
+    background: var(--myb-surface-hover);
+    color: var(--myb-accent);
+}
+
 #view-myb .myb2-kbd-hint {
     font-size: 0.69rem;
     color: var(--myb-muted);
@@ -904,6 +936,20 @@
 }
 
 #view-myb .myb2-table thead th.sorted {
+    color: var(--myb-accent);
+}
+
+#view-myb .myb2-table thead .myb2-sort-sub {
+    color: var(--myb-muted);
+    cursor: pointer;
+    transition: color 140ms ease;
+}
+
+#view-myb .myb2-table thead .myb2-sort-sub:hover {
+    color: var(--myb-text);
+}
+
+#view-myb .myb2-table thead .myb2-sort-sub.sorted {
     color: var(--myb-accent);
 }
 

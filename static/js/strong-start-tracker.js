@@ -421,7 +421,7 @@
                             <span class="sst-sym" onclick="event.stopPropagation(); window.openIntradayFullChart && window.openIntradayFullChart('${esc(p.symbol)}')" title="Click to open chart for ${esc(p.symbol)}">${esc(p.symbol)}</span>
                             <span class="sst-src ${srcCls}" title="${p.source === 'live_15m' ? 'Exact live 15m opening capture' : 'Backfilled EOD proxy from DailyBar'}">${srcLabel}</span>
                         </div>
-                        <div class="sst-sec">${esc(p.sector || 'NSE Equity')}</div>
+                        <div class="sst-sec">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(p.symbol, { fallbackSector: p.sector || 'NSE Equity' }) : esc(p.sector || 'NSE Equity')}</div>
                     </td>
                     <td class="sst-mono">
                         <div class="sst-primary-num">${fmtPx(p.entryPrice)}</div>
@@ -482,7 +482,8 @@
                 <span class="idp-insp-symbol">${esc(pick.symbol)}</span>
                 <span class="sst-status-txt ${st.cls}">${st.dot} ${st.label}</span>
             </div>
-            <div class="idp-insp-meta">${esc(pick.companyName || pick.symbol)} · ${esc(pick.sector || 'NSE Equity')} · ${pick.source === 'live_15m' ? 'Live 15m' : 'EOD Proxy'}</div>
+            <div class="idp-insp-meta">${esc(pick.companyName || pick.symbol)} · ${pick.source === 'live_15m' ? 'Live 15m' : 'EOD Proxy'}</div>
+            <div style="margin-top:2px;">${window.StockTaxonomy ? window.StockTaxonomy.renderBreadcrumb(pick.symbol, { fallbackSector: pick.sector || 'NSE Equity' }) : esc(pick.sector || 'NSE Equity')}</div>
         `;
 
         const dist = state.summary?.peakDayDistribution || { d1_2: 0, d3_5: 0, d6_10: 0 };

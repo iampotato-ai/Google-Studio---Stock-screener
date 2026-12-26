@@ -368,53 +368,95 @@ export async function getNifty50Return(): Promise<number> {
   return 0.0; // Fallback 0% return
 }
 
+interface MybQuoteFetchResult {
+  quotes: any[];
+  failed: boolean;
+  status?: number;
+  error?: string;
+}
+
+const YF_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  'Accept': 'application/json, text/plain, */*',
+  'Accept-Language': 'en-US,en;q=0.9'
+};
+
 /**
- * Fetches historical price quotes for a symbol over a 25-year horizon with split-adjusted OHLCV
+ * Fetches historical price quotes for a symbol over a 25-year horizon with split-adjusted OHLCV.
+ * Tries query2 -> query1 (with timeout & 429/5xx backoff) -> yahoo-finance2 fallback.
  */
-async function fetchQuotes(yfSymbol: string): Promise<any[]> {
-  try {
-    const res = await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${yfSymbol}?range=25y&interval=1d&events=splits`, {
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }
-    });
-    if (res.ok) {
+async function fetchQuotesDetailed(yfSymbol: string): Promise<MybQuoteFetchResult> {
+  const hosts = ['query2.finance.yahoo.com', 'query1.finance.yahoo.com'];
+  let lastStatus: number | undefined;
+  let lastError: string | undefined;
+
+  for (let attempt = 0; attempt < hosts.length; attempt++) {
+    const host = hosts[attempt];
+    try {
+      const res = await fetch(`https://${host}/v8/finance/chart/${encodeURIComponent(yfSymbol)}?range=25y&interval=1d&events=splits`, {
+        headers: YF_HEADERS,
+        signal: AbortSignal.timeout(10000)
+      });
+      lastStatus = res.status;
+
+      if (res.status === 404) {
+        return { quotes: [], failed: false, status: 404 };
+      }
+
+      if (res.status === 429 || res.status >= 500) {
+        lastError = `Yahoo HTTP ${res.status} (${host})`;
+        await new Promise(r => setTimeout(r, 450 * (attempt + 1)));
+        continue;
+      }
+
+      if (!res.ok) {
+        lastError = `Yahoo HTTP ${res.status} (${host})`;
+        continue;
+      }
+
       const json = await res.json();
       const result = json?.chart?.result?.[0];
-      if (result) {
-        const instType = String(result?.meta?.instrumentType || '').toUpperCase();
-        if (instType && instType !== 'EQUITY') {
-          return [];
-        }
-        const timestamps = result.timestamp || [];
-        const quote = result.indicators?.quote?.[0] || {};
-        const adjCloseArr = result.indicators?.adjclose?.[0]?.adjclose || [];
-        const opens = quote.open || [];
-        const highs = quote.high || [];
-        const lows = quote.low || [];
-        const closes = quote.close || [];
-        const volumes = quote.volume || [];
-        const quotes: any[] = [];
-        for (let i = 0; i < timestamps.length; i++) {
-          const rawClose = closes[i];
-          if (rawClose !== null && rawClose !== undefined && rawClose > 0) {
-            quotes.push({
-              date: new Date(timestamps[i] * 1000).toISOString().split('T')[0],
-              time: timestamps[i] * 1000,
-              open: opens[i] || rawClose,
-              high: highs[i] || rawClose,
-              low: lows[i] || rawClose,
-              close: rawClose,
-              adjClose: adjCloseArr[i] || rawClose,
-              volume: volumes[i] || 0
-            });
-          }
-        }
-        if (quotes.length > 0) return quotes;
+      if (!result) {
+        return { quotes: [], failed: false, status: res.status };
       }
+
+      const instType = String(result?.meta?.instrumentType || '').toUpperCase();
+      if (instType && instType !== 'EQUITY') {
+        return { quotes: [], failed: false, status: res.status };
+      }
+
+      const timestamps = result.timestamp || [];
+      const quote = result.indicators?.quote?.[0] || {};
+      const adjCloseArr = result.indicators?.adjclose?.[0]?.adjclose || [];
+      const opens = quote.open || [];
+      const highs = quote.high || [];
+      const lows = quote.low || [];
+      const closes = quote.close || [];
+      const volumes = quote.volume || [];
+      const quotes: any[] = [];
+      for (let i = 0; i < timestamps.length; i++) {
+        const rawClose = closes[i];
+        if (rawClose !== null && rawClose !== undefined && rawClose > 0) {
+          quotes.push({
+            date: new Date(timestamps[i] * 1000).toISOString().split('T')[0],
+            time: timestamps[i] * 1000,
+            open: opens[i] || rawClose,
+            high: highs[i] || rawClose,
+            low: lows[i] || rawClose,
+            close: rawClose,
+            adjClose: adjCloseArr[i] || rawClose,
+            volume: volumes[i] || 0
+          });
+        }
+      }
+      return { quotes, failed: false, status: res.status };
+    } catch (e: any) {
+      lastError = String(e?.message || e || 'Network error');
+      await new Promise(r => setTimeout(r, 250 * (attempt + 1)));
     }
-  } catch (e) {
-    // Fallback to yahoo-finance2 library
   }
 
+  // 3rd fallback: yahoo-finance2 library
   try {
     const startDate = new Date();
     startDate.setFullYear(startDate.getFullYear() - 25);
@@ -422,8 +464,8 @@ async function fetchQuotes(yfSymbol: string): Promise<any[]> {
       period1: startDate.toISOString().split('T')[0],
       interval: '1d'
     }, { validateResult: false });
-    
-    return (chartResult.quotes || [])
+
+    const quotes = (chartResult.quotes || [])
       .filter((q: any) => q && q.close !== null && q.close > 0)
       .map((q: any) => ({
         date: new Date(q.date).toISOString().split('T')[0],
@@ -435,8 +477,14 @@ async function fetchQuotes(yfSymbol: string): Promise<any[]> {
         adjClose: q.adjclose || q.close,
         volume: q.volume || 0
       }));
-  } catch (e) {
-    return [];
+    return { quotes, failed: false, status: 200 };
+  } catch (e: any) {
+    return {
+      quotes: [],
+      failed: true,
+      status: lastStatus,
+      error: lastError || String(e?.message || e || 'All Yahoo chart sources failed')
+    };
   }
 }
 
@@ -455,7 +503,11 @@ export async function calculateMyb(
   breakoutWindowDays: number = 90,
   marketCapCr?: number,
   sector?: string,
-  options?: { includeCoils?: boolean; include3yRes?: boolean }
+  options?: {
+    includeCoils?: boolean;
+    include3yRes?: boolean;
+    meta?: { fetchFailed?: boolean; fetchStatus?: number; fetchError?: string };
+  }
 ): Promise<MybResult | null> {
   loadMybExtendedCache();
   const cleanSymbol = symbol.replace('.NS', '').trim().toUpperCase();
@@ -465,7 +517,13 @@ export async function calculateMyb(
   const include3yRes = options?.include3yRes !== false;
   
   try {
-    const quotes = await fetchQuotes(yfSymbol);
+    const fetchRes = await fetchQuotesDetailed(yfSymbol);
+    if (options?.meta) {
+      options.meta.fetchFailed = fetchRes.failed;
+      options.meta.fetchStatus = fetchRes.status;
+      options.meta.fetchError = fetchRes.error;
+    }
+    const quotes = fetchRes.quotes;
     if (!quotes || quotes.length < Math.floor(240 * Math.min(minBaseYears, 2))) return null;
     
     const n = quotes.length;

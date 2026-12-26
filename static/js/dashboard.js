@@ -459,7 +459,7 @@
 
       const thesisLine = item.thesis
         ? `<span class="dc-sym-thesis" data-tip-title="${sym} Signal Thesis" data-tip-meaning="${esc(item.thesis)}">${esc(item.thesis)}</span>`
-        : `<span class="dc-sym-sub">${esc(item.sector || 'NSE Equity')}${item.rrgQuadrant && !item.engines?.rrgLeading ? ` · ${esc(item.rrgQuadrant)}` : ''}</span>`;
+        : `<span class="dc-sym-sub">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(sym, { fallbackSector: item.sector || 'NSE Equity' }) : esc(item.sector || 'NSE Equity')}${item.rrgQuadrant && !item.engines?.rrgLeading ? ` · ${esc(item.rrgQuadrant)}` : ''}</span>`;
 
       const aiGradeCls = (grade) => {
         if (grade === 'A+') return 'is-aplus';
@@ -594,13 +594,17 @@
       if (w.isBullSnort) tags.push('<span class="dc-eng-bs">Bull Snort</span>');
       if (w.rrgQuadrant) tags.push(`<span>${esc(w.rrgQuadrant)}</span>`);
       if (w.latestCatalyst && w.newsImpactScore >= 52) tags.push(`<span>${esc(w.latestCatalyst)}</span>`);
-      const metaStr = tags.length > 0 ? tags.join(' · ') : esc(w.sector || 'NSE Equity');
+      const taxHtml = window.StockTaxonomy
+        ? window.StockTaxonomy.renderInline(w.symbol, { block: true, fallbackSector: w.sector || '' })
+        : (w.sector ? `<span class="ms-tax-block"><span class="ms-tax-sector">${esc(w.sector)}</span></span>` : '');
+      const metaStr = tags.length > 0 ? tags.join(' · ') : '';
 
       return `
-        <div class="dc-wl-row" onclick="window.dashboardCommand.openTradePlan('${sym}')" title="Open Trade Plan Drawer for ${sym}">
+        <div class="dc-wl-row" data-tax-symbol="${sym}" onclick="window.dashboardCommand.openTradePlan('${sym}')" title="Open Trade Plan Drawer for ${sym}">
           <div class="dc-wl-left">
             <span class="dc-wl-sym">${sym}${window.NseRisk ? window.NseRisk.renderInlineTags(sym, { maxTags: 1, showMtf: false }) : ''}</span>
-            <span class="dc-wl-meta">${metaStr}</span>
+            ${taxHtml}
+            ${metaStr ? `<span class="dc-wl-meta">${metaStr}</span>` : ''}
           </div>
           <div class="dc-wl-right">
             <span class="dc-wl-price">${w.close != null ? `₹${fmtPrice(w.close)}` : '--'}</span>
@@ -1397,6 +1401,19 @@
     }
   }
 
+  async function hydrateFastMarketRegime() {
+    try {
+      const res = await fetch('/api/breadth-latest');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json && json.data && typeof window.hydrateMarketRegimeFromApi === 'function') {
+        window.hydrateMarketRegimeFromApi(json.data);
+      }
+    } catch (e) {
+      // Non-fatal: full /api/scan will populate Market Regime shortly after
+    }
+  }
+
   function init() {
     bindEvents();
     if (window.SmartWatchlist && typeof window.SmartWatchlist.registerContextProvider === 'function') {
@@ -1414,6 +1431,7 @@
         };
       });
     }
+    hydrateFastMarketRegime();
     loadCommandCenter(false);
     startLiveBenchmarkPolling();
 
@@ -1442,8 +1460,12 @@
     addWatchlist,
   };
   window.initDashboardCommandCenter = () => {
+    hydrateFastMarketRegime();
+    const wasLoaded = state.loaded;
     loadCommandCenter(false);
-    loadLiveBenchmarks(false);
+    if (wasLoaded) {
+      loadLiveBenchmarks(false);
+    }
     startLiveBenchmarkPolling();
   };
 

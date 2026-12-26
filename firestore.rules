@@ -170,6 +170,80 @@ service cloud.firestore {
              (!('text' in data) || (data.text is string && data.text.size() <= 512));
     }
 
+    function isValidSectorThemeBrief(data, userId, briefId) {
+      return data.keys().hasAll([
+               'userId', 'briefId', 'sector', 'benchmark', 'timeframe', 'quadrant',
+               'headline', 'rotationThesis', 'policyTailwinds', 'marginCommodityDrivers',
+               'demandTrends', 'keyRisks', 'constituentWinners', 'sources',
+               'generatedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'briefId', 'sector', 'benchmark', 'timeframe', 'quadrant',
+               'rsRatio', 'rsMomentum', 'headline', 'rotationThesis',
+               'policyTailwinds', 'marginCommodityDrivers', 'demandTrends', 'keyRisks',
+               'constituentWinners', 'sources', 'chartSnapshot', 'conviction',
+               'synthesisProvider', 'synthesisModel', 'groundingModel',
+               'generatedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.briefId is string &&
+             data.briefId == briefId &&
+             isValidId(data.briefId) &&
+             data.sector is string &&
+             data.sector.size() > 0 &&
+             data.sector.size() <= 64 &&
+             data.benchmark is string &&
+             data.benchmark.size() > 0 &&
+             data.benchmark.size() <= 32 &&
+             data.timeframe is string &&
+             (data.timeframe == 'weekly' || data.timeframe == 'daily') &&
+             data.quadrant is string &&
+             (data.quadrant == 'Leading' || data.quadrant == 'Improving' || data.quadrant == 'Weakening' || data.quadrant == 'Lagging') &&
+             (!('rsRatio' in data) || data.rsRatio is number) &&
+             (!('rsMomentum' in data) || data.rsMomentum is number) &&
+             data.headline is string &&
+             data.headline.size() > 0 &&
+             data.headline.size() <= 220 &&
+             data.rotationThesis is string &&
+             data.rotationThesis.size() <= 2400 &&
+             data.policyTailwinds is list &&
+             data.policyTailwinds.size() <= 6 &&
+             (data.policyTailwinds.size() == 0 || data.policyTailwinds[0] is map) &&
+             data.marginCommodityDrivers is list &&
+             data.marginCommodityDrivers.size() <= 6 &&
+             (data.marginCommodityDrivers.size() == 0 || data.marginCommodityDrivers[0] is map) &&
+             data.demandTrends is list &&
+             data.demandTrends.size() <= 6 &&
+             (data.demandTrends.size() == 0 || data.demandTrends[0] is map) &&
+             data.keyRisks is list &&
+             data.keyRisks.size() <= 5 &&
+             (data.keyRisks.size() == 0 || data.keyRisks[0] is map) &&
+             data.constituentWinners is list &&
+             data.constituentWinners.size() <= 8 &&
+             (data.constituentWinners.size() == 0 || data.constituentWinners[0] is map) &&
+             data.sources is list &&
+             data.sources.size() <= 15 &&
+             (data.sources.size() == 0 || data.sources[0] is map) &&
+             (!('chartSnapshot' in data) || data.chartSnapshot is map) &&
+             (!('conviction' in data) || data.conviction is map) &&
+             (!('synthesisProvider' in data) || (data.synthesisProvider is string && data.synthesisProvider.size() <= 32)) &&
+             (!('synthesisModel' in data) || (data.synthesisModel is string && data.synthesisModel.size() <= 80)) &&
+             (!('groundingModel' in data) || (data.groundingModel is string && data.groundingModel.size() <= 80)) &&
+             data.generatedAt is string &&
+             data.generatedAt.size() > 0 &&
+             data.generatedAt.size() <= 64 &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64;
+    }
+
     // User Profile Document
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -270,6 +344,33 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['symbol', 'timeframe', 'type', 'points', 'style', 'text', 'updatedAt']);
         allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId) && isValidId(drawingId);
+      }
+
+      // Saved RRG Sector Rotation Theme Briefs Subcollection
+      match /sectorThemeBriefs/{briefId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(briefId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(briefId) &&
+                         isValidSectorThemeBrief(incoming(), userId, briefId);
+        allow update: if isOwner(userId) &&
+                         isVerifiedUser() &&
+                         isValidId(userId) &&
+                         isValidId(briefId) &&
+                         isValidSectorThemeBrief(incoming(), userId, briefId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().briefId == existing().briefId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'quadrant', 'rsRatio', 'rsMomentum', 'headline', 'rotationThesis',
+                           'policyTailwinds', 'marginCommodityDrivers', 'demandTrends', 'keyRisks',
+                           'constituentWinners', 'sources', 'chartSnapshot', 'conviction',
+                           'synthesisProvider', 'synthesisModel', 'groundingModel',
+                           'generatedAt', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(userId) && isValidId(briefId);
       }
     }
   }

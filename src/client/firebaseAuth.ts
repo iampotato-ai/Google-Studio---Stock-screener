@@ -18,6 +18,7 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -1021,10 +1022,209 @@ function bootFirebaseAuth(): void {
   });
 }
 
+function sanitizeBriefBulletList(raw: unknown, maxItems: number): Array<Record<string, any>> {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, maxItems).map((item: any) => {
+    if (typeof item === 'string') {
+      return { point: truncateStr(item.trim(), 320), citationIndices: [] };
+    }
+    const cites = Array.isArray(item?.citationIndices)
+      ? item.citationIndices.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && n >= 1 && n <= 15).slice(0, 4)
+      : [];
+    return {
+      title: truncateStr(String(item?.title || '').trim(), 96),
+      detail: truncateStr(String(item?.detail || item?.point || '').trim(), 360),
+      impact: truncateStr(String(item?.impact || '').trim(), 48),
+      citationIndices: cites,
+    };
+  }).filter(x => (x.detail || x.point || x.title));
+}
+
+function sanitizeBriefSources(raw: unknown): Array<{ title: string; url: string; domain: string; index: number }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ title: string; url: string; domain: string; index: number }> = [];
+  for (const s of raw) {
+    if (out.length >= 15) break;
+    const url = String(s?.url || '').trim();
+    if (!/^https?:\/\//i.test(url)) continue;
+    let domain = String(s?.domain || '').trim();
+    if (!domain) {
+      try { domain = new URL(url).hostname.replace(/^www\./, ''); } catch { domain = 'web'; }
+    }
+    out.push({
+      index: Number(s?.index) || out.length + 1,
+      title: truncateStr(String(s?.title || domain).trim(), 140),
+      url: truncateStr(url, 600),
+      domain: truncateStr(domain, 80),
+    });
+  }
+  return out;
+}
+
+function sanitizeBriefConstituents(raw: unknown): Array<Record<string, any>> {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 8).map((c: any) => ({
+    symbol: cleanTicker(c?.symbol || ''),
+    name: truncateStr(String(c?.name || c?.symbol || '').trim(), 80),
+    rsScore: Number.isFinite(Number(c?.rsScore)) ? Number(Number(c.rsScore).toFixed(1)) : null,
+    perf1m: Number.isFinite(Number(c?.perf1m)) ? Number(Number(c.perf1m).toFixed(1)) : null,
+    perf3m: Number.isFinite(Number(c?.perf3m)) ? Number(Number(c.perf3m).toFixed(1)) : null,
+    salesYoy: Number.isFinite(Number(c?.salesYoy)) ? Number(Number(c.salesYoy).toFixed(1)) : null,
+    profitYoy: Number.isFinite(Number(c?.profitYoy)) ? Number(Number(c.profitYoy).toFixed(1)) : null,
+    quadrant: truncateStr(String(c?.quadrant || ''), 24),
+  })).filter(c => Boolean(c.symbol));
+}
+
+async function listSectorThemeBriefs(sector?: string): Promise<Array<Record<string, any>>> {
+  if (!currentUser?.uid) return [];
+  const uid = currentUser.uid;
+  const colPath = `users/${uid}/sectorThemeBriefs`;
+  try {
+    const constraints: any[] = [
+      where('userId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(sector ? 12 : 24),
+    ];
+    if (sector) {
+      constraints.unshift(where('sector', '==', truncateStr(String(sector).trim(), 64)));
+    }
+    const q = query(collection(db, colPath), ...constraints);
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ ...d.data(), briefId: d.id }));
+  } catch (error) {
+    // Fallback without composite index if sector filter + orderBy needs one
+    if (sector) {
+      try {
+        const qFallback = query(
+          collection(db, colPath),
+          where('userId', '==', uid),
+          limit(40)
+        );
+        const snap2 = await getDocs(qFallback);
+        const want = String(sector).trim().toLowerCase();
+        return snap2.docs
+          .map((d) => ({ ...d.data(), briefId: d.id }))
+          .filter((item: any) => String(item.sector || '').trim().toLowerCase() === want)
+          .sort((a: any, b: any) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+          .slice(0, 12);
+      } catch (err2) {
+        handleFirestoreError(err2, OperationType.LIST, colPath);
+      }
+    }
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+async function saveSectorThemeBrief(brief: Record<string, any>): Promise<Record<string, any> | null> {
+  if (!currentUser?.uid) return null;
+  const uid = currentUser.uid;
+  const nowIso = new Date().toISOString();
+  const safeSectorSlug = sanitizeDocId(String(brief?.sector || 'sector').toLowerCase()).slice(0, 32) || 'sector';
+  const briefId = sanitizeDocId(String(brief?.briefId || `tb_${safeSectorSlug}_${Date.now()}`));
+  const docPath = `users/${uid}/sectorThemeBriefs/${briefId}`;
+
+  const allowedQuads = new Set(['Leading', 'Improving', 'Weakening', 'Lagging']);
+  const rawQuad = String(brief?.quadrant || 'Improving');
+  const quadrant = allowedQuads.has(rawQuad) ? rawQuad : 'Improving';
+  const timeframe = String(brief?.timeframe || 'weekly') === 'daily' ? 'daily' : 'weekly';
+
+  const payload: Record<string, any> = {
+    userId: uid,
+    briefId,
+    sector: truncateStr(String(brief?.sector || '').trim() || 'Sector', 64),
+    benchmark: truncateStr(String(brief?.benchmark || 'nifty_50').trim() || 'nifty_50', 32),
+    timeframe,
+    quadrant,
+    headline: truncateStr(String(brief?.headline || `${brief?.sector || 'Sector'} Rotation Brief`).trim(), 220),
+    rotationThesis: truncateStr(String(brief?.rotationThesis || '').trim(), 2400),
+    policyTailwinds: sanitizeBriefBulletList(brief?.policyTailwinds, 6),
+    marginCommodityDrivers: sanitizeBriefBulletList(brief?.marginCommodityDrivers, 6),
+    demandTrends: sanitizeBriefBulletList(brief?.demandTrends, 6),
+    keyRisks: sanitizeBriefBulletList(brief?.keyRisks, 5),
+    constituentWinners: sanitizeBriefConstituents(brief?.constituentWinners),
+    sources: sanitizeBriefSources(brief?.sources),
+    generatedAt: truncateStr(String(brief?.generatedAt || nowIso), 64),
+    createdAt: truncateStr(String(brief?.createdAt || nowIso), 64),
+    updatedAt: truncateStr(nowIso, 64),
+  };
+
+  if (Number.isFinite(Number(brief?.rsRatio))) payload.rsRatio = Number(Number(brief.rsRatio).toFixed(2));
+  if (Number.isFinite(Number(brief?.rsMomentum))) payload.rsMomentum = Number(Number(brief.rsMomentum).toFixed(2));
+  if (brief?.synthesisProvider) payload.synthesisProvider = truncateStr(String(brief.synthesisProvider), 32);
+  if (brief?.synthesisModel) payload.synthesisModel = truncateStr(String(brief.synthesisModel), 80);
+  if (brief?.groundingModel) payload.groundingModel = truncateStr(String(brief.groundingModel), 80);
+  if (brief?.conviction && typeof brief.conviction === 'object' && !Array.isArray(brief.conviction)) {
+    payload.conviction = {
+      grade: truncateStr(String(brief.conviction.grade || ''), 32),
+      model: truncateStr(String(brief.conviction.model || ''), 80),
+      tailwindStrength: Number.isFinite(Number(brief.conviction.tailwindStrength)) ? Number(Number(brief.conviction.tailwindStrength).toFixed(4)) : null,
+      durabilityRisk: Number.isFinite(Number(brief.conviction.durabilityRisk)) ? Number(Number(brief.conviction.durabilityRisk).toFixed(4)) : null,
+      themeArchetype: truncateStr(String(brief.conviction.themeArchetype || ''), 64),
+      convictionScore: Number.isFinite(Number(brief.conviction.convictionScore)) ? Number(Number(brief.conviction.convictionScore).toFixed(2)) : null,
+    };
+  }
+  if (brief?.chartSnapshot && typeof brief.chartSnapshot === 'object' && !Array.isArray(brief.chartSnapshot)) {
+    const trail = Array.isArray(brief.chartSnapshot.trail)
+      ? brief.chartSnapshot.trail.slice(-16).map((p: any) => ({
+          label: truncateStr(String(p?.label || ''), 24),
+          rs: Number.isFinite(Number(p?.rs)) ? Number(Number(p.rs).toFixed(2)) : 100,
+          mom: Number.isFinite(Number(p?.mom)) ? Number(Number(p.mom).toFixed(2)) : 0,
+          quadrant: truncateStr(String(p?.quadrant || ''), 20),
+        }))
+      : [];
+    const scatter = Array.isArray(brief.chartSnapshot.scatter)
+      ? brief.chartSnapshot.scatter.slice(0, 20).map((p: any) => ({
+          symbol: cleanTicker(p?.symbol || ''),
+          rs: Number.isFinite(Number(p?.rs)) ? Number(Number(p.rs).toFixed(1)) : 0,
+          yoy: Number.isFinite(Number(p?.yoy)) ? Number(Number(p.yoy).toFixed(1)) : 0,
+          perf1m: Number.isFinite(Number(p?.perf1m)) ? Number(Number(p.perf1m).toFixed(1)) : 0,
+        })).filter((p: any) => Boolean(p.symbol))
+      : [];
+    payload.chartSnapshot = {
+      trail,
+      scatter,
+      breadth: brief.chartSnapshot.breadth && typeof brief.chartSnapshot.breadth === 'object'
+        ? {
+            salesMedianYoy: Number.isFinite(Number(brief.chartSnapshot.breadth.salesMedianYoy)) ? Number(Number(brief.chartSnapshot.breadth.salesMedianYoy).toFixed(1)) : null,
+            profitMedianYoy: Number.isFinite(Number(brief.chartSnapshot.breadth.profitMedianYoy)) ? Number(Number(brief.chartSnapshot.breadth.profitMedianYoy).toFixed(1)) : null,
+            marketSalesYoy: Number.isFinite(Number(brief.chartSnapshot.breadth.marketSalesYoy)) ? Number(Number(brief.chartSnapshot.breadth.marketSalesYoy).toFixed(1)) : null,
+            marketProfitYoy: Number.isFinite(Number(brief.chartSnapshot.breadth.marketProfitYoy)) ? Number(Number(brief.chartSnapshot.breadth.marketProfitYoy).toFixed(1)) : null,
+            profitUpPct: Number.isFinite(Number(brief.chartSnapshot.breadth.profitUpPct)) ? Number(Number(brief.chartSnapshot.breadth.profitUpPct).toFixed(1)) : null,
+            quarterLabel: truncateStr(String(brief.chartSnapshot.breadth.quarterLabel || ''), 32),
+          }
+        : null,
+    };
+  }
+
+  try {
+    await setDoc(doc(db, docPath), payload);
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, docPath);
+  }
+}
+
+async function deleteSectorThemeBrief(briefId: string): Promise<boolean> {
+  if (!currentUser?.uid) return false;
+  const uid = currentUser.uid;
+  const cleanId = sanitizeDocId(briefId);
+  if (!cleanId) return false;
+  const docPath = `users/${uid}/sectorThemeBriefs/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, docPath));
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
 const winAny = window as any;
 winAny.signInWithGoogle = signInWithGoogle;
 winAny.signOutFirebase = signOutFirebase;
 winAny.syncWatchlistToCloud = syncWatchlistToCloud;
+winAny.listSectorThemeBriefs = listSectorThemeBriefs;
+winAny.saveSectorThemeBrief = saveSectorThemeBrief;
+winAny.deleteSectorThemeBrief = deleteSectorThemeBrief;
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', bootFirebaseAuth);

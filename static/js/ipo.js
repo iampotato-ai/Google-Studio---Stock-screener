@@ -1173,7 +1173,7 @@
                                     <i data-lucide="bookmark-plus" style="width:11px; height:11px;"></i>
                                 </button>
                             </div>
-                            <div class="ipo-sym-sub" title="${escHtml(item.company_name || '')} · ${escHtml(item.sector || '')}">${exchBadge}${escHtml(item.sector || 'General')} · ${item.days_since_listing || 0}d${liqTxt}</div>
+                            <div class="ipo-sym-sub">${exchBadge}${window.StockTaxonomy ? window.StockTaxonomy.renderInline(sym, { fallbackSector: item.sector || 'General' }) : escHtml(item.sector || 'General')} · ${item.days_since_listing || 0}d${liqTxt}</div>
                         </div>
                     </td>
                 `;

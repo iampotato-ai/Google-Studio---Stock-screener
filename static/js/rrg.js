@@ -696,6 +696,27 @@
         ctx.stroke();
       }
 
+      // Fundamentals Quarter-Health Outer Ring (Sector Revenue Overlay)
+      if (
+        !item.isStock &&
+        window.rrgSectorRevenue &&
+        typeof window.rrgSectorRevenue.isOverlayEnabled === 'function' &&
+        window.rrgSectorRevenue.isOverlayEnabled()
+      ) {
+        const revHit = window.rrgSectorRevenue.getSectorOverlayMap?.().get(item.name);
+        if (revHit) {
+          const revColor = window.rrgSectorRevenue.getHealthColor?.(revHit.health) || '#94a3b8';
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([4, 3]);
+          ctx.arc(cur.x, cur.y, nodeR + (isFocused ? 9.5 : 7.5), 0, Math.PI * 2);
+          ctx.strokeStyle = hexWithAlpha(revColor, Math.max(0.45, opacityMult));
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       // Main head node
       ctx.beginPath();
       ctx.arc(cur.x, cur.y, nodeR, 0, Math.PI * 2);
@@ -1077,6 +1098,19 @@
         lines.push({ text: `Rotational Rank #${rh.rank} · ${tag} · Score ${rh.activeScore >= 0 ? '+' : ''}${rh.activeScore}%`, bold: true, color: '#eab308' });
       }
     }
+    if (!item.isStock && window.rrgSectorRevenue && typeof window.rrgSectorRevenue.getSectorOverlayMap === 'function') {
+      const revHit = window.rrgSectorRevenue.getSectorOverlayMap().get(item.name);
+      if (revHit) {
+        const revCol = window.rrgSectorRevenue.getHealthColor?.(revHit.health) || pal.tipBody;
+        const sTxt = revHit.salesMedianYoy !== null ? `${revHit.salesMedianYoy >= 0 ? '+' : ''}${revHit.salesMedianYoy}%` : 'n/a';
+        const pTxt = revHit.profitMedianYoy !== null ? `${revHit.profitMedianYoy >= 0 ? '+' : ''}${revHit.profitMedianYoy}%` : 'n/a';
+        lines.push({
+          text: `${revHit.health} Qtr · Sales ${sTxt} · Profit ${pTxt} · ${Math.round(revHit.profitUpPct || 0)}% up`,
+          bold: window.rrgSectorRevenue.isOverlayEnabled?.() || false,
+          color: revCol
+        });
+      }
+    }
 
     ctx.font = '11px "JetBrains Mono", ui-monospace, monospace';
     let maxW = 0;
@@ -1454,7 +1488,8 @@
     if (actionsEl) {
       if (!item.isStock) {
         actionsEl.innerHTML = `
-          <button type="button" class="rrg-btn-accent" data-rrg-act="drill-sector" data-val="${escapeHtml(item.sector)}">Plot Sector Stocks</button>
+          <button type="button" class="rrg-btn-accent" data-rrg-act="theme-brief" data-val="${escapeHtml(item.sector)}">Theme Brief</button>
+          <button type="button" class="rrg-btn-secondary" data-rrg-act="drill-sector" data-val="${escapeHtml(item.sector)}">Plot Sector Stocks</button>
           <button type="button" class="rrg-btn-secondary" data-rrg-act="open-screener" data-val="${escapeHtml(item.sector)}">In Screener</button>
         `;
       } else {
@@ -1669,8 +1704,10 @@
           ? it.badges.map((b) => `<span class="rrg-sig-tag rrg-sig-${b.toLowerCase()}">${b}</span>`).join(' ')
           : '<span class="rrg-val-muted">—</span>';
 
+        const isTbFeatured = !it.isStock && (it.quadrant === 'Improving' || it.quadrant === 'Leading');
         const actionBtns = !it.isStock
-          ? `<button type="button" class="rrg-row-act-btn" data-rrg-act="drill-sector" data-val="${escapeHtml(it.sector)}">Stocks</button>
+          ? `<button type="button" class="rrg-row-act-btn${isTbFeatured ? ' is-tb-featured' : ''}" data-rrg-act="theme-brief" data-val="${escapeHtml(it.sector)}" title="Open Rotation Theme Brief for ${escapeHtml(it.sector)}">Brief</button>
+             <button type="button" class="rrg-row-act-btn" data-rrg-act="drill-sector" data-val="${escapeHtml(it.sector)}">Stocks</button>
              <button type="button" class="rrg-row-act-btn" data-rrg-act="open-screener" data-val="${escapeHtml(it.sector)}">Screener</button>`
           : `<button type="button" class="rrg-row-act-btn" data-rrg-act="inspect-drawer" data-val="${escapeHtml(it.id)}">Inspect</button>`;
 
@@ -2412,6 +2449,8 @@
       loadMoneyFlowData(false);
     } else if (tabKey === 'rotational') {
       window.rrgRotational?.onTabActivated?.();
+    } else if (tabKey === 'revenue') {
+      window.rrgSectorRevenue?.onTabActivated?.();
     }
   }
 
@@ -2784,7 +2823,17 @@
         e.stopPropagation();
         const act = actBtn.getAttribute('data-rrg-act');
         const val = actBtn.getAttribute('data-val') || '';
-        if (act === 'drill-sector') {
+        if (act === 'theme-brief') {
+          if (typeof window.openRrgThemeBrief === 'function') {
+            const frame = getCurrentFrame();
+            const item = frame?.items?.find((i) => !i.isStock && i.sector === val) || null;
+            window.openRrgThemeBrief(val, {
+              benchmark: state.benchmark,
+              timeframe: state.timeframe,
+              item
+            });
+          }
+        } else if (act === 'drill-sector') {
           drillIntoSectorStocks(val);
         } else if (act === 'open-screener') {
           if (typeof window.navigateToScreenerWithSector === 'function') {

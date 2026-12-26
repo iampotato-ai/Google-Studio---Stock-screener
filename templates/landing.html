@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-astryx-theme="obsidian-pine" data-theme="dark">
+<html lang="en" data-astryx-theme="obsidian" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -89,26 +89,26 @@
       };
       var legacyMap = {
         neutral: 'obsidian',
-        light: 'obsidian-pine',
-        stone: 'obsidian-pine',
-        matcha: 'obsidian-pine',
+        light: 'obsidian',
+        stone: 'obsidian',
+        matcha: 'obsidian',
         gothic: 'silver-noir',
-        emerald: 'obsidian-pine',
-        cobalt: 'obsidian-pine',
+        emerald: 'obsidian',
+        cobalt: 'obsidian',
         copper: 'obsidian',
         indigo: 'silver-noir',
-        'nordic-fjord': 'obsidian-pine',
+        'nordic-fjord': 'obsidian',
         'amber-dusk': 'obsidian'
       };
-      var rawPreset = readStore('astryx-theme') || 'obsidian-pine';
+      var rawPreset = readStore('astryx-theme') || 'obsidian';
       var preset = legacyMap[rawPreset] || rawPreset;
-      if (!['obsidian-pine', 'obsidian', 'silver-noir', 'champagne-slate'].includes(preset)) preset = 'obsidian-pine';
+      if (!['obsidian-pine', 'obsidian', 'silver-noir', 'champagne-slate'].includes(preset)) preset = 'obsidian';
       document.documentElement.setAttribute('data-astryx-theme', preset);
       document.documentElement.setAttribute('data-theme', 'dark');
     })();
   </script>
 </head>
-<body class="landing-page-body" data-astryx-theme="obsidian-pine" data-theme="dark">
+<body class="landing-page-body" data-astryx-theme="obsidian" data-theme="dark">
 
   <!-- Clean 3-Zone Sticky Header -->
   {% include 'components/landing/header.html' %}

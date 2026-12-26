@@ -3080,6 +3080,10 @@
         if (riskSlot) {
             riskSlot.innerHTML = (window.NseRisk && sym) ? window.NseRisk.renderChartHeaderStrip(sym) : '';
         }
+        const taxSlot = document.getElementById('mc-taxonomy-slot');
+        if (taxSlot) {
+            taxSlot.innerHTML = (window.StockTaxonomy && sym) ? window.StockTaxonomy.renderBreadcrumb(sym) : '';
+        }
         const view = document.getElementById('view-charts');
         if (sym && view && view.classList.contains('active')) {
             document.title = `${sym} · MomentumScan`;
@@ -3096,6 +3100,15 @@
 
         document.getElementById('mc-scale-log')?.classList.toggle('active', state.scaleMode === 'log');
         document.getElementById('mc-scale-pct')?.classList.toggle('active', state.scaleMode === 'percent' || state.compareSymbols.length > 0);
+    }
+
+    if (window.StockTaxonomy && typeof window.StockTaxonomy.onReady === 'function') {
+        window.StockTaxonomy.onReady(() => {
+            const taxSlot = document.getElementById('mc-taxonomy-slot');
+            const ap = getActivePane();
+            const sym = ap ? ap.symbol : state.ticker;
+            if (taxSlot && sym) taxSlot.innerHTML = window.StockTaxonomy.renderBreadcrumb(sym);
+        });
     }
 
     if (window.NseRisk && typeof window.NseRisk.onReady === 'function') {

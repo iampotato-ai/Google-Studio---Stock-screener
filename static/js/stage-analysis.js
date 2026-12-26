@@ -408,17 +408,56 @@
     }).join('');
   }
 
+  function ensureStageIndustrySelect() {
+    let sel = document.getElementById('sa-industry-filter');
+    if (sel) return sel;
+    const rightBar = document.querySelector('#view-stage-analysis .sa-table-toolbar-right');
+    const searchWrap = rightBar && rightBar.querySelector('.sa-search-wrap');
+    if (!rightBar) return null;
+    sel = document.createElement('select');
+    sel.id = 'sa-industry-filter';
+    sel.className = 'ms-tax-select';
+    sel.setAttribute('aria-label', 'Filter by TradingView industry');
+    sel.innerHTML = '<option value="ALL">All Industries</option>';
+    if (searchWrap) rightBar.insertBefore(sel, searchWrap);
+    else rightBar.appendChild(sel);
+    sel.addEventListener('change', () => {
+      sel.classList.toggle('has-value', sel.value !== 'ALL');
+      renderAll();
+    });
+    return sel;
+  }
+
   // ── Filterable & Sortable Stage Stock Table ──────────────────────────────
   function renderTable(pool) {
     if (!els.tbody) return;
 
+    const indSel = ensureStageIndustrySelect();
+    let industryFilter = indSel ? (indSel.value || 'ALL') : 'ALL';
+    if (indSel && window.StockTaxonomy) {
+      const secScoped = state.sectorFilter
+        ? pool.filter(st => {
+            const m = window.StockTaxonomy.getMeta(st.s);
+            return ((m && m.r) || st.sec) === state.sectorFilter;
+          })
+        : pool;
+      const counts = window.StockTaxonomy.countRowsByTaxonomy(secScoped, st => st.s, st => st.sec).byIndustry;
+      industryFilter = window.StockTaxonomy.populateIndustrySelect(indSel, state.sectorFilter || 'ALL', industryFilter, {
+        allLabel: 'All Industries',
+        countsByIndustry: counts
+      }) || 'ALL';
+    }
+
     const q = state.searchQuery.trim().toUpperCase();
     const filtered = pool.filter(st => {
-      if (state.sectorFilter && st.sec !== state.sectorFilter) return false;
+      const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(st.s) : null;
+      const effSec = (taxMeta && taxMeta.r) || st.sec;
+      if (state.sectorFilter && effSec !== state.sectorFilter) return false;
+      if (industryFilter !== 'ALL' && (!taxMeta || taxMeta.i !== industryFilter)) return false;
       if (state.stageFilter === 'breakout' && !st.bo) return false;
       if (['1', '2', '3', '4'].includes(state.stageFilter) && String(st.st) !== state.stageFilter) return false;
       if (!matchesConfluence(st)) return false;
-      if (q && !st.s.includes(q) && !st.n.toUpperCase().includes(q) && !st.sec.toUpperCase().includes(q)) return false;
+      if (q && !st.s.includes(q) && !st.n.toUpperCase().includes(q) && !effSec.toUpperCase().includes(q) && !(taxMeta?.i || '').toUpperCase().includes(q)) return false;
       return true;
     });
 
@@ -495,7 +534,7 @@
           <td>
             <div class="sa-cell-stock">
               <span class="sa-cell-sym" title="Open ${escHtml(st.s)} in MomentumCharts (new tab)">${escHtml(st.s)}</span>
-              <span class="sa-cell-sec">${escHtml(st.sec)}</span>
+              <span class="sa-cell-sec">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(st.s, { fallbackSector: st.sec }) : escHtml(st.sec)}</span>
             </div>
           </td>
           <td class="sa-td-right">

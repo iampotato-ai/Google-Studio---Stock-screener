@@ -3,28 +3,44 @@
 // render blank inside sandboxed iframes. This resolves them to the real
 // URL server-side using Google's internal batchexecute endpoint, with caching.
 
+import { assertPublicUrl } from './safeFetch.js';
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const cache = new Map<string, string>(); // gnUrl -> realUrl
 
 export function isGoogleNewsUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.hostname.endsWith('news.google.com') && u.pathname.includes('/articles/');
+    const host = u.hostname.toLowerCase();
+    return u.protocol === 'https:' &&
+      (host === 'news.google.com' || host.endsWith('.news.google.com')) &&
+      u.pathname.includes('/articles/');
   } catch {
     return false;
   }
 }
 
 export async function resolveGoogleNewsUrl(url: string): Promise<string> {
+  if (!isGoogleNewsUrl(url)) throw new Error('Invalid Google News article URL');
   if (cache.has(url)) return cache.get(url)!;
 
-  // 1. Load the article page to obtain the per-article signature + timestamp
-  const pageRes = await fetch(url, {
-    headers: { 'User-Agent': UA },
-    signal: AbortSignal.timeout(15_000),
-    redirect: 'follow',
-  });
-  if (!pageRes.ok) throw new Error(`GN page HTTP ${pageRes.status}`);
+  // 1. Load the article page with safe redirect verification
+  let current = await assertPublicUrl(url);
+  let pageRes: Response | null = null;
+  for (let hop = 0; hop <= 5; hop++) {
+    const res = await fetch(current, {
+      headers: { 'User-Agent': UA },
+      signal: AbortSignal.timeout(15_000),
+      redirect: 'manual',
+    });
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      current = await assertPublicUrl(new URL(res.headers.get('location')!, current));
+      continue;
+    }
+    pageRes = res;
+    break;
+  }
+  if (!pageRes || !pageRes.ok) throw new Error(`GN page HTTP ${pageRes?.status ?? 'redirect'}`);
   const html = await pageRes.text();
 
   const sg = html.match(/data-n-a-sg="([^"]+)"/)?.[1];

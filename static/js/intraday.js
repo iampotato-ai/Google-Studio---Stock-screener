@@ -1476,7 +1476,7 @@
                                 ${idpDirection === 'BOTH' ? `<span style="font-family:var(--idp-mono); font-size:0.59rem; font-weight:700; color:${side === 'SHORT' ? '#f87171' : '#4ade80'};">${side}</span>` : ''}
                                 ${ssTag}${wlTag}${guardTag}${armedDot}
                             </div>
-                            <span class="idp-sym-sub">${escHtml(s.sector || 'NSE Equity')}</span>
+                            <span class="idp-sym-sub">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(s.symbol, { fallbackSector: s.sector || 'NSE Equity' }) : escHtml(s.sector || 'NSE Equity')}</span>
                         </div>
                     </td>
                     <td style="font-family:var(--idp-mono); font-weight:700;">${fmtInr(s.close)}</td>

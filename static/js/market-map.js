@@ -823,13 +823,20 @@
       }
     }
 
+    const taxMeta = (window.StockTaxonomy && typeof window.StockTaxonomy.getMeta === 'function')
+      ? window.StockTaxonomy.getMeta(st.s)
+      : null;
+    const ttSec = (taxMeta && taxMeta.r) ? taxMeta.r : st.sec;
+    const ttInd = (taxMeta && taxMeta.i) ? taxMeta.i : st.ind;
+    const ttOverride = (taxMeta && taxMeta.o) ? `<span class="ms-tax-override-mark" title="${escHtml(taxMeta.n || 'Reclassified')}">*</span>` : '';
+
     return `
       <div class="mm-tt-head">
         <span class="mm-tt-sym">${escHtml(st.s)}</span>
         <span class="mm-tt-price mm-mono">${formatPrice(st.p)}</span>
       </div>
       <div class="mm-tt-name">${escHtml(st.n)}</div>
-      <div class="mm-tt-sec">${escHtml(st.sec)}${st.ind && st.ind !== st.sec ? ` · ${escHtml(st.ind)}` : ''}</div>
+      <div class="mm-tt-sec">${escHtml(ttSec)}${ttInd && ttInd !== ttSec ? ` · ${escHtml(ttInd)}` : ''}${ttOverride}</div>
       <div class="mm-tt-perf-grid">${perfCells}</div>
       <div class="mm-tt-metrics">
         <div class="mm-tt-metric-row"><span class="mm-tt-k">MCap</span><span class="mm-tt-v mm-mono">${formatCrores(st.mc)}</span></div>

@@ -596,6 +596,9 @@
                 reanchorDossierCircuitWithCandles(proState.dossier);
                 proState.dossierCache.set(sym, { ts: Date.now(), dossier: proState.dossier });
             }
+            if (json?.cachedAudit && !proState.aiAuditCache.has(sym)) {
+                proState.aiAuditCache.set(sym, json.cachedAudit);
+            }
             renderAllProSurfaces();
             if (proState.prefs.benchSymbol === 'AUTO' && resolveAutoBenchKey(proState.dossier, proState.activeStockInfo) !== proState.benchResolvedKey) {
                 loadBenchmarkSeries(false);
@@ -1261,7 +1264,7 @@
         }
 
         if (railCount) {
-            const cnt = Number(d.totalCatalystCount || 0);
+            const cnt = Array.isArray(d.quarterlyHighlights) ? d.quarterlyHighlights.length : 0;
             railCount.textContent = cnt > 99 ? '99+' : String(cnt);
             railCount.classList.toggle('hidden', cnt <= 0);
         }
@@ -1358,8 +1361,8 @@
         const wlBtn = document.getElementById('mc-trig-wl-btn');
         const aiBtn = document.getElementById('mc-trig-ai-btn');
         const aiBox = document.getElementById('mc-trig-ai-audit-box');
-        const themeTag = document.getElementById('mc-trig-theme-tag');
-        const themeCard = document.getElementById('mc-trig-active-theme');
+        const aboutCard = document.getElementById('mc-trig-about-card');
+        const callCard = document.getElementById('mc-trig-latest-call-card');
         const feedList = document.getElementById('mc-trig-feed-list');
 
         if (!hdrSym || !feedList) return;
@@ -1377,24 +1380,27 @@
 
         if (proState.dossierLoading && !d) {
             if (cntEl) cntEl.textContent = 'Loading...';
-            if (secLine) secLine.textContent = 'Fetching NSE taxonomy, quarterly delivery & filings...';
+            if (secLine) secLine.textContent = 'Fetching NSE taxonomy & quarterly triggers...';
             if (kpiStrip) kpiStrip.innerHTML = '';
-            if (themeCard) themeCard.innerHTML = '<div class="mc-pro-skel-line w70"></div><div class="mc-pro-skel-line w100"></div>';
+            if (aboutCard) aboutCard.innerHTML = '<div class="mc-pro-skel-line w70"></div><div class="mc-pro-skel-line w100"></div><div class="mc-pro-skel-line w85"></div>';
+            if (callCard) callCard.innerHTML = '<div class="mc-pro-skel-line w60"></div><div class="mc-pro-skel-line w100"></div>';
             feedList.innerHTML = '<div class="mc-pro-skel-line w100"></div><div class="mc-pro-skel-line w85"></div>';
             return;
         }
 
         if (!d) {
-            if (cntEl) cntEl.textContent = '0 catalysts';
+            if (cntEl) cntEl.textContent = '0 triggers';
             if (secLine) secLine.textContent = 'Benchmark index or equity metadata unavailable.';
             if (kpiStrip) kpiStrip.innerHTML = '';
-            if (themeCard) themeCard.innerHTML = '<div class="mc-empty-note">Select an NSE equity symbol to inspect Key Triggers, Active Theme, Management Trust, and Exchange Filings.</div>';
-            feedList.innerHTML = '<div class="mc-empty-note">No exchange filings available for this symbol.</div>';
+            if (aboutCard) aboutCard.innerHTML = '<div class="mc-empty-note">Select an NSE equity symbol to view its company profile.</div>';
+            if (callCard) callCard.innerHTML = '<div class="mc-empty-note">Select an NSE equity symbol to view its latest concall transcript.</div>';
+            feedList.innerHTML = '<div class="mc-empty-note">No quarterly triggers available for this symbol.</div>';
             if (aiBox) aiBox.classList.add('hidden');
             return;
         }
 
-        if (cntEl) cntEl.textContent = `${d.totalCatalystCount} catalysts`;
+        const qCount = Array.isArray(d.quarterlyHighlights) ? d.quarterlyHighlights.length : 0;
+        if (cntEl) cntEl.textContent = `${qCount} ${qCount === 1 ? 'trigger' : 'triggers'}`;
         if (secLine) {
             const parts = [d.symbol, d.sector, d.industry].filter(Boolean);
             secLine.textContent = parts.join(' · ');
@@ -1439,10 +1445,10 @@
                 aiBox.innerHTML = `
                     <div class="mc-trig-ai-loading">
                         <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
-                        <span>Gemini is auditing quarterly delivery, management credibility &amp; exchange filings...</span>
+                        <span>Reading concall &amp; filing PDFs, auditing guidance, credibility &amp; catalysts...</span>
                     </div>
                 `;
-            } else if (proState.aiAuditError) {
+            } else if (proState.aiAuditError && !cachedAudit) {
                 aiBox.classList.remove('hidden');
                 aiBox.innerHTML = `
                     <div class="mc-trig-ai-err">
@@ -1451,7 +1457,26 @@
                     </div>
                 `;
             } else if (cachedAudit) {
+                const errBannerHtml = proState.aiAuditError
+                    ? `<div class="mc-trig-ai-err" style="margin-bottom:8px;"><strong>Refresh deferred</strong><p>${escapeHtml(proState.aiAuditError)} Showing last saved audit.</p></div>`
+                    : '';
                 aiBox.classList.remove('hidden');
+                const providerLabel = cachedAudit.provider === 'nvidia-nim' ? 'NVIDIA NIM' : (cachedAudit.provider === 'gemini' ? 'Gemini' : 'AI');
+                const srcList = Array.isArray(cachedAudit.sources_read) ? cachedAudit.sources_read : [];
+                const totalPages = Number(cachedAudit.total_pages_read || 0);
+                const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
+                const srcLinksHtml = srcList
+                    .filter(s => safeLink(s?.url))
+                    .map(s => `<a class="mc-trig-pdf-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.label || s.quarter || 'PDF')} ↗</a>`)
+                    .join(' · ');
+                const metaParts = [escapeHtml(providerLabel)];
+                if (srcList.length > 0) {
+                    metaParts.push(`${srcList.length} PDF${srcList.length === 1 ? '' : 's'}${totalPages ? ` (${totalPages} pg)` : ''}`);
+                } else {
+                    metaParts.push('Financials &amp; filings only');
+                }
+                const metaLineHtml = `<div class="mc-trig-ai-meta">${metaParts.join(' · ')}${srcLinksHtml ? ` · ${srcLinksHtml}` : ''}</div>`;
+
                 const pvdRows = (cachedAudit.promise_vs_delivery || []).map(p => `
                     <div class="mc-trig-pvd-row">
                         <div class="mc-trig-pvd-top">
@@ -1461,15 +1486,24 @@
                         <div class="mc-trig-pvd-ev">${escapeHtml(p.evidence || p.commitment)}</div>
                     </div>
                 `).join('');
+                const transcriptHtml = (cachedAudit.transcript_highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                const quotesHtml = (cachedAudit.evidence_quotes || []).map(q => {
+                    const cite = [q.source, q.page].filter(Boolean).join(', ');
+                    return `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(q.quote)}&rdquo;${cite ? ` <span class="mc-trig-ai-cite">— ${escapeHtml(cite)}</span>` : ''}</blockquote>`;
+                }).join('');
                 const triggersHtml = (cachedAudit.key_growth_triggers || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
                 const risksHtml = (cachedAudit.key_risks || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
                 aiBox.innerHTML = `
+                    ${errBannerHtml}
                     <div class="mc-trig-ai-hdr">
                         <span class="mc-trig-ai-title">AI Concall &amp; Delivery Audit</span>
                         <span class="mc-trig-ai-verdict">${escapeHtml(cachedAudit.credibility_verdict)}</span>
                     </div>
+                    ${metaLineHtml}
                     <p class="mc-trig-ai-rat">${escapeHtml(cachedAudit.credibility_rationale)}</p>
                     ${pvdRows ? `<div class="mc-trig-pvd-list">${pvdRows}</div>` : ''}
+                    ${transcriptHtml ? `<div class="mc-trig-ai-sub">Transcript &amp; Guidance Highlights</div><ul class="mc-trig-ai-ul">${transcriptHtml}</ul>` : ''}
+                    ${quotesHtml ? `<div class="mc-trig-ai-sub">Cited Evidence</div><div class="mc-trig-ai-quotes">${quotesHtml}</div>` : ''}
                     ${triggersHtml ? `<div class="mc-trig-ai-sub">Growth Catalysts</div><ul class="mc-trig-ai-ul">${triggersHtml}</ul>` : ''}
                     ${risksHtml ? `<div class="mc-trig-ai-sub warn">Watchpoints &amp; Risks</div><ul class="mc-trig-ai-ul">${risksHtml}</ul>` : ''}
                 `;
@@ -1479,18 +1513,135 @@
             }
         }
 
-        // Active Theme Card (upgraded by Gemini AI audit once run)
-        const activeThemeTitle = cachedAudit?.active_theme_label || d.activeTheme?.label || d.theme || d.industry;
-        const activeThemeBody = cachedAudit?.active_story_summary || d.activeTheme?.summary || d.description;
-        if (themeTag) themeTag.textContent = cachedAudit ? 'AI Synthesized Theme' : 'Active Theme';
-        if (themeCard) {
-            themeCard.innerHTML = `
-                <div class="mc-trig-theme-title">${escapeHtml(activeThemeTitle)}</div>
-                <p class="mc-trig-theme-text">${escapeHtml(activeThemeBody)}</p>
+        // Section 1: About the company (matching mockup format)
+        if (aboutCard) {
+            const prof = cachedAudit?.company_profile || d.companyProfile || null;
+            const crumbs = [d.macro, d.industry || d.sector].filter(Boolean);
+            const breadcrumbText = crumbs.length >= 2 && crumbs[0].toLowerCase() !== crumbs[1].toLowerCase()
+                ? `${crumbs[0]} › ${crumbs[1]}`
+                : (crumbs[0] || d.sector || '');
+            const summaryText = prof?.summary || d.description || `${d.companyName || sym} operates in ${d.industry || d.sector || 'NSE equities'}.`;
+            const bulletDefs = [
+                { label: 'Segments', value: prof?.segments },
+                { label: 'Products', value: prof?.products },
+                { label: 'Background', value: prof?.background },
+                { label: 'Markets', value: prof?.markets },
+            ].filter(b => b.value && String(b.value).trim());
+
+            const fullText = String(d.aboutFull || d.description || '').trim();
+            const isExpanded = proState.aboutExpandedSym === sym;
+            const canToggleMore = Boolean(fullText && fullText.length > summaryText.length + 30) || bulletDefs.length > 2;
+            const shownBullets = isExpanded ? bulletDefs : bulletDefs.slice(0, 4);
+
+            const bulletsHtml = shownBullets.length
+                ? `<ul class="mc-about-list">${shownBullets.map(b => `<li><strong>${escapeHtml(b.label)}:</strong> ${escapeHtml(b.value)}</li>`).join('')}</ul>`
+                : '';
+
+            const extraFullHtml = isExpanded && fullText && fullText.length > summaryText.length + 30
+                ? `<p class="mc-about-extra">${escapeHtml(fullText)}</p>`
+                : '';
+
+            aboutCard.innerHTML = `
+                ${breadcrumbText ? `<div class="mc-about-crumb">${escapeHtml(breadcrumbText)}</div>` : ''}
+                <p class="mc-about-summary">${escapeHtml(summaryText)}</p>
+                ${bulletsHtml}
+                ${extraFullHtml}
+                ${canToggleMore ? `<button type="button" class="mc-about-more-btn" id="mc-about-read-more">${isExpanded ? 'Show less' : 'Read more'}</button>` : ''}
             `;
+            aboutCard.querySelector('#mc-about-read-more')?.addEventListener('click', () => {
+                proState.aboutExpandedSym = isExpanded ? null : sym;
+                renderTriggersDrawer();
+            });
         }
 
-        // Combined Chronological Feed: Quarterly Highlights + Exchange Filings
+        // Section 2: Stock's latest call (matching mockup format)
+        if (callCard) {
+            const safeHttp = (u) => {
+                const s = String(u || '').trim();
+                return /^https?:\/\//i.test(s) ? s : '';
+            };
+            const lc = cachedAudit?.latest_call || null;
+            const meta = d.latestCallMeta || {};
+            const quarter = lc?.quarter || meta.quarter || d.latestConcallQuarter || 'Latest';
+            const callDate = lc?.call_date || meta.dateLabel || '';
+            const callUrl = safeHttp(lc?.call_url || meta.callUrl || (d.concallLinks?.[0]?.url || ''));
+            const tone = lc?.tone || (proState.aiAuditLoading ? 'Analyzing' : '');
+            const toneClass = tone ? `tone-${tone.toLowerCase().replace(/[^a-z]+/g, '-')}` : '';
+            const updatedDateStr = d.updatedAt
+                ? new Date(d.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                : '';
+
+            const callLinkHtml = callUrl
+                ? `<a class="mc-call-link" href="${escapeHtml(callUrl)}" target="_blank" rel="noopener noreferrer">Call page →</a>`
+                : '';
+
+            if (lc && lc.summary) {
+                const statusTag = lc.guidance_status
+                    ? `<span class="mc-call-status-tag">${escapeHtml(lc.guidance_status)}</span>`
+                    : '';
+                callCard.innerHTML = `
+                    <div class="mc-call-hdr">
+                        <span class="mc-call-hdr-left">
+                            <span class="mc-call-dot" aria-hidden="true"></span>
+                            <strong>Stock's latest call</strong>
+                            <span class="mc-call-sym">${escapeHtml(sym)}</span>
+                        </span>
+                        <button type="button" class="mc-call-refresh-btn" id="mc-call-analyze-btn" title="Re-read latest concall transcript">↻</button>
+                    </div>
+                    <div class="mc-call-meta-row">
+                        <span class="mc-call-qtr">${escapeHtml(quarter)}</span>
+                        ${callDate ? `<span class="mc-call-date">${escapeHtml(callDate)}</span>` : ''}
+                        ${tone ? `<span class="mc-call-tone ${toneClass}">${escapeHtml(tone)}</span>` : ''}
+                        ${callLinkHtml}
+                    </div>
+                    <div class="mc-call-box">
+                        <p class="mc-call-summary">${escapeHtml(lc.summary)}</p>
+                        <dl class="mc-call-kv">
+                            <dt>Growth drivers</dt>
+                            <dd>${escapeHtml(lc.growth_drivers || 'Not discussed')}</dd>
+                            <dt>Growth</dt>
+                            <dd>${escapeHtml(lc.growth_guidance || 'Not discussed')}${statusTag ? `<div>${statusTag}</div>` : ''}</dd>
+                            <dt>Capacity</dt>
+                            <dd>${escapeHtml(lc.capacity || 'Not discussed')}</dd>
+                            <dt>Order book</dt>
+                            <dd>${escapeHtml(lc.order_book || 'Not discussed')}</dd>
+                        </dl>
+                    </div>
+                    ${updatedDateStr ? `<div class="mc-call-foot">Data ${escapeHtml(updatedDateStr)}</div>` : ''}
+                `;
+            } else {
+                const latestQ = (d.quarterlyHighlights || [])[0] || null;
+                const fallbackSummary = latestQ
+                    ? `${latestQ.detail} Run the transcript reader to extract growth drivers, guidance, capacity, and order book.`
+                    : `Read the latest ${quarter} concall transcript to extract management tone, growth drivers, guidance, capacity, and order book.`;
+                callCard.innerHTML = `
+                    <div class="mc-call-hdr">
+                        <span class="mc-call-hdr-left">
+                            <span class="mc-call-dot" aria-hidden="true"></span>
+                            <strong>Stock's latest call</strong>
+                            <span class="mc-call-sym">${escapeHtml(sym)}</span>
+                        </span>
+                    </div>
+                    <div class="mc-call-meta-row">
+                        <span class="mc-call-qtr">${escapeHtml(quarter)}</span>
+                        ${callDate ? `<span class="mc-call-date">${escapeHtml(callDate)}</span>` : ''}
+                        ${callLinkHtml}
+                    </div>
+                    <div class="mc-call-box">
+                        <p class="mc-call-summary">${escapeHtml(fallbackSummary)}</p>
+                        <button type="button" class="mc-call-analyze-btn" id="mc-call-analyze-btn" ${proState.aiAuditLoading ? 'disabled' : ''}>
+                            ${proState.aiAuditLoading ? 'Reading latest concall PDF...' : 'Analyze latest call'}
+                        </button>
+                    </div>
+                    ${updatedDateStr ? `<div class="mc-call-foot">Data ${escapeHtml(updatedDateStr)}</div>` : ''}
+                `;
+            }
+            callCard.querySelector('#mc-call-analyze-btn')?.addEventListener('click', () => {
+                triggerAiConcallAudit(Boolean(cachedAudit));
+            });
+        }
+
+        // Quarterly Triggers Feed
         const cards = [];
 
         (d.quarterlyHighlights || []).forEach(qh => {
@@ -1505,31 +1656,9 @@
             `);
         });
 
-        (d.filings || []).forEach(f => {
-            const pdfLink = f.pdfUrl
-                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(f.pdfUrl)}" target="_blank" rel="noopener noreferrer">Open Filing PDF ↗</a>`
-                : `<span class="mc-trig-src-muted">${escapeHtml(f.source)}</span>`;
-            cards.push(`
-                <article class="mc-trig-card kind-filing" data-filing-id="${escapeHtml(f.id)}">
-                    <div class="mc-trig-card-top">
-                        <span class="mc-trig-card-title">
-                            <span class="mc-trig-dot-tag tag-${f.markerType.toLowerCase()}">${escapeHtml(f.markerType)}</span>
-                            ${escapeHtml(f.title)}
-                        </span>
-                        <span class="mc-trig-card-date mc-mono">${escapeHtml(f.displayDate || f.date)}</span>
-                    </div>
-                    ${f.summary && f.summary !== f.title ? `<p class="mc-trig-card-body">${escapeHtml(f.summary)}</p>` : ''}
-                    <div class="mc-trig-card-foot">
-                        <span class="mc-trig-cat">${escapeHtml(f.category)}</span>
-                        ${pdfLink}
-                    </div>
-                </article>
-            `);
-        });
-
         feedList.innerHTML = cards.length
             ? cards.join('')
-            : '<div class="mc-empty-note">No recent quarterly highlights or NSE/BSE filings indexed for this symbol yet.</div>';
+            : '<div class="mc-empty-note">No recent quarterly triggers indexed for this symbol yet.</div>';
     }
 
     async function triggerAiConcallAudit(force = false) {
@@ -1916,6 +2045,7 @@
                 proState.activeCandles = [];
                 closeTrustPopover();
                 loadDossierForSymbol(sym, false);
+                if (typeof window.__mcRvCompSetSymbol === 'function') window.__mcRvCompSetSymbol(sym);
             }
             if (!proState.benchCandlesRaw.length && isBenchStripAllowed()) {
                 loadBenchmarkSeries(false);
@@ -1942,6 +2072,7 @@
             if (symChanged || (!proState.dossier && !proState.dossierLoading && proState.dossierInFlightSym !== sym) || (proState.dossier && proState.dossier.symbol !== sym)) {
                 closeTrustPopover();
                 loadDossierForSymbol(sym, false);
+                if (symChanged && typeof window.__mcRvCompSetSymbol === 'function') window.__mcRvCompSetSymbol(sym);
             } else {
                 if (proState.dossier && proState.dossier.symbol === sym) {
                     reanchorDossierCircuitWithCandles(proState.dossier);

@@ -403,6 +403,24 @@
         window.renderSectorMomentumHeatmap();
     };
 
+    function ensureMCSIndustrySelect() {
+        let sel = document.getElementById('mcs-filter-industry');
+        if (sel) return sel;
+        const secSel = document.getElementById('mcs-filter-sector');
+        if (!secSel || !secSel.parentNode) return null;
+        sel = document.createElement('select');
+        sel.id = 'mcs-filter-industry';
+        sel.className = 'ms-tax-select';
+        sel.setAttribute('aria-label', 'TradingView industry filter');
+        sel.innerHTML = '<option value="ALL">All Industries</option>';
+        secSel.parentNode.insertBefore(sel, secSel.nextSibling);
+        sel.addEventListener('change', () => {
+            sel.classList.toggle('has-value', sel.value !== 'ALL');
+            if (typeof window.applyMCSFilters === 'function') window.applyMCSFilters();
+        });
+        return sel;
+    }
+
     // ── Filtering Pipeline ──────────────────────────────────────────────────
     window.getBaseFilteredMCSData = function () {
         const minScoreVal = parseInt(document.getElementById('mcs-filter-min-score')?.value || '0', 10);
@@ -425,11 +443,31 @@
             filtered = filtered.filter(s => screenerTickers.has((s.symbol || '').toUpperCase()));
         }
 
+        const indSel = ensureMCSIndustrySelect();
+        let industryVal = indSel ? (indSel.value || 'ALL') : 'ALL';
+        if (indSel && window.StockTaxonomy) {
+            const scoped = (sectorVal && sectorVal !== 'all')
+                ? mcsData.filter(s => {
+                    const m = window.StockTaxonomy.getMeta(s.symbol);
+                    return ((m && m.r) || s.sector || '').toUpperCase() === String(sectorVal).toUpperCase();
+                })
+                : mcsData;
+            const counts = window.StockTaxonomy.countRowsByTaxonomy(scoped, s => s.symbol, s => s.sector).byIndustry;
+            industryVal = window.StockTaxonomy.populateIndustrySelect(indSel, sectorVal, industryVal, {
+                allLabel: 'All Industries',
+                countsByIndustry: counts
+            }) || 'ALL';
+        }
+
         if (searchQuery) {
-            filtered = filtered.filter(s =>
-                (s.symbol || '').toUpperCase().includes(searchQuery) ||
-                (s.sector || '').toUpperCase().includes(searchQuery)
-            );
+            filtered = filtered.filter(s => {
+                const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(s.symbol) : null;
+                return (
+                    (s.symbol || '').toUpperCase().includes(searchQuery) ||
+                    (s.sector || '').toUpperCase().includes(searchQuery) ||
+                    (taxMeta?.i || '').toUpperCase().includes(searchQuery)
+                );
+            });
         }
 
         if (presetVal === 'rs_blue_dot') {
@@ -491,7 +529,14 @@
         }
 
         if (sectorVal && sectorVal !== 'all') {
-            filtered = filtered.filter(s => (s.sector || '').toUpperCase() === String(sectorVal).toUpperCase());
+            filtered = filtered.filter(s => {
+                const m = window.StockTaxonomy ? window.StockTaxonomy.getMeta(s.symbol) : null;
+                return ((m && m.r) || s.sector || '').toUpperCase() === String(sectorVal).toUpperCase();
+            });
+        }
+
+        if (industryVal && industryVal.toUpperCase() !== 'ALL' && window.StockTaxonomy) {
+            filtered = filtered.filter(s => window.StockTaxonomy.matchesFilter(s.symbol, 'ALL', industryVal, s.sector));
         }
 
         const excludeRisky = window.NseRisk ? window.NseRisk.getExcludeRisky('mcs') : false;
@@ -573,6 +618,7 @@
         setVal('mcs-filter-velocity', 'all');
         setVal('mcs-filter-signal', 'all');
         setVal('mcs-filter-sector', 'all');
+        setVal('mcs-filter-industry', 'ALL');
         setVal('mcs-filter-volume', 'all');
         const lbl = document.getElementById('selected-mcs-volume-filter-label');
         if (lbl) lbl.textContent = 'All Volume';
@@ -869,7 +915,7 @@
                                 <i data-lucide="${s.in_watchlist ? 'bookmark-check' : 'bookmark-plus'}" style="width:12px; height:12px;"></i>
                             </button>
                         </div>
-                        <span class="mcs-sym-sub">${escHtml(s.sector || 'NSE Equity')}${s.is_stale && s.date ? ` <span style="color:#f59e0b; font-family:var(--mcs-mono); font-size:0.62rem;" title="Score calculated on ${escHtml(s.date)} — click Recalc to refresh">· ${escHtml(s.date.slice(5))}</span>` : ''}</span>
+                        <span class="mcs-sym-sub">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(s.symbol, { fallbackSector: s.sector || 'NSE Equity' }) : escHtml(s.sector || 'NSE Equity')}${s.is_stale && s.date ? ` <span style="color:#f59e0b; font-family:var(--mcs-mono); font-size:0.62rem;" title="Score calculated on ${escHtml(s.date)} — click Recalc to refresh">· ${escHtml(s.date.slice(5))}</span>` : ''}</span>
                     </div>
                 </td>
                 <td style="text-align:right; font-family:var(--mcs-mono);">

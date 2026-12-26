@@ -404,8 +404,82 @@
   font-weight: 600;
   color: var(--sp-text-dim);
   white-space: nowrap;
-  margin-right: 4px;
+  margin-right: 2px;
   flex-shrink: 0;
+}
+
+.sp-pb-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid var(--sp-border);
+  background: rgba(148, 163, 184, 0.05);
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+.sp-pb-mode-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--sp-text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.sp-pb-mode-btn:hover {
+  color: var(--sp-text);
+}
+
+.sp-pb-mode-btn.active {
+  background: var(--accent-primary-soft, rgba(245, 158, 11, 0.16));
+  color: var(--sp-text);
+}
+
+.sp-pb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sp-pb-group.hidden {
+  display: none !important;
+}
+
+.sp-pb-week-meta {
+  font-family: var(--sp-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--sp-text-dim);
+  white-space: nowrap;
+  margin-left: 6px;
+  flex-shrink: 0;
+}
+
+.sp-pb-count {
+  font-family: var(--sp-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--sp-text-dim);
+  opacity: 0.9;
+}
+
+.sp-pb-count:empty {
+  display: none;
+}
+
+.sp-playbook-btn.active .sp-pb-count {
+  color: var(--sp-text);
+  opacity: 0.85;
 }
 
 .sp-playbook-btn {

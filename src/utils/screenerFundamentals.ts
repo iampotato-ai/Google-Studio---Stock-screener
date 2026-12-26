@@ -714,7 +714,16 @@ async function fetchScreenerHtml(symbol: string): Promise<string | null> {
           const relUrl = res?.url;
           if (relUrl) {
             const targetUrl = relUrl.startsWith('/') ? `https://www.screener.in${relUrl}` : relUrl;
-            const tResp = await fetch(targetUrl, {
+            let parsedTarget: URL;
+            try {
+              parsedTarget = new URL(targetUrl);
+            } catch {
+              continue;
+            }
+            if (parsedTarget.protocol !== 'https:' || (parsedTarget.hostname !== 'www.screener.in' && parsedTarget.hostname !== 'screener.in')) {
+              continue;
+            }
+            const tResp = await fetch(parsedTarget.toString(), {
               headers: DEFAULT_HEADERS,
               signal: AbortSignal.timeout(3800),
             });

@@ -814,7 +814,7 @@
                             ${volDot}
                             ${window.NseRisk ? window.NseRisk.renderInlineTags(sym, { maxTags: 2 }) : ''}
                         </div>
-                        <span class="bs2-sym-sub">${esc(sectorStr(r.sector) || 'NSE')}${r.mkt_cap_cr ? ' • ' + esc(fmtCr(r.mkt_cap_cr)) : ''}</span>
+                        <span class="bs2-sym-sub">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(sym, { fallbackSector: sectorStr(r.sector) || 'NSE' }) : esc(sectorStr(r.sector) || 'NSE')}${r.mkt_cap_cr ? ' • ' + esc(fmtCr(r.mkt_cap_cr)) : ''}</span>
                     </div>
                 </td>
                 <td class="bs2-num">

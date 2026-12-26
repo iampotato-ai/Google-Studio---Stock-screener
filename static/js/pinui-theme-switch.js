@@ -29,12 +29,12 @@
 
   var LEGACY_THEME_MAP = {
     neutral:        'obsidian',
-    emerald:        'obsidian-pine',
-    matcha:         'obsidian-pine',
-    cobalt:         'obsidian-pine',
-    stone:          'obsidian-pine',
+    emerald:        'obsidian',
+    matcha:         'obsidian',
+    cobalt:         'obsidian',
+    stone:          'obsidian',
     copper:         'obsidian',
-    'nordic-fjord': 'obsidian-pine',
+    'nordic-fjord': 'obsidian',
     'amber-dusk':   'obsidian',
     indigo:         'silver-noir',
     gothic:         'silver-noir',
@@ -43,7 +43,7 @@
 
   function resolveThemeKey(key) {
     var mapped = LEGACY_THEME_MAP[key] || key;
-    return THEME_PALETTES[mapped] ? mapped : 'obsidian-pine';
+    return THEME_PALETTES[mapped] ? mapped : 'obsidian';
   }
 
   function readStore(key, fallback) {
@@ -79,13 +79,13 @@
   }
 
   function getActiveThemeKey() {
-    var k = document.documentElement.getAttribute('data-astryx-theme') || 'obsidian-pine';
+    var k = document.documentElement.getAttribute('data-astryx-theme') || 'obsidian';
     return resolveThemeKey(k);
   }
 
   function getLastDarkPreset() {
-    var d = resolveThemeKey(readStore(LAST_DARK_KEY, 'obsidian-pine'));
-    return (THEME_PALETTES[d] && THEME_PALETTES[d].posture === 'dark') ? d : 'obsidian-pine';
+    var d = resolveThemeKey(readStore(LAST_DARK_KEY, 'obsidian'));
+    return (THEME_PALETTES[d] && THEME_PALETTES[d].posture === 'dark') ? d : 'obsidian';
   }
 
   function rememberDarkPreset(key) {

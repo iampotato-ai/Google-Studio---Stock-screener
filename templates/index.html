@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-astryx-theme="obsidian-pine" data-theme="dark">
+<html lang="en" data-astryx-theme="obsidian" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -229,6 +229,19 @@
                 quotes: {}
               };
             }
+            const isPlainRateLimit = this.status === 429 || /^rate\s+exceeded|^too\s+many\s+requests/i.test(trimmed);
+            if (isPlainRateLimit && !(trimmed.startsWith('{') || trimmed.startsWith('['))) {
+              console.warn('[API Gateway] Rate-limit response intercepted for', this.url || 'API', 'status:', this.status);
+              return {
+                success: false,
+                rate_limited: true,
+                status: this.status || 429,
+                error: trimmed,
+                holidays: null,
+                data: [],
+                items: []
+              };
+            }
             return JSON.parse(trimmed);
           };
         }
@@ -336,7 +349,7 @@
     <!-- Atomic Head UI/Motion JS Bundle (deferred so shell HTML/CSS paints immediately) -->
     <script defer src="{{ url_for('static', filename='js/head-bundle.js') }}?v=20261220_v13"></script>
     <!-- Atomic Dashboard Stylesheet Bundle (all stylesheets in exact cascade order + auto-retry guard) -->
-    <link id="astryx-app-css-bundle" rel="stylesheet" href="{{ url_for('static', filename='css/app-bundle.css') }}?v=20261220_v31">
+    <link id="astryx-app-css-bundle" rel="stylesheet" href="{{ url_for('static', filename='css/app-bundle.css') }}?v=20261224_v37">
     <script>
       (function installCssSelfHealGuard() {
         var retries = 0;
@@ -478,20 +491,20 @@
             };
             const legacyThemeMap = {
                 neutral: 'obsidian',
-                emerald: 'obsidian-pine',
-                matcha: 'obsidian-pine',
-                cobalt: 'obsidian-pine',
-                stone: 'obsidian-pine',
+                emerald: 'obsidian',
+                matcha: 'obsidian',
+                cobalt: 'obsidian',
+                stone: 'obsidian',
                 copper: 'obsidian',
                 indigo: 'silver-noir',
                 gothic: 'silver-noir',
-                'nordic-fjord': 'obsidian-pine',
+                'nordic-fjord': 'obsidian',
                 'amber-dusk': 'obsidian',
                 light: 'daylight'
             };
-            const storedTheme = window.safeStorage.getItem('astryx-theme') || 'obsidian-pine';
+            const storedTheme = window.safeStorage.getItem('astryx-theme') || 'obsidian';
             const mappedTheme = legacyThemeMap[storedTheme] || storedTheme;
-            const astryxTheme = ['daylight', 'obsidian-pine', 'obsidian', 'silver-noir', 'champagne-slate'].includes(mappedTheme) ? mappedTheme : 'obsidian-pine';
+            const astryxTheme = ['daylight', 'obsidian-pine', 'obsidian', 'silver-noir', 'champagne-slate'].includes(mappedTheme) ? mappedTheme : 'obsidian';
             const themePosture = astryxTheme === 'daylight' ? 'light' : 'dark';
             const railCollapsed = window.safeStorage.getItem('astryx-rail-collapsed') === '1';
             const tableDensity = window.safeStorage.getItem('astryx-table-density') || 'comfortable';
@@ -817,8 +830,8 @@
 
                     <div class="astryx-theme-wrap" id="astryx-theme-wrap">
                         <button type="button" id="astryx-theme-switcher-btn" class="astryx-header-btn" onclick="if(window.toggleAstryxThemeMenu) window.toggleAstryxThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Switch Surface Theme &amp; Pin UI Transition Effect">
-                            <span class="astryx-theme-dot" id="astryx-active-theme-dot" style="background: #3BA08C;"></span>
-                            <span id="astryx-active-theme-label">Obsidian Pine</span>
+                            <span class="astryx-theme-dot" id="astryx-active-theme-dot" style="background: #F59E0B;"></span>
+                            <span id="astryx-active-theme-label">Obsidian Amber</span>
                             <i data-lucide="chevron-down" style="width: 12px; height: 12px; opacity: 0.7;"></i>
                         </button>
                         <div class="astryx-theme-popover hidden" id="astryx-theme-popover" role="menu" aria-label="Surface Theme Presets &amp; Pin UI Effect Picker">
@@ -830,14 +843,14 @@
                                 </span>
                                 <span class="astryx-theme-posture">LIGHT</span>
                             </button>
-                            <button type="button" class="astryx-theme-option active" data-theme-preset="obsidian-pine" onclick="if(window.setAstryxTheme) window.setAstryxTheme('obsidian-pine')">
+                            <button type="button" class="astryx-theme-option" data-theme-preset="obsidian-pine" onclick="if(window.setAstryxTheme) window.setAstryxTheme('obsidian-pine')">
                                 <span class="astryx-theme-option-left">
                                     <span class="astryx-theme-swatch" style="background: linear-gradient(90deg, #0B1F1C 0% 60%, #14352F 60% 90%, #3BA08C 90% 100%);"></span>
                                     <span>Obsidian Pine</span>
                                 </span>
                                 <span class="astryx-theme-posture">PINE</span>
                             </button>
-                            <button type="button" class="astryx-theme-option" data-theme-preset="obsidian" onclick="if(window.setAstryxTheme) window.setAstryxTheme('obsidian')">
+                            <button type="button" class="astryx-theme-option active" data-theme-preset="obsidian" onclick="if(window.setAstryxTheme) window.setAstryxTheme('obsidian')">
                                 <span class="astryx-theme-option-left">
                                     <span class="astryx-theme-swatch" style="background: linear-gradient(90deg, #0B0D11 0% 60%, #151922 60% 90%, #F59E0B 90% 100%);"></span>
                                     <span>Obsidian Amber</span>
@@ -1330,6 +1343,80 @@
                   </div>
                 </section>
 
+                <!-- 4B-2. Institutional FII / DII Flow Strip & 10D Cumulative Chart (FLOW) -->
+                <section class="dc-panel db-flow-card" id="db-flow-card" aria-label="FII and DII Institutional Flow Strip">
+                  <div class="dc-panel-header">
+                    <div class="dc-panel-title-wrap">
+                      <div class="db-title-row">
+                        <h3 class="dc-panel-title">FII / DII Institutional Flows</h3>
+                        <span class="db-bias-tag" id="db-flow-bias-tag">—</span>
+                      </div>
+                      <p class="dc-panel-sub" id="db-flow-sub">Daily cash market &amp; FII index futures net activity (₹ Cr) · 10-session cumulative trend</p>
+                    </div>
+                    <div class="db-head-actions">
+                      <span class="db-date-tag" id="db-flow-date">—</span>
+                      <button type="button" class="dc-row-btn" id="db-flow-refresh-btn" title="Refresh FII / DII institutional flows">Refresh</button>
+                    </div>
+                  </div>
+                  <div class="db-flow-kpi-strip" id="db-flow-kpi-strip">
+                    <div class="db-flow-kpi"><span class="db-kpi-k">FII Cash</span><span class="db-kpi-v">—</span></div>
+                    <div class="db-flow-kpi"><span class="db-kpi-k">DII Cash</span><span class="db-kpi-v">—</span></div>
+                    <div class="db-flow-kpi"><span class="db-kpi-k">Net Cash</span><span class="db-kpi-v">—</span></div>
+                    <div class="db-flow-kpi"><span class="db-kpi-k">FII Idx Fut</span><span class="db-kpi-v">—</span></div>
+                    <div class="db-flow-kpi"><span class="db-kpi-k">5D Net</span><span class="db-kpi-v">—</span></div>
+                    <div class="db-flow-kpi"><span class="db-kpi-k">10D Net</span><span class="db-kpi-v">—</span></div>
+                  </div>
+                  <div class="db-flow-chart-wrap" id="db-flow-chart-wrap">
+                    <canvas id="db-flow-canvas" class="db-flow-canvas"></canvas>
+                    <div id="db-flow-tooltip" class="db-flow-tooltip" hidden></div>
+                  </div>
+                  <div class="db-flow-legend">
+                    <span class="db-leg-item"><i class="db-sw-fii"></i>FII Cash</span>
+                    <span class="db-leg-item"><i class="db-sw-dii"></i>DII Cash</span>
+                    <span class="db-leg-item"><i class="db-sw-line"></i>10D Cumulative Net</span>
+                    <span class="db-flow-foot-note" id="db-flow-fut-note"></span>
+                  </div>
+                </section>
+
+                <!-- 4B-3. Live Index Attribution Snapshot (IMAP Mini) & Unusual Activity Tape (MOST) -->
+                <div class="dc-leaders-grid db-intel-grid">
+                  <!-- IMAP Mini-Widget -->
+                  <section class="dc-panel db-imap-mini" id="db-imap-mini-card" aria-label="Live Index Attribution Snapshot">
+                    <div class="dc-panel-header">
+                      <div class="dc-panel-title-wrap">
+                        <div class="db-title-row">
+                          <h3 class="dc-panel-title">Index Attribution</h3>
+                          <span class="db-move-tag" id="db-imap-move-tag">—</span>
+                        </div>
+                        <p class="dc-panel-sub" id="db-imap-sub">Top basis-point contributors &amp; draggers across tracked universe</p>
+                      </div>
+                      <button type="button" class="dc-link-btn" id="db-open-full-imap-btn" title="Open full interactive IMAP sector breadth matrix">Full Matrix →</button>
+                    </div>
+                    <div id="db-imap-mini-body" class="db-imap-mini-body">
+                      <div class="db-empty-state">Loading live index attribution...</div>
+                    </div>
+                  </section>
+
+                  <!-- MOST Unusual Activity Tape -->
+                  <section class="dc-panel db-most-card" id="db-most-card" aria-label="Live Unusual Activity and Most Active Tape">
+                    <div class="dc-panel-header">
+                      <div class="dc-panel-title-wrap">
+                        <h3 class="dc-panel-title">Unusual Activity Tape</h3>
+                        <p class="dc-panel-sub" id="db-most-sub">Liquid NSE volume spikes, opening gaps, 52W breakouts &amp; sharp movers</p>
+                      </div>
+                      <div class="dc-segmented db-most-tabs" role="tablist" aria-label="Unusual activity category">
+                        <button type="button" class="dc-seg-btn active" data-most-tab="rvol" role="tab">RVOL</button>
+                        <button type="button" class="dc-seg-btn" data-most-tab="gaps" role="tab">Gaps</button>
+                        <button type="button" class="dc-seg-btn" data-most-tab="breakouts" role="tab">52W</button>
+                        <button type="button" class="dc-seg-btn" data-most-tab="movers" role="tab">±Move</button>
+                      </div>
+                    </div>
+                    <div id="db-most-body" class="db-most-body">
+                      <div class="db-empty-state">Scanning live NSE tape...</div>
+                    </div>
+                  </section>
+                </div>
+
                 <!-- 4C. RS Blue Dot Leaders & Top Velocity Movers -->
                 <div class="dc-leaders-grid">
                   <!-- RS Blue Dot Leaders -->
@@ -1563,12 +1650,16 @@
 
                     <div class="sp-command-right">
                         <div class="custom-select-wrapper" id="sector-select-wrapper">
-                            <button type="button" class="sp-tool-btn select-trigger" id="btn-sectors" title="Filter by sector">
+                            <button type="button" class="sp-tool-btn select-trigger" id="btn-sectors" title="Filter by RRG sector">
                                 <span id="selected-sector-label">All Sectors</span>
                                 <i data-lucide="chevron-down" style="width: 12px; height: 12px;"></i>
                             </button>
                             <div class="select-dropdown glass-panel hidden" id="sectors-dropdown"></div>
                         </div>
+
+                        <select id="screener-industry-filter" class="ms-tax-select" aria-label="Filter by TradingView industry" title="Filter by TradingView industry" style="height:30px;max-width:176px;">
+                            <option value="ALL">All Industries</option>
+                        </select>
 
                         <button type="button" class="nse-exclude-risky-btn" id="sp-exclude-risky-btn" aria-pressed="false" title="Hide NSE ASM, GSM, ESM, Trade-to-Trade (BE/BZ/ST), IRP, and 2%-5% circuit band stocks" onclick="window.toggleScreenerExcludeRisky && window.toggleScreenerExcludeRisky()">
                             <i data-lucide="shield-alert" class="nse-er-icon"></i>
@@ -1656,14 +1747,29 @@
                 <!-- 3. Pro Playbook & Saved Custom Screens Strip -->
                 <div class="sp-playbook-row" id="sp-playbook-strip">
                     <span class="sp-playbook-label">Playbooks</span>
+                    <div class="sp-pb-mode-toggle" id="sp-pb-mode-toggle" role="tablist" aria-label="Playbook timeframe">
+                        <button type="button" class="sp-pb-mode-btn active" data-pb-mode="daily" role="tab" aria-selected="true">Daily</button>
+                        <button type="button" class="sp-pb-mode-btn" data-pb-mode="weekly" role="tab" aria-selected="false">Weekly</button>
+                    </div>
                     <button type="button" class="sp-playbook-btn active" data-playbook="all">All Scanned</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="a-plus-confluence">A+ Confluence (2+)</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="minervini-vcp">Minervini Stage 2 VCP</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="pocket-pivot">O'Neil Pocket Pivot</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="high-tight-flag">High Tight Flag</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="near-52w-breakout">Near 52W Breakout</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="delivery-accum">Delivery Accumulation</button>
-                    <button type="button" class="sp-playbook-btn" data-playbook="earnings-safe-coil">Earnings-Safe Coils</button>
+                    <div class="sp-pb-group" id="sp-pb-daily-group">
+                        <button type="button" class="sp-playbook-btn" data-playbook="a-plus-confluence">A+ Confluence (2+)</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="minervini-vcp">Minervini Stage 2 VCP</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="pocket-pivot">O'Neil Pocket Pivot</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="high-tight-flag">High Tight Flag</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="near-52w-breakout">Near 52W Breakout</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="delivery-accum">Delivery Accumulation</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="earnings-safe-coil">Earnings-Safe Coils</button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="tight-base" title="RS ≥ 70 · ≤25% off 52W · Rising 50 SMA · 10D range ≤8% &amp; quiet volume">Tight Base<span class="sp-pb-count" data-pb-count="tb"></span></button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="pullback-10-ema" title="Close ±2% of rising 10 EMA · ≥3% off 20D high · ≥20% prior 63D run · RS ≥ 70">Pullback 10 EMA<span class="sp-pb-count" data-pb-count="pb10"></span></button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="pullback-20-ema" title="Close ±2% of rising 20 EMA · ≥3% off 20D high · ≥20% prior 63D run · RS ≥ 70">Pullback 20 EMA<span class="sp-pb-count" data-pb-count="pb20"></span></button>
+                    </div>
+                    <div class="sp-pb-group hidden" id="sp-pb-weekly-group">
+                        <button type="button" class="sp-playbook-btn" data-playbook="weekly-3-tight" title="Last 3 finished Friday closes within 1.5% · RS ≥ 70 · Close &gt; rising 30W SMA">3 Weeks Tight<span class="sp-pb-count" data-pb-count="w3t"></span></button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="weekly-pullback-10" title="Close ±3% of rising 10W SMA (&gt;30W) · ≥5% under 10W high close · RS ≥ 70">Pullback 10 Week<span class="sp-pb-count" data-pb-count="wpb10"></span></button>
+                        <button type="button" class="sp-playbook-btn" data-playbook="weekly-breakout" title="Close above prior 10W high · Weekly vol ≥ 1.5× 50W avg · RS ≥ 70">Weekly Breakout<span class="sp-pb-count" data-pb-count="wbo"></span></button>
+                        <span class="sp-pb-week-meta" id="sp-pb-week-meta" title="Only finished Friday-ending weeks are evaluated"></span>
+                    </div>
                     <span id="sp-custom-screens-mount" style="display:contents;"></span>
                 </div>
             </section>
@@ -1882,6 +1988,7 @@
                             <div class="sp-insp-chart-box" id="sp-insp-chart-box">
                                 <div class="sp-chart-card-skel" id="sp-insp-chart-status">Select a stock to load live chart</div>
                             </div>
+                            <div class="svpp-hud svpp-hud-inline hidden" id="sp-insp-vol-hud"></div>
                             <div class="sp-ema-legend" id="sp-insp-ema-legend">
                                 <div class="sp-ema-legend-keys">
                                     <span style="color:#38bdf8;">10</span>
@@ -3086,6 +3193,7 @@
                         <button type="button" id="mc-earnings-warn" class="mc-earnings-warn" style="display:none;" title="Upcoming Earnings Date Alert"></button>
                         <button type="button" id="mc-strong-start-pill" class="mc-ss-pill" style="display:none;" title="Strong Start Entry Check — click to open Trade Cockpit with Day-Low (LoD) Stop">⚡ SS</button>
                         <span id="mc-nse-risk-slot"></span>
+                        <span id="mc-taxonomy-slot" class="ms-tax-header-slot"></span>
                     </div>
                     <span id="mc-display-name" style="display:none;">Reliance Industries</span>
                     <span id="mc-display-sector" style="display:none;">NSE Equity</span>
@@ -3517,6 +3625,16 @@
                                     <i data-lucide="zap"></i>
                                     <span>Triggers</span>
                                 </button>
+
+                                <button type="button" id="mc-rv-comp-btn" class="mc-pro-ribbon-btn" title="Relative Valuation Peer Comps & Normalized Return Overlay (Shift+R)">
+                                    <i data-lucide="git-compare-arrows"></i>
+                                    <span>RV / COMP</span>
+                                </button>
+
+                                <button type="button" id="mc-imap-btn" class="mc-pro-ribbon-btn" title="Index Attribution & Sector Breadth Matrix (Shift+I)">
+                                    <i data-lucide="layout-grid"></i>
+                                    <span>IMAP</span>
+                                </button>
                             </div>
                         </div>
                         <div id="mc-pro-bench-canvas" class="mc-pro-bench-canvas"></div>
@@ -3831,7 +3949,7 @@
                     <section class="mc-drawer-panel" data-drawer="triggers">
                         <div class="mc-drawer-hdr">
                             <span class="mc-drawer-title" id="mc-trig-header-sym">Key Triggers</span>
-                            <span id="mc-trig-catalyst-count" class="mc-bottom-meta">-- catalysts</span>
+                            <span id="mc-trig-catalyst-count" class="mc-bottom-meta">-- triggers</span>
                         </div>
                         <div class="mc-drawer-body mc-trig-body" id="mc-trig-drawer-body">
                             <div class="mc-trig-hero">
@@ -3848,19 +3966,19 @@
 
                             <div id="mc-trig-ai-audit-box" class="mc-trig-ai-box hidden"></div>
 
-                            <div class="mc-trig-section-hdr">
-                                <span class="mc-section-title">Active Theme &amp; Story</span>
-                                <span id="mc-trig-theme-tag" class="mc-trig-theme-tag">Active Theme</span>
+                            <div id="mc-trig-about-card" class="mc-about-card">
+                                <div class="mc-empty-note">Loading company profile...</div>
                             </div>
-                            <div id="mc-trig-active-theme" class="mc-trig-theme-card">
-                                <div class="mc-empty-note">Loading active story &amp; quarterly triggers...</div>
+
+                            <div id="mc-trig-latest-call-card" class="mc-call-card">
+                                <div class="mc-empty-note">Loading latest concall transcript...</div>
                             </div>
 
                             <div class="mc-trig-section-hdr" style="margin-top:4px;">
-                                <span class="mc-section-title">Quarterly Triggers &amp; Exchange Filings</span>
+                                <span class="mc-section-title">Quarterly Triggers</span>
                             </div>
                             <div id="mc-trig-feed-list" class="mc-trig-feed-list">
-                                <div class="mc-empty-note">Loading recent quarterly highlights &amp; BSE/NSE filings...</div>
+                                <div class="mc-empty-note">Loading recent quarterly highlights...</div>
                             </div>
                         </div>
                     </section>
@@ -3871,7 +3989,7 @@
                     <button type="button" class="mc-rail-btn active" data-rail="watchlist" title="Watchlist Queue">
                         <i data-lucide="list"></i>
                     </button>
-                    <button type="button" class="mc-rail-btn" data-rail="triggers" title="Key Triggers, Active Theme & Filings">
+                    <button type="button" class="mc-rail-btn" data-rail="triggers" title="Key Triggers & Active Theme">
                         <i data-lucide="zap"></i>
                         <span id="mc-rail-triggers-count" class="mc-rail-count hidden">0</span>
                     </button>
@@ -4719,6 +4837,10 @@
                                 <i data-lucide="award" style="width: 13px; height: 13px;"></i>
                                 <span>Top-N Overlay</span>
                             </button>
+                            <button type="button" id="btn-rrg-toggle-fundamentals" class="rrg-canvas-tool-btn" title="Overlay quarterly revenue and profit health rings on RRG sectors">
+                                <i data-lucide="bar-chart-3" style="width: 13px; height: 13px;"></i>
+                                <span>Fundamentals</span>
+                            </button>
                             <button type="button" id="btn-rrg-toggle-rings" class="rrg-canvas-tool-btn active" title="Toggle distance rings and heading guides">
                                 <i data-lucide="target" style="width: 13px; height: 13px;"></i>
                             </button>
@@ -4894,6 +5016,9 @@
                     </button>
                     <button type="button" class="ep-sub-tab" data-rrg-btab="heatmap" role="tab">
                         Sector Heatmap
+                    </button>
+                    <button type="button" class="ep-sub-tab" data-rrg-btab="revenue" role="tab">
+                        Sector Revenue <span class="rrg-tab-count" id="rrg-btab-count-rev">--</span>
                     </button>
                 </div>
 
@@ -5303,6 +5428,13 @@
                                 </table>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Pane: Sector Revenue & Profit Intelligence -->
+                <div class="rrg-bottom-pane" id="rrg-btab-pane-revenue">
+                    <div id="rrg-revenue-root" class="rrg-rev-shell">
+                        <div class="rrg-rev-empty">Open Sector Revenue to load live NSE quarterly sales and profit breadth across all RRG sectors.</div>
                     </div>
                 </div>
             </div>
@@ -8250,7 +8382,10 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
                 <div class="myb2-table-card">
                     <div class="myb2-table-status">
                         <span id="myb2-table-count">Loading multi-year setups...</span>
-                        <span class="myb2-kbd-hint">Use J / K to step setups</span>
+                        <div class="myb2-status-right">
+                            <button type="button" id="myb2-sort-date-btn" class="myb2-sort-date-btn" onclick="window.sortMybTerminal('breakoutDate')" title="Sort setups by breakout date (newest or oldest first)">Sort by Date</button>
+                            <span class="myb2-kbd-hint">Use J / K to step setups</span>
+                        </div>
                     </div>
                     <div class="myb2-table-wrap">
                         <table class="myb2-table" id="myb2-table">
@@ -8260,7 +8395,7 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
                                     <th data-sort="stage" onclick="window.sortMybTerminal('stage')">Stage / Zone<span class="myb2-sort-arrow"></span></th>
                                     <th class="myb2-num" data-sort="currentPrice" onclick="window.sortMybTerminal('currentPrice')">Close · ATH<span class="myb2-sort-arrow"></span></th>
                                     <th class="myb2-num" data-sort="pctAboveAth" onclick="window.sortMybTerminal('pctAboveAth')">% vs ATH<span class="myb2-sort-arrow"></span></th>
-                                    <th class="myb2-num" data-sort="yearsBelowAth" onclick="window.sortMybTerminal('yearsBelowAth')">Base Age<span class="myb2-sort-arrow"></span></th>
+                                    <th class="myb2-num" data-sort="yearsBelowAth" onclick="window.sortMybTerminal('yearsBelowAth')">Base Age<span class="myb2-sort-arrow"></span> · <span class="myb2-sort-sub" data-sort-sub="breakoutDate" onclick="event.stopPropagation(); window.sortMybTerminal('breakoutDate')" title="Sort by breakout date (newest first)">Date<span class="myb2-sort-arrow-sub"></span></span></th>
                                     <th class="myb2-num" data-sort="volumeRatio" onclick="window.sortMybTerminal('volumeRatio')">Vol · Turn<span class="myb2-sort-arrow"></span></th>
                                     <th class="myb2-num sorted" data-sort="qualityScore" onclick="window.sortMybTerminal('qualityScore')">Quality · RS<span class="myb2-sort-arrow"> ↓</span></th>
                                     <th class="myb2-num" data-sort="upside" onclick="window.sortMybTerminal('upside')">T1 Upside<span class="myb2-sort-arrow"></span></th>
@@ -10051,8 +10186,8 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
     <script defer src="https://cdn.jsdelivr.net/npm/lightweight-charts/dist/lightweight-charts.standalone.production.js" crossorigin="anonymous"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/d3@7" crossorigin="anonymous"></script>
     <script defer src="{{ url_for('static', filename='js/pre-app-bundle.js') }}?v=20261212_v3"></script>
-    <script defer src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261220_v34"></script>
-    <script defer src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261221_v30"></script>
+    <script defer src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261223_v35"></script>
+    <script defer src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261224_v37"></script>
     <script>
     (function () {
         'use strict';

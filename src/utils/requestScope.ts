@@ -99,22 +99,32 @@ export async function resolveRequestUserScope(req: express.Request): Promise<Req
 /**
  * Checks whether an Origin header is an allowed MomentumScan or local preview origin.
  */
+const ALLOWED_APP_HOST_RE = /^ais-(dev|pre)-[a-z0-9-]+-266445580269\.asia-southeast1\.run\.app$/;
+
 export function isAllowedCorsOrigin(origin: string | undefined, req: express.Request): boolean {
   if (!origin) return true;
   try {
     const u = new URL(origin);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
     const host = u.hostname.toLowerCase();
     const reqHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(':')[0].toLowerCase();
     if (reqHost && host === reqHost) return true;
     if (host === 'localhost' || host === '127.0.0.1') return true;
-    if (host === 'momentum-scan.ai.studio' || host.endsWith('.ai.studio')) return true;
-    if (host.endsWith('.run.app')) return true;
+    if (ALLOWED_APP_HOST_RE.test(host)) return true;
     const configuredAppUrl = process.env.APP_URL;
     if (configuredAppUrl) {
       try {
         if (new URL(configuredAppUrl).hostname.toLowerCase() === host) return true;
       } catch {
         // Ignore malformed APP_URL
+      }
+    }
+    const extraOrigins = String(process.env.ALLOWED_CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    for (const allowed of extraOrigins) {
+      try {
+        if (new URL(allowed).hostname.toLowerCase() === host) return true;
+      } catch {
+        if (allowed.toLowerCase() === host) return true;
       }
     }
     return false;
@@ -144,3 +154,37 @@ export function checkActionCooldown(
   cooldownTimestamps.set(actionKey, now);
   return { allowed: true, retryAfterSec: 0 };
 }
+
+/**
+ * Lightweight sliding-window per-IP rate limiter for AI and heavy compute endpoints.
+ */
+const ipRateBuckets = new Map<string, number[]>();
+const IP_RATE_BUCKETS_MAX = 2000;
+
+export function getClientIp(req: express.Request): string {
+  const xff = String(req.get('x-forwarded-for') || '').split(',')[0].trim();
+  return xff || req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+export function checkIpRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const cutoff = now - windowMs;
+  const existing = (ipRateBuckets.get(bucketKey) || []).filter((ts) => ts > cutoff);
+  if (existing.length >= maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((existing[0] + windowMs - now) / 1000));
+    ipRateBuckets.set(bucketKey, existing);
+    return { allowed: false, retryAfterSec };
+  }
+  existing.push(now);
+  if (ipRateBuckets.size >= IP_RATE_BUCKETS_MAX && !ipRateBuckets.has(bucketKey)) {
+    const oldest = ipRateBuckets.keys().next().value;
+    if (oldest) ipRateBuckets.delete(oldest);
+  }
+  ipRateBuckets.set(bucketKey, existing);
+  return { allowed: true, retryAfterSec: 0 };
+}
+

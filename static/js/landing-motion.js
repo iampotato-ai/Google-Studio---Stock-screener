@@ -17,13 +17,13 @@ const ASTRYX_THEMES = {
 
 const LEGACY_THEME_MAP = {
   neutral:        'obsidian',
-  emerald:        'obsidian-pine',
-  matcha:         'obsidian-pine',
-  light:          'obsidian-pine',
-  cobalt:         'obsidian-pine',
-  stone:          'obsidian-pine',
+  emerald:        'obsidian',
+  matcha:         'obsidian',
+  light:          'obsidian',
+  cobalt:         'obsidian',
+  stone:          'obsidian',
   copper:         'obsidian',
-  'nordic-fjord': 'obsidian-pine',
+  'nordic-fjord': 'obsidian',
   'amber-dusk':   'obsidian',
   indigo:         'silver-noir',
   gothic:         'silver-noir'
@@ -31,7 +31,7 @@ const LEGACY_THEME_MAP = {
 
 function resolveAstryxTheme(preset) {
   const mapped = LEGACY_THEME_MAP[preset] || preset;
-  return ASTRYX_THEMES[mapped] ? mapped : 'obsidian-pine';
+  return ASTRYX_THEMES[mapped] ? mapped : 'obsidian';
 }
 
 function readStorage(key) {
@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const initialPreset = document.documentElement.getAttribute('data-astryx-theme') || readStorage('astryx-theme') || 'obsidian-pine';
+  const initialPreset = document.documentElement.getAttribute('data-astryx-theme') || readStorage('astryx-theme') || 'obsidian';
   applyLandingTheme(initialPreset);
 
   if (themeBtn && themePopover) {
