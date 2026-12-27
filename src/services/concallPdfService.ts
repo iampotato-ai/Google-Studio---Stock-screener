@@ -301,6 +301,7 @@ async function parsePdfPages(url: string, deadlineTs: number): Promise<CachedPar
     const data: any = await withTimeout(
       pdfParse(downloaded.buffer, {
         max: 60, // cap parsing at 60 pages per PDF for predictable latency
+        verbosityLevel: 0, // errors only; suppress standardFontDataUrl warnings during text extraction
         pagerender: (pageData: any) => {
           pageCounter++;
           const currentPageNo = pageCounter;

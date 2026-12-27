@@ -108,6 +108,7 @@
         aiAuditCache: new Map(), // sym -> audit
         aiAuditLoading: false,
         aiAuditError: null,
+        aiPdfDownloading: false,
 
         // Benchmark Mini-Chart state
         benchChart: null,
@@ -1493,11 +1494,24 @@
                 }).join('');
                 const triggersHtml = (cachedAudit.key_growth_triggers || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
                 const risksHtml = (cachedAudit.key_risks || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                const pdfBtnHtml = `
+                    <button type="button" class="mc-trig-ai-pdf-btn" id="mc-trig-ai-pdf-btn" ${proState.aiPdfDownloading ? 'disabled' : ''} title="Download formatted AI Concall Audit PDF report">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span>${proState.aiPdfDownloading ? 'Preparing...' : 'PDF'}</span>
+                    </button>
+                `;
                 aiBox.innerHTML = `
                     ${errBannerHtml}
                     <div class="mc-trig-ai-hdr">
                         <span class="mc-trig-ai-title">AI Concall &amp; Delivery Audit</span>
-                        <span class="mc-trig-ai-verdict">${escapeHtml(cachedAudit.credibility_verdict)}</span>
+                        <span class="mc-trig-ai-hdr-right">
+                            <span class="mc-trig-ai-verdict">${escapeHtml(cachedAudit.credibility_verdict)}</span>
+                            ${pdfBtnHtml}
+                        </span>
                     </div>
                     ${metaLineHtml}
                     <p class="mc-trig-ai-rat">${escapeHtml(cachedAudit.credibility_rationale)}</p>
@@ -1507,6 +1521,10 @@
                     ${triggersHtml ? `<div class="mc-trig-ai-sub">Growth Catalysts</div><ul class="mc-trig-ai-ul">${triggersHtml}</ul>` : ''}
                     ${risksHtml ? `<div class="mc-trig-ai-sub warn">Watchpoints &amp; Risks</div><ul class="mc-trig-ai-ul">${risksHtml}</ul>` : ''}
                 `;
+                aiBox.querySelector('#mc-trig-ai-pdf-btn')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    downloadAiConcallAuditPdf(sym, cachedAudit);
+                });
             } else {
                 aiBox.classList.add('hidden');
                 aiBox.innerHTML = '';
@@ -1689,6 +1707,42 @@
             proState.aiAuditError = err?.message || 'Unable to run AI Concall Audit right now.';
         } finally {
             proState.aiAuditLoading = false;
+            renderTriggersDrawer();
+        }
+    }
+
+    async function downloadAiConcallAuditPdf(sym, audit) {
+        if (!sym || !audit || proState.aiPdfDownloading) return;
+        proState.aiPdfDownloading = true;
+        renderTriggersDrawer();
+
+        try {
+            const res = await fetch('/api/chart/ai-concall-audit/pdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol: sym, audit }),
+            });
+            if (!res.ok) {
+                const errJson = await res.json().catch(() => ({}));
+                throw new Error(errJson?.error || `PDF export failed (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            const cd = res.headers.get('Content-Disposition') || '';
+            const fnMatch = cd.match(/filename="([^"]+)"/i);
+            const filename = fnMatch ? fnMatch[1] : `${sym}_Concall_Audit.pdf`;
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+        } catch (err) {
+            proState.aiAuditError = err?.message || 'Unable to generate PDF report right now.';
+        } finally {
+            proState.aiPdfDownloading = false;
             renderTriggersDrawer();
         }
     }

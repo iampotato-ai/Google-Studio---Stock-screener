@@ -28,11 +28,11 @@
     ];
 
     const BB_TABS = new Set(['seas', 'beta', 'gf', 'hvol']);
-    const ALL_TABS = new Set(['rv', 'comp', 'seas', 'beta', 'gf', 'hvol']);
+    const ALL_TABS = new Set(['rv', 'comp', 'fund', 'seas', 'beta', 'gf', 'hvol']);
 
     const state = {
         open: false,
-        activeTab: 'rv', // 'rv' | 'comp' | 'seas' | 'beta' | 'gf' | 'hvol'
+        activeTab: 'rv', // 'rv' | 'comp' | 'fund' | 'seas' | 'beta' | 'gf' | 'hvol'
         symbol: '',
         comps: null,
         compsLoading: false,
@@ -52,6 +52,11 @@
         analyticsLoading: false,
         analyticsReqSym: '',
         analyticsError: '',
+        fundamentals: null,
+        fundLoading: false,
+        fundError: '',
+        fundReqSym: '',
+        fundPdfDownloading: false,
         mutedSymbols: new Set(),
         hoverIdx: null,
         rafResize: 0
@@ -154,6 +159,7 @@
                         <div class="mc-rv-mode-tabs" role="tablist">
                             <button type="button" class="mc-rv-mode-tab active" data-rv-tab="rv" role="tab">RV Comps</button>
                             <button type="button" class="mc-rv-mode-tab" data-rv-tab="comp" role="tab">COMP</button>
+                            <button type="button" class="mc-rv-mode-tab" data-rv-tab="fund" role="tab" title="Fundamental Infographic Snapshot & PDF Export">FUND</button>
                             <button type="button" class="mc-rv-mode-tab" data-rv-tab="seas" role="tab" title="Monthly Seasonality Heatmap">SEAS</button>
                             <button type="button" class="mc-rv-mode-tab" data-rv-tab="beta" role="tab" title="Realized Beta, Capture & Macro Sensitivity">BETA</button>
                             <button type="button" class="mc-rv-mode-tab" data-rv-tab="gf" role="tab" title="Historical Valuation P/E Band">GF</button>
@@ -180,6 +186,7 @@
                     state.activeTab = tab;
                     renderAll();
                     if (tab === 'comp') loadCompSeries();
+                    else if (tab === 'fund' && !isFundMatched()) loadFundamentals();
                     else if (BB_TABS.has(tab) && !isAnalyticsMatched()) loadAnalytics();
                 }
             });
@@ -232,6 +239,10 @@
         state.compError = '';
         state.analytics = null;
         state.analyticsError = '';
+        state.fundamentals = null;
+        state.fundError = '';
+        state.fundReqSym = '';
+        state.fundPdfDownloading = false;
         state.mutedSymbols.clear();
         state.hoverIdx = null;
     }
@@ -242,6 +253,10 @@
 
     function isAnalyticsMatched() {
         return !!(state.analytics && cleanSym(state.analytics.symbol) === state.symbol);
+    }
+
+    function isFundMatched() {
+        return !!(state.fundamentals && cleanSym(state.fundamentals.symbol) === state.symbol);
     }
 
     function openRvComp(tabOverride, symOverride) {
@@ -269,6 +284,9 @@
             });
         } else if (state.activeTab === 'comp' && !state.compData) {
             loadCompSeries();
+        }
+        if (state.activeTab === 'fund' && !isFundMatched()) {
+            loadFundamentals();
         }
         if (BB_TABS.has(state.activeTab) && !isAnalyticsMatched()) {
             loadAnalytics();
@@ -392,6 +410,70 @@
         }
     }
 
+    async function loadFundamentals(force = false) {
+        const sym = state.symbol;
+        if (!sym) return;
+        if (!force && state.fundLoading && state.fundReqSym === sym) return;
+        state.fundLoading = true;
+        state.fundReqSym = sym;
+        state.fundError = '';
+        renderAll();
+        try {
+            const res = await fetch(`/api/chart/rv-fundamentals/${encodeURIComponent(sym)}`);
+            const json = await res.json();
+            if (state.symbol !== sym) return;
+            if (!res.ok || !json.success || !json.snapshot) {
+                state.fundamentals = null;
+                state.fundError = json.error || 'Fundamental snapshot unavailable for this symbol.';
+            } else {
+                state.fundamentals = json.snapshot;
+            }
+        } catch (_) {
+            if (state.symbol === sym) {
+                state.fundamentals = null;
+                state.fundError = 'Failed to fetch fundamental snapshot.';
+            }
+        } finally {
+            if (state.fundReqSym === sym) state.fundReqSym = '';
+            if (state.symbol === sym) {
+                state.fundLoading = false;
+                renderAll();
+            }
+        }
+    }
+
+    async function downloadFundamentalsPdf() {
+        const sym = state.symbol;
+        if (!sym || state.fundPdfDownloading) return;
+        state.fundPdfDownloading = true;
+        renderToolbar(document.getElementById('mc-rv-toolbar'));
+        try {
+            const res = await fetch(`/api/chart/rv-fundamentals/${encodeURIComponent(sym)}/pdf`);
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || `PDF export failed (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            const cd = res.headers.get('Content-Disposition') || '';
+            const fnMatch = cd.match(/filename="([^"]+)"/i);
+            const filename = fnMatch ? fnMatch[1] : `${sym}_Fundamentals_Snapshot.pdf`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+        } catch (err) {
+            state.fundError = err?.message || 'Unable to generate Fundamentals PDF.';
+            renderBody(document.getElementById('mc-rv-body'));
+        } finally {
+            state.fundPdfDownloading = false;
+            renderToolbar(document.getElementById('mc-rv-toolbar'));
+        }
+    }
+
     function renderAll() {
         const backdrop = document.getElementById('mc-rv-backdrop');
         if (!backdrop) return;
@@ -422,6 +504,10 @@
 
     function renderKpiStrip(el) {
         if (!el) return;
+        if (state.activeTab === 'fund') {
+            el.innerHTML = '';
+            return;
+        }
         if (BB_TABS.has(state.activeTab)) {
             if (window.McBloombergTabs && isAnalyticsMatched()) {
                 window.McBloombergTabs.renderKpiStrip(state.activeTab, state.analytics, el);
@@ -472,6 +558,26 @@
 
     function renderToolbar(el) {
         if (!el) return;
+        if (state.activeTab === 'fund') {
+            const snap = isFundMatched() ? state.fundamentals : null;
+            const metaText = snap
+                ? `${escapeHtml(snap.industry)} (${snap.industryPeerCount} ${snap.peerScope} peers) · Market Cap Rank #${snap.mcapRank ?? '—'} of ${snap.universeCount} on NSE`
+                : 'Live NSE universe medians + Screener.in financials & shareholding pattern';
+            el.innerHTML = `
+                <div class="mc-rv-toolbar-group">
+                    <span class="mc-rv-note">${metaText}</span>
+                </div>
+                <div class="mc-rv-toolbar-group">
+                    <button type="button" class="mc-rv-btn" id="mc-fund-refresh-btn" ${state.fundLoading ? 'disabled' : ''}>↻ Refresh</button>
+                    <button type="button" class="mc-rv-btn mc-rv-btn-primary" id="mc-fund-pdf-btn" ${(!snap || state.fundPdfDownloading) ? 'disabled' : ''}>
+                        ${state.fundPdfDownloading ? 'Preparing PDF...' : '↓ Download PDF'}
+                    </button>
+                </div>
+            `;
+            el.querySelector('#mc-fund-refresh-btn')?.addEventListener('click', () => loadFundamentals(true));
+            el.querySelector('#mc-fund-pdf-btn')?.addEventListener('click', downloadFundamentalsPdf);
+            return;
+        }
         if (BB_TABS.has(state.activeTab)) {
             if (window.McBloombergTabs) {
                 window.McBloombergTabs.renderToolbar(state.activeTab, isAnalyticsMatched() ? state.analytics : null, el);
@@ -582,11 +688,269 @@
             }
             return;
         }
+        if (state.activeTab === 'fund') {
+            renderFundamentalsView(el);
+            return;
+        }
         if (state.activeTab === 'rv') {
             renderRvTable(el);
         } else {
             renderCompView(el);
         }
+    }
+
+    function fmtFundMoneyCr(v) {
+        if (v == null || !isFinite(v)) return '—';
+        if (Math.abs(v) >= 100000) return `₹${(v / 100000).toFixed(2)} L Cr`;
+        return `₹${Math.round(v).toLocaleString('en-IN')} Cr`;
+    }
+
+    function fundIconSvg(kind, size = 16) {
+        const paths = {
+            wallet: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h4"/>',
+            coins: '<circle cx="9" cy="10" r="5"/><circle cx="15" cy="14" r="5"/>',
+            scale: '<path d="M12 3v18M8 21h8M4 7h16M4 7l-2 6h4l-2-6ZM20 7l-2 6h4l-2-6Z"/>',
+            pie: '<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M12 3a9 9 0 0 1 9 9h-9z"/>',
+            briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+            bank: '<path d="M3 10l9-6 9 6H3zM5 10v8M12 10v8M19 10v8M3 20h18"/>',
+            globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+            users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14a4.5 4.5 0 0 1 5 4.5"/>',
+            dots: '<circle cx="6" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18" cy="12" r="1.5" fill="currentColor"/>'
+        };
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[kind] || ''}</svg>`;
+    }
+
+    function renderFundGaugeHtml(label, metric, suffix, toneClass) {
+        const valText = metric && metric.value != null && isFinite(metric.value)
+            ? `${Number(metric.value).toFixed(2)}${suffix}`
+            : '—';
+        const vals = [metric?.value || 0, metric?.industryMedian || 0].filter(v => v > 0);
+        const maxRef = vals.length ? Math.max(...vals) * 1.38 : 10;
+        const pct = v => (v == null || !isFinite(v) ? null : Math.max(3, Math.min(97, (v / maxRef) * 100)));
+        const valPos = pct(metric?.value);
+        const medPos = pct(metric?.industryMedian);
+        return `
+            <div class="mcf-gauge ${toneClass}">
+                <div class="mcf-gauge-top">
+                    <span class="mcf-gauge-lbl">${escapeHtml(label)}</span>
+                    <span class="mcf-gauge-val">${escapeHtml(valText)}</span>
+                </div>
+                <div class="mcf-gauge-track">
+                    ${valPos != null ? `<span class="mcf-gauge-fill" style="width:${valPos.toFixed(1)}%"></span><span class="mcf-gauge-dot" style="left:${valPos.toFixed(1)}%"></span>` : ''}
+                    ${medPos != null ? `<span class="mcf-gauge-tick" style="left:${medPos.toFixed(1)}%" title="Industry median"></span>` : ''}
+                </div>
+                <div class="mcf-gauge-sub">${escapeHtml(metric?.label || 'Industry data unavailable')}</div>
+            </div>
+        `;
+    }
+
+    function renderFundamentalsView(el) {
+        if (state.fundLoading && !isFundMatched()) {
+            el.innerHTML = `<div class="mc-rv-loading">Building Fundamental Snapshot for ${escapeHtml(state.symbol)}...</div>`;
+            return;
+        }
+        if (state.fundError && !isFundMatched()) {
+            el.innerHTML = `<div class="mc-rv-empty">${escapeHtml(state.fundError)}</div>`;
+            return;
+        }
+        const s = isFundMatched() ? state.fundamentals : null;
+        if (!s) {
+            el.innerHTML = `<div class="mc-rv-loading">Loading fundamentals...</div>`;
+            return;
+        }
+
+        const chgHtml = s.changePct != null && isFinite(s.changePct)
+            ? `<span class="mcf-chg ${s.changePct >= 0 ? 'up' : 'dn'}">${s.changePct >= 0 ? '▲ +' : '▼ '}${s.changePct.toFixed(2)}%</span>`
+            : '';
+
+        const rankLabel = s.mcapRank === 1
+            ? `Largest of ${s.universeCount} on NSE`
+            : s.mcapRank != null
+                ? `Rank #${s.mcapRank} of ${s.universeCount} on NSE`
+                : `${s.capBucket} cap on NSE`;
+
+        const stairBars = (s.staircaseHeights || []).map((h, i) => `
+            <span class="mcf-stair-bar ${i === s.staircaseBin ? 'active' : ''}" style="height:${Math.round(h * 100)}%"></span>
+        `).join('');
+
+        // Valuation P/E block bar
+        const maxBlocks = 30;
+        const peNum = s.pe != null && isFinite(s.pe) ? Math.max(0, s.pe) : 0;
+        const peCapped = peNum > maxBlocks;
+        const fullBlocks = peCapped ? maxBlocks : Math.floor(peNum);
+        const fracBlock = peCapped ? 0 : peNum - fullBlocks;
+        let peBlocksHtml = '';
+        for (let i = 0; i < fullBlocks; i++) peBlocksHtml += '<span class="mcf-pe-blk"></span>';
+        if (fracBlock > 0.08 && fullBlocks < maxBlocks) {
+            peBlocksHtml += `<span class="mcf-pe-blk partial" style="width:${Math.max(3, Math.round(fracBlock * 14))}px"></span>`;
+        }
+        if (peCapped) peBlocksHtml += '<span class="mcf-pe-plus">+</span>';
+
+        const indPeCount = s.peIndustryMedian != null && isFinite(s.peIndustryMedian)
+            ? Math.min(maxBlocks, Math.max(0, Math.round(s.peIndustryMedian)))
+            : 0;
+        let indBlocksHtml = '';
+        for (let i = 0; i < indPeCount; i++) indBlocksHtml += '<span class="mcf-ind-blk"></span>';
+
+        const peTagHtml = s.peComparison && s.peComparison !== 'na'
+            ? `<span class="mcf-pe-tag ${s.peComparison === 'below' ? 'good' : 'above'}">${s.peComparison === 'above' ? 'Above its industry' : s.peComparison === 'below' ? 'Below its industry' : 'In line with industry'}</span>`
+            : '';
+
+        // 100-square Net Margin waffle grid
+        const nmVal = s.netMarginPct != null && isFinite(s.netMarginPct) ? Math.max(0, Math.min(100, s.netMarginPct)) : 0;
+        const nmFull = Math.floor(nmVal);
+        let waffleHtml = '';
+        for (let i = 0; i < 100; i++) {
+            const fillPct = i < nmFull ? 100 : (i === nmFull ? Math.round((nmVal - nmFull) * 100) : 0);
+            if (fillPct === 100) waffleHtml += '<span class="mcf-wf-cell full"></span>';
+            else if (fillPct > 8) waffleHtml += `<span class="mcf-wf-cell"><i style="width:${fillPct}%"></i></span>`;
+            else waffleHtml += '<span class="mcf-wf-cell"></span>';
+        }
+
+        // Shareholding segmented bar + 5-column breakdown
+        const shIconMap = { promoters: 'briefcase', dii: 'bank', fii: 'globe', public: 'users', others: 'dots' };
+        const sh = Array.isArray(s.shareholding) ? s.shareholding : [];
+        const shSegHtml = sh.filter(b => b.pct > 0.1).map(b => `
+            <div class="mcf-own-seg seg-${b.key}" style="flex:${Math.max(b.pct, 1.5)};background:${b.color};" title="${escapeHtml(b.label)}: ${b.pct.toFixed(2)}%">
+                ${b.pct >= 6 && b.key !== 'others' ? fundIconSvg(shIconMap[b.key], 16) : ''}
+            </div>
+        `).join('');
+
+        const shLegendHtml = sh.map(b => {
+            const dHtml = b.deltaPts != null && Math.abs(b.deltaPts) >= 0.01
+                ? `<div class="mcf-own-delta ${b.deltaPts > 0 ? 'up' : 'dn'}">${b.deltaPts > 0 ? '▲ +' : '▼ '}${b.deltaPts.toFixed(2)} pts</div>`
+                : '';
+            return `
+                <div class="mcf-own-col col-${b.key}">
+                    <div class="mcf-own-lbl-row">
+                        <span class="mcf-own-mini-ic">${fundIconSvg(shIconMap[b.key], 12)}</span>
+                        <span class="mcf-own-lbl">${escapeHtml(b.label)}</span>
+                    </div>
+                    <div class="mcf-own-pct">${b.pct.toFixed(2)}%</div>
+                    ${dHtml}
+                </div>
+            `;
+        }).join('');
+
+        const qtrNote = s.shareholdingQuarter && s.shareholdingPrevQuarter
+            ? `Change from ${escapeHtml(s.shareholdingPrevQuarter)} to ${escapeHtml(s.shareholdingQuarter)}`
+            : 'Change since the quarter before';
+
+        el.innerHTML = `
+            <div class="mcf-wrap">
+                ${state.fundError ? `<div class="mcf-inline-err">${escapeHtml(state.fundError)}</div>` : ''}
+                <!-- Hero Card -->
+                <div class="mcf-card mcf-hero">
+                    <div class="mcf-hero-id">
+                        <div class="mcf-id-top">
+                            <span class="mcf-mono-badge">${escapeHtml(s.symbol.slice(0, 2))}</span>
+                            <div>
+                                <div class="mcf-sym">${escapeHtml(s.symbol)}</div>
+                                <div class="mcf-cname">${escapeHtml(s.companyName)}</div>
+                            </div>
+                        </div>
+                        <div class="mcf-price-row">
+                            <span class="mcf-price">${s.close != null ? fmtPrice(s.close) : '—'}</span>
+                            ${chgHtml}
+                        </div>
+                        <div class="mcf-crumb">${escapeHtml(s.sector)} &rsaquo; ${escapeHtml(s.industry)}</div>
+                    </div>
+
+                    <div class="mcf-hero-ttm">
+                        <div class="mcf-ttm-item">
+                            <span class="mcf-ic-box peach">${fundIconSvg('wallet', 16)}</span>
+                            <div>
+                                <div class="mcf-ttm-lbl">Sales, last 12 months</div>
+                                <div class="mcf-ttm-val">${fmtFundMoneyCr(s.salesTtmCr)}</div>
+                            </div>
+                        </div>
+                        <div class="mcf-ttm-item">
+                            <span class="mcf-ic-box teal">${fundIconSvg('coins', 16)}</span>
+                            <div>
+                                <div class="mcf-ttm-lbl">Profit, last 12 months</div>
+                                <div class="mcf-ttm-val">${fmtFundMoneyCr(s.profitTtmCr)}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mcf-hero-mcap">
+                        <div class="mcf-mcap-top">
+                            <span class="mcf-mcap-val">${fmtFundMoneyCr(s.mcapCr)}</span>
+                            <span class="mcf-mcap-rank">${escapeHtml(rankLabel)}</span>
+                        </div>
+                        <div class="mcf-stair">${stairBars}</div>
+                        <div class="mcf-stair-axis">
+                            <span class="${s.capBucket === 'Small' ? 'active' : ''}">Small</span>
+                            <span class="${s.capBucket === 'Mid' ? 'active' : ''}">Mid</span>
+                            <span class="${s.capBucket === 'Large' ? 'active' : ''}">Large</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Middle Row: Valuation & Profit quality -->
+                <div class="mcf-mid-grid">
+                    <div class="mcf-card mcf-panel">
+                        <div class="mcf-panel-hdr">
+                            <div class="mcf-panel-title">
+                                <span class="mcf-ic-box blue sm">${fundIconSvg('scale', 13)}</span>
+                                <strong>Valuation</strong>
+                            </div>
+                            <span class="mcf-panel-meta">Against ${s.industryPeerCount} in its ${escapeHtml(s.peerScope)}</span>
+                        </div>
+                        <div class="mcf-big-row">
+                            <span class="mcf-big-num">${s.pe != null ? `${s.pe.toFixed(2)}×` : '—'}</span>
+                            <span class="mcf-big-unit">P/E</span>
+                            ${peTagHtml}
+                        </div>
+                        <div class="mcf-pe-blocks">${peBlocksHtml || '<span class="mcf-muted-note">P/E not meaningful</span>'}</div>
+                        <div class="mcf-ind-blocks">${indBlocksHtml}</div>
+                        <div class="mcf-pe-foot">
+                            <span>${s.peIndustryMedian != null ? `Industry ${s.peIndustryMedian.toFixed(2)}×` : 'Industry N/A'}</span>
+                            <span>${s.epsTtm != null && s.epsTtm > 0 ? `One block is a year of its ₹${s.epsTtm.toFixed(2)} profit a share` : ''}</span>
+                        </div>
+                        <div class="mcf-val-gauges">
+                            ${renderFundGaugeHtml('P/B', s.pb, '×', 'tone-blue')}
+                            ${renderFundGaugeHtml('Dividend yield', s.dividendYield, '%', 'tone-green')}
+                        </div>
+                    </div>
+
+                    <div class="mcf-card mcf-panel">
+                        <div class="mcf-panel-hdr">
+                            <div class="mcf-panel-title">
+                                <span class="mcf-ic-box teal sm">${fundIconSvg('coins', 13)}</span>
+                                <strong>Profit quality</strong>
+                            </div>
+                        </div>
+                        <div class="mcf-big-row">
+                            <span class="mcf-big-num">${s.netMarginPct != null ? `₹${s.netMarginPct.toFixed(2)}` : '—'}</span>
+                            <span class="mcf-big-unit">kept of every ₹100 of sales</span>
+                        </div>
+                        <div class="mcf-waffle" aria-label="Net margin percentage grid">${waffleHtml}</div>
+                        <div class="mcf-pq-grid">
+                            ${renderFundGaugeHtml('Operating margin', s.operatingMargin, '%', 'tone-teal')}
+                            ${renderFundGaugeHtml('ROE', s.roe, '%', 'tone-teal')}
+                            ${renderFundGaugeHtml('ROCE', s.roce, '%', 'tone-teal')}
+                            ${renderFundGaugeHtml('Debt to equity', s.debtToEquity, '×', 'tone-amber')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Card: Who owns it -->
+                <div class="mcf-card mcf-own-card">
+                    <div class="mcf-panel-hdr">
+                        <div class="mcf-panel-title">
+                            <span class="mcf-ic-box pink sm">${fundIconSvg('pie', 13)}</span>
+                            <strong>Who owns it</strong>
+                        </div>
+                        <span class="mcf-panel-meta">${qtrNote}</span>
+                    </div>
+                    ${sh.length > 0
+                        ? `<div class="mcf-own-bar">${shSegHtml}</div><div class="mcf-own-legend">${shLegendHtml}</div>`
+                        : `<div class="mcf-muted-note" style="padding:18px 0;text-align:center;">Shareholding pattern unavailable for this symbol.</div>`
+                    }
+                </div>
+            </div>
+        `;
     }
 
     function formatCell(col, val) {

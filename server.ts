@@ -31,11 +31,14 @@ import {
   getCachedAiConcallAudit,
   runAiConcallAudit
 } from './src/services/chartProDossierService.js';
+import { generateConcallAuditPdfBuffer } from './src/services/concallAuditPdfService.js';
 import {
   buildPeerComps,
   fetchComparisonSeries,
   cleanEquitySymbol
 } from './src/services/peerCompsService.js';
+import { buildRvFundamentalsSnapshot } from './src/services/rvFundamentalsService.js';
+import { generateRvFundamentalsPdfBuffer } from './src/services/rvFundamentalsPdfService.js';
 import { getBloombergStockAnalytics } from './src/services/bloombergAnalyticsService.js';
 import { buildImapBreadthMatrix } from './src/services/imapBreadthService.js';
 import { getInstitutionalFlowData, buildMostActiveTape } from './src/services/dashboardFlowService.js';
@@ -10764,6 +10767,55 @@ app.get(['/api/chart/peer-comps/:ticker', '/api/v1/chart/peer-comps/:ticker'], a
   }
 });
 
+// RV/COMP Fundamentals Snapshot (JSON) + Landscape Infographic PDF Download
+app.get(['/api/chart/rv-fundamentals/:ticker', '/api/v1/chart/rv-fundamentals/:ticker'], async (req, res) => {
+  try {
+    const cleanTicker = cleanEquitySymbol(String(req.params.ticker || ''));
+    if (!cleanTicker || BENCHMARK_INDEX_SYMBOLS.has(cleanTicker) || cleanTicker.startsWith('^')) {
+      return res.json({ success: true, isIndex: true, snapshot: null });
+    }
+    if (cachedUniverseStocks.length === 0) {
+      await getTradingViewStocks().catch(() => {});
+    }
+    const universe = cachedUniverseStocks.length > 0 ? cachedUniverseStocks : cachedFilteredStocks;
+    const snapshot = await buildRvFundamentalsSnapshot(cleanTicker, universe);
+    if (!snapshot) {
+      return res.status(404).json({ success: false, error: `Fundamentals unavailable for ${cleanTicker}` });
+    }
+    return res.json({ success: true, snapshot });
+  } catch (err: any) {
+    console.error('[RV Fundamentals Error]', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to load fundamental snapshot' });
+  }
+});
+
+app.get(['/api/chart/rv-fundamentals/:ticker/pdf', '/api/v1/chart/rv-fundamentals/:ticker/pdf'], async (req, res) => {
+  try {
+    const cleanTicker = cleanEquitySymbol(String(req.params.ticker || ''));
+    if (!cleanTicker || BENCHMARK_INDEX_SYMBOLS.has(cleanTicker) || cleanTicker.startsWith('^')) {
+      return res.status(400).json({ success: false, error: 'Valid equity symbol is required' });
+    }
+    if (cachedUniverseStocks.length === 0) {
+      await getTradingViewStocks().catch(() => {});
+    }
+    const universe = cachedUniverseStocks.length > 0 ? cachedUniverseStocks : cachedFilteredStocks;
+    const snapshot = await buildRvFundamentalsSnapshot(cleanTicker, universe);
+    if (!snapshot) {
+      return res.status(404).json({ success: false, error: `Fundamentals unavailable for ${cleanTicker}` });
+    }
+    const { buffer, filename } = await generateRvFundamentalsPdfBuffer(snapshot);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(buffer);
+  } catch (err: any) {
+    console.error('[RV Fundamentals PDF Error]', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Failed to generate Fundamentals PDF' });
+  }
+});
+
 app.get(['/api/chart/compare', '/api/v1/chart/compare'], async (req, res) => {
   try {
     const rawSyms = String(req.query.symbols || '').trim();
@@ -11004,6 +11056,49 @@ app.post(['/api/chart/ai-concall-audit', '/api/v1/chart/ai-concall-audit'], asyn
     });
   }
 });
+
+// Download AI Concall Audit as a formatted institutional PDF report
+async function handleConcallAuditPdfRequest(req: any, res: any) {
+  try {
+    const rawTicker = String(req.params?.ticker || req.body?.symbol || '').trim().toUpperCase();
+    const cleanTicker = rawTicker.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '');
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+
+    const bodyAudit = req.body?.audit && typeof req.body.audit === 'object' ? req.body.audit : null;
+    const audit = getCachedAiConcallAudit(cleanTicker) || (bodyAudit && (bodyAudit.credibility_verdict || bodyAudit.active_story_summary || bodyAudit.latest_call) ? bodyAudit : null);
+    if (!audit) {
+      return res.status(404).json({ success: false, error: 'No AI Concall Audit found for this symbol. Run the audit first.' });
+    }
+
+    let dossier = getFastCachedChartDossier(cleanTicker)?.dossier ?? null;
+    if (!dossier) {
+      const stock = await findOrFetchStock(cleanTicker).catch(() => null);
+      dossier = await getChartFundamentalDossier(cleanTicker, {
+        name: stock?.name || null,
+        sector: stock?.sector || null,
+        industry: stock?.industry || null,
+        close: Number(stock?.close || stock?.ltp || 0) || null,
+        marketCapCr: Number(stock?.mkt_cap_cr || stock?.market_cap_cr || 0) || null,
+      }, false).catch(() => null);
+    }
+
+    const { buffer, filename } = await generateConcallAuditPdfBuffer(cleanTicker, audit, dossier);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(buffer);
+  } catch (err: any) {
+    console.error('[Chart AI Concall Audit PDF] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to generate Concall Audit PDF' });
+  }
+}
+
+app.post(['/api/chart/ai-concall-audit/pdf', '/api/v1/chart/ai-concall-audit/pdf'], handleConcallAuditPdfRequest);
+app.get(['/api/chart/ai-concall-audit/pdf/:ticker', '/api/v1/chart/ai-concall-audit/pdf/:ticker'], handleConcallAuditPdfRequest);
 
 // Watchlist endpoints & Multiple Watchlists Manager
 async function getWatchlistTotalSymbols(watchlistId: string): Promise<number> {
