@@ -10,6 +10,7 @@
  */
 
 import { prisma } from '../db/prisma.js';
+import { isThemeRadarNonEquity } from './themeRadarService.js';
 
 export type SubThemeBenchMode = 'market' | 'parent_sector';
 export type SubThemeQuad = 'Leading' | 'Improving' | 'Weakening' | 'Lagging';
@@ -299,6 +300,7 @@ export async function getSubThemeRrgAndFlips(
     for (const r of universe || []) {
       const sym = normSym(r?.ticker || r?.symbol);
       if (!sym || seen.has(sym)) continue;
+      if (isThemeRadarNonEquity(r, sym)) continue;
       const ind = String(r?.industry || '').trim();
       if (!ind || ind === 'Other' || ind === 'Miscellaneous') continue;
       seen.add(sym);

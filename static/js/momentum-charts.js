@@ -1275,7 +1275,7 @@
                     <div class="mc-event-popover" role="tooltip"></div>
                     <div class="mc-loading-overlay hidden">
                         <div class="mc-spinner"></div>
-                        <span>Loading ${escapeHtml(this.symbol)}...</span>
+                        <span class="mc-loading-label">Loading ${escapeHtml(this.symbol)} (${escapeHtml(String(this.interval || '1d').toUpperCase())})...</span>
                     </div>
                 </div>
                 <div class="mc-canvas-vol-hud svpp-hud svpp-hud-docked hidden"></div>
@@ -1618,8 +1618,11 @@
 
         setLoading(isLoading) {
             if (!this.loadingEl) return;
-            const span = this.loadingEl.querySelector('span');
-            if (span) span.textContent = `Loading ${this.symbol} (${this.interval.toUpperCase()})...`;
+            const text = `Loading ${this.symbol} (${String(this.interval || '1d').toUpperCase()})...`;
+            const labelEl = this.loadingEl.querySelector('.mc-loading-label') || this.loadingEl.querySelector(':scope > span');
+            if (labelEl) labelEl.textContent = text;
+            const srEl = this.loadingEl.querySelector('.sk-orbit__sr');
+            if (srEl) srEl.textContent = text;
             this.loadingEl.classList.toggle('hidden', !isLoading);
         }
 
@@ -6695,12 +6698,15 @@
         const ap = getActivePane();
         if (!ap || !ap.mainSeries || !ap.symbol) return;
 
+        const reqSym = ap.symbol;
+        const reqInterval = ap.interval;
+
         try {
-            const res = await fetch(`/api/chart/live/${encodeURIComponent(ap.symbol)}?interval=${encodeURIComponent(ap.interval)}`);
+            const res = await fetch(`/api/chart/live/${encodeURIComponent(reqSym)}?interval=${encodeURIComponent(reqInterval)}`);
             if (!res.ok) return;
             const tick = await res.json();
             if (!tick || !tick.success || !tick.last_candle || tick.price <= 0) return;
-            if (ap.symbol !== cleanSym(tick.ticker)) return;
+            if (ap.symbol !== reqSym || ap.interval !== reqInterval || ap.symbol !== cleanSym(tick.ticker)) return;
 
             const prevP = state.lastPrice;
             state.lastPrice = tick.price;
@@ -6727,7 +6733,40 @@
             if (ap.displayCandles.length && state.chartType !== 'heikin') {
                 const last = ap.displayCandles[ap.displayCandles.length - 1];
                 const lc = tick.last_candle;
-                if (ap.interval === '1wk' || ap.interval === '1mo' || String(last.time) === String(lc.time)) {
+                const isIntra = isIntradayInterval(ap.interval);
+
+                if (isIntra) {
+                    // Intraday bars must ONLY absorb live tick price; never daily session high/low/volume.
+                    const lcTime = Number(lc.time);
+                    const lastTime = Number(last.time);
+                    if (lc.time != null && Number.isFinite(lcTime) && Number.isFinite(lastTime) && lcTime === lastTime) {
+                        last.close = tick.price;
+                        last.high = Math.max(last.high, tick.price);
+                        last.low = Math.min(last.low, tick.price);
+                        try {
+                            if (state.chartType === 'line' || state.chartType === 'area') {
+                                ap.mainSeries.update({ time: last.time, value: last.close });
+                            } else {
+                                ap.mainSeries.update(last);
+                            }
+                            ap.extensionSeries = computeExtensionSeries(ap.displayCandles, ap.data?.stock_info, ap.interval);
+                        } catch (_) {}
+                    } else if (lc.time != null && Number.isFinite(lcTime) && Number.isFinite(lastTime) && lcTime > lastTime) {
+                        // A new intraday candle bucket opened; silently refresh real OHLCV bars (cooldown 12s).
+                        const nowMs = Date.now();
+                        if (!ap._intraRolloverRefreshAt || nowMs - ap._intraRolloverRefreshAt > 12000) {
+                            ap._intraRolloverRefreshAt = nowMs;
+                            const rollSym = ap.symbol;
+                            const rollIv = ap.interval;
+                            const rollRange = ap.range;
+                            fetchChartDataCached(rollSym, rollIv, rollRange, true).then(fresh => {
+                                if (!fresh || !Array.isArray(fresh.candles) || !fresh.candles.length) return;
+                                if (ap.symbol !== rollSym || ap.interval !== rollIv || state.replay.active) return;
+                                ap.renderData(fresh, { preserveRange: true });
+                            }).catch(() => {});
+                        }
+                    }
+                } else if (!lc.is_intraday_tick_only && (ap.interval === '1wk' || ap.interval === '1mo' || String(last.time) === String(lc.time))) {
                     last.close = tick.price;
                     last.high = Math.max(last.high, lc.high || tick.price, tick.price);
                     last.low = Math.min(last.low, (lc.low && lc.low > 0) ? lc.low : tick.price, tick.price);

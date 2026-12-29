@@ -17,6 +17,7 @@ import path from 'node:path';
 import { prisma } from '../db/prisma.js';
 import { createGeminiClient, FALLBACK_GEMINI_MODELS } from './geminiClient.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
+import { isThemeRadarNonEquity } from './themeRadarService.js';
 
 export type CorrelationWindowMode = 'blend' | '20d' | '60d';
 
@@ -443,6 +444,7 @@ export async function getPriceCorrelationClusters(
     for (const raw of universe || []) {
       const sym = normSym(raw?.ticker || raw?.symbol);
       if (!sym || sym.includes('.') || seen.has(sym)) continue;
+      if (isThemeRadarNonEquity(raw, sym)) continue;
       const close = Number(raw?.close ?? raw?.ltp ?? 0);
       const mcap = Number(raw?.mkt_cap_cr ?? raw?.market_cap_cr ?? 0);
       if (!Number.isFinite(close) || close <= 0 || mcap < 250) continue;

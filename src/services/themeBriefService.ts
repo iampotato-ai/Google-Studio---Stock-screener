@@ -69,25 +69,27 @@ const PAD_X = 30;
 const INNER_W = PAGE_W - PAD_X * 2; // 535.28
 
 const COLORS = {
-  navy: '#0F172A',
-  navySoft: '#1E293B',
-  bg: '#F8FAFC',
-  card: '#FFFFFF',
-  border: '#E2E8F0',
-  divider: '#EEF2F6',
-  ink: '#0F172A',
-  body: '#334155',
-  muted: '#64748B',
-  emerald: '#059669',
-  emeraldBg: '#ECFDF5',
-  blue: '#2563EB',
-  blueBg: '#EFF6FF',
-  amber: '#D97706',
-  amberBg: '#FFFBEB',
-  rose: '#E11D48',
-  roseBg: '#FFF1F2',
-  slate: '#475569',
-  slateBg: '#F1F5F9',
+  navy: '#080A0D',       // Terminal Masthead Black
+  navySoft: '#181E26',   // Elevated Table Header
+  bg: '#0B0D10',         // Obsidian Canvas
+  card: '#12161C',       // Charcoal Panel
+  rowAlt: '#151A22',     // Subtle Zebra Row
+  border: '#262E3A',     // Crisp Steel Hairline
+  divider: '#1E2530',    // Internal Divider
+  ink: '#F8FAFC',        // Crisp White
+  body: '#CBD5E1',       // Light Silver
+  muted: '#94A3B8',      // Label Grey
+  amber: '#FF8C00',      // Signature Bloomberg Orange
+  amberBright: '#FFA726',
+  amberBg: '#261A0B',
+  emerald: '#00C853',    // Phosphor Green
+  emeraldBg: '#0C261A',
+  blue: '#38BDF8',       // Terminal Data Cyan
+  blueBg: '#0F2233',
+  rose: '#FF3D57',       // Terminal Red
+  roseBg: '#2A1217',
+  slate: '#94A3B8',
+  slateBg: '#181E26',
 };
 
 function safe(v: unknown): string {
@@ -425,11 +427,11 @@ function drawMiniTrendChart(
   const valid = series.filter(pt => Number.isFinite(pt.heatScore) && Number.isFinite(pt.breadth50Pct));
   if (valid.length < 2) return;
   doc.save();
-  doc.roundedRect(x, y, w, h, 7).fillAndStroke(COLORS.card, COLORS.border);
-  doc.fillColor(COLORS.muted).font('Helvetica-Bold').fontSize(7)
-    .text('HEAT & >50 DMA TREND (LAST 22 SESSIONS)', x + 10, y + 7);
-  doc.fillColor(COLORS.emerald).font('Helvetica-Bold').fontSize(6.5).text('— Heat', x + w - 92, y + 7);
-  doc.fillColor(COLORS.blue).font('Helvetica-Bold').fontSize(6.5).text('-- >50 DMA', x + w - 50, y + 7);
+  doc.roundedRect(x, y, w, h, 3).fillAndStroke(COLORS.card, COLORS.border);
+  doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(6.6)
+    .text('HEAT & >50 DMA TREND (22D)', x + 10, y + 7);
+  doc.fillColor(COLORS.amber).font('Courier-Bold').fontSize(6.2).text('— HEAT', x + w - 96, y + 7);
+  doc.fillColor(COLORS.blue).font('Courier-Bold').fontSize(6.2).text('-- >50D', x + w - 50, y + 7);
 
   const px = x + 12;
   const py = y + 20;
@@ -440,10 +442,10 @@ function drawMiniTrendChart(
 
   // 60 threshold line
   const y60 = toY(60);
-  doc.strokeColor('#CBD5E1').lineWidth(0.6).dash(3, { space: 3 }).moveTo(px, y60).lineTo(px + pw, y60).stroke().undash();
+  doc.strokeColor('#334155').lineWidth(0.6).dash(3, { space: 3 }).moveTo(px, y60).lineTo(px + pw, y60).stroke().undash();
 
   // >50 DMA dashed line
-  doc.strokeColor(COLORS.blue).lineWidth(1.1).dash(3, { space: 2 });
+  doc.strokeColor(COLORS.blue).lineWidth(1.2).dash(3, { space: 2 });
   valid.forEach((pt, i) => {
     const cx = toX(i);
     const cy = toY(pt.breadth50Pct);
@@ -452,8 +454,8 @@ function drawMiniTrendChart(
   });
   doc.stroke().undash();
 
-  // Heat solid line
-  doc.strokeColor(COLORS.emerald).lineWidth(1.8);
+  // Heat solid line (Bloomberg amber)
+  doc.strokeColor(COLORS.amber).lineWidth(1.8);
   valid.forEach((pt, i) => {
     const cx = toX(i);
     const cy = toY(pt.heatScore);
@@ -479,31 +481,32 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    // Light page canvas
+    // Bloomberg Terminal obsidian canvas
     doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.bg);
 
-    // Masthead banner
-    const hdrH = 82;
+    // Terminal masthead banner
+    const hdrH = 84;
     doc.rect(0, 0, PAGE_W, hdrH).fill(COLORS.navy);
-    doc.rect(0, hdrH - 3, PAGE_W, 3).fill(COLORS.emerald);
+    doc.rect(0, 0, PAGE_W, 2.5).fill(COLORS.amber);
+    doc.rect(0, hdrH - 2, PAGE_W, 2).fill(COLORS.amber);
 
-    doc.fillColor('#94A3B8').font('Helvetica-Bold').fontSize(7.5)
-      .text('MOMENTUMSCAN  ·  THEME RADAR BRIEF', PAD_X, 16, { characterSpacing: 0.7 });
+    doc.fillColor(COLORS.amber).font('Courier-Bold').fontSize(7.4)
+      .text('MOMENTUMSCAN  |  THMR  |  THEME RADAR BRIEF', PAD_X, 15, { characterSpacing: 0.6, lineBreak: false });
     const tsLabel = safe(brief.generatedAt.slice(0, 16).replace('T', ' ') + ' UTC');
-    doc.fillColor('#94A3B8').font('Helvetica').fontSize(7.5)
-      .text(tsLabel, PAD_X, 16, { width: INNER_W, align: 'right' });
+    doc.fillColor(COLORS.muted).font('Courier').fontSize(7.2)
+      .text(tsLabel, PAD_X, 15, { width: INNER_W, align: 'right', lineBreak: false });
 
-    // Badge pill
+    // Sharp terminal badge
     const badgeTxt = safe(brief.badge).toUpperCase();
-    doc.font('Helvetica-Bold').fontSize(6.8);
-    const bw = Math.min(140, doc.widthOfString(badgeTxt) + 14);
-    doc.roundedRect(PAD_X, 32, bw, 14, 3).fill(COLORS.emerald);
-    doc.fillColor('#FFFFFF').text(badgeTxt, PAD_X + 7, 35.5, { width: bw - 14, lineBreak: false });
+    doc.font('Courier-Bold').fontSize(6.6);
+    const bw = Math.min(150, doc.widthOfString(badgeTxt) + 14);
+    doc.roundedRect(PAD_X, 32, bw, 13.5, 2).fill(COLORS.amber);
+    doc.fillColor('#0B0D10').text(badgeTxt, PAD_X + 7, 35.8, { width: bw - 14, lineBreak: false });
 
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(17)
-      .text(safe(brief.title), PAD_X, 49, { width: INNER_W, ellipsis: true, lineBreak: false });
-    doc.fillColor('#CBD5E1').font('Helvetica').fontSize(8)
-      .text(safe(brief.subtitle), PAD_X, 68, { width: INNER_W, ellipsis: true, lineBreak: false });
+    doc.fillColor(COLORS.ink).font('Helvetica-Bold').fontSize(17)
+      .text(safe(brief.title), PAD_X, 50, { width: INNER_W, ellipsis: true, lineBreak: false });
+    doc.fillColor(COLORS.body).font('Courier').fontSize(7.6)
+      .text(safe(brief.subtitle), PAD_X, 69, { width: INNER_W, ellipsis: true, lineBreak: false });
 
     let y = hdrH + 14;
 
@@ -514,11 +517,11 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
     brief.kpis.slice(0, 4).forEach((k, idx) => {
       const kx = PAD_X + idx * (kw + kGap);
       const pal = tonePalette(k.tone);
-      doc.roundedRect(kx, y, kw, kh, 6).fillAndStroke(COLORS.card, COLORS.border);
-      doc.rect(kx, y, kw, 2.5).fill(pal.fg);
-      doc.fillColor(COLORS.muted).font('Helvetica-Bold').fontSize(6.5)
+      doc.roundedRect(kx, y, kw, kh, 2.5).fillAndStroke(COLORS.card, COLORS.border);
+      doc.rect(kx, y, kw, 2).fill(pal.fg);
+      doc.fillColor(COLORS.muted).font('Courier-Bold').fontSize(6.3)
         .text(safe(k.label).toUpperCase(), kx + 9, y + 9, { width: kw - 18, lineBreak: false });
-      doc.fillColor(pal.fg).font('Helvetica-Bold').fontSize(13)
+      doc.fillColor(pal.fg).font('Courier-Bold').fontSize(12.5)
         .text(safe(k.value), kx + 9, y + 23, { width: kw - 18, lineBreak: false, ellipsis: true });
     });
     y += kh + 10;
@@ -526,9 +529,9 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
     // Optional Callout (Breadth Thrust / Early Flip)
     if (brief.callout) {
       const pal = tonePalette(brief.callout.tone);
-      doc.roundedRect(PAD_X, y, INNER_W, 32, 6).fillAndStroke(pal.bg, pal.fg);
-      doc.fillColor(pal.fg).font('Helvetica-Bold').fontSize(8)
-        .text(safe(brief.callout.title), PAD_X + 10, y + 7, { width: INNER_W - 20 });
+      doc.roundedRect(PAD_X, y, INNER_W, 32, 2.5).fillAndStroke(pal.bg, pal.fg);
+      doc.fillColor(pal.fg).font('Courier-Bold').fontSize(7.6)
+        .text(safe(brief.callout.title).toUpperCase(), PAD_X + 10, y + 7, { width: INNER_W - 20 });
       doc.fillColor(COLORS.ink).font('Helvetica').fontSize(7.6)
         .text(safe(brief.callout.body), PAD_X + 10, y + 18, { width: INNER_W - 20, ellipsis: true, lineBreak: false });
       y += 40;
@@ -546,8 +549,8 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
         drawMiniTrendChart(doc, PAD_X, y, chartW, boxH, brief.heatSeries!);
       }
 
-      doc.roundedRect(pX, y, pW, boxH, 7).fillAndStroke(COLORS.card, COLORS.border);
-      doc.fillColor(COLORS.muted).font('Helvetica-Bold').fontSize(7)
+      doc.roundedRect(pX, y, pW, boxH, 3).fillAndStroke(COLORS.card, COLORS.border);
+      doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(6.6)
         .text('HEAT SCORE BREAKDOWN (5 PILLARS)', pX + 10, y + 7);
       brief.pillars.forEach((p, idx) => {
         const py = y + 20 + idx * 10;
@@ -555,10 +558,10 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
           .text(`${safe(p.label)} (${safe(p.weight)})`, pX + 10, py, { width: 78, lineBreak: false });
         const bx = pX + 92;
         const bwBar = Math.max(40, pW - 126);
-        doc.roundedRect(bx, py + 1.5, bwBar, 4.5, 2).fill('#E2E8F0');
-        const fillCol = p.value >= 65 ? COLORS.emerald : p.value >= 40 ? COLORS.blue : COLORS.amber;
-        doc.roundedRect(bx, py + 1.5, Math.max(2, (Math.min(100, p.value) / 100) * bwBar), 4.5, 2).fill(fillCol);
-        doc.fillColor(COLORS.ink).font('Helvetica-Bold').fontSize(6.8)
+        doc.roundedRect(bx, py + 1.5, bwBar, 4.5, 1).fill('#1F2937');
+        const fillCol = p.value >= 65 ? COLORS.emerald : p.value >= 40 ? COLORS.amber : COLORS.blue;
+        doc.roundedRect(bx, py + 1.5, Math.max(2, (Math.min(100, p.value) / 100) * bwBar), 4.5, 1).fill(fillCol);
+        doc.fillColor(COLORS.ink).font('Courier-Bold').fontSize(6.8)
           .text(String(Math.round(p.value)), pX + pW - 28, py, { width: 18, align: 'right' });
       });
       y += boxH + 10;
@@ -572,10 +575,10 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
       const extraH = brief.aiThesis.extra ? 12 : 0;
       const kwH = brief.aiThesis.keywords?.length ? 12 : 0;
       const cardH = Math.min(120, 32 + textH + extraH + kwH);
-      doc.roundedRect(PAD_X, y, INNER_W, cardH, 6).fillAndStroke(COLORS.card, COLORS.border);
-      doc.rect(PAD_X, y, 3, cardH).fill(COLORS.blue);
-      doc.fillColor(COLORS.blue).font('Helvetica-Bold').fontSize(7.2)
-        .text(`AI THESIS  ·  ${safe(brief.aiThesis.headline)}`, PAD_X + 12, y + 8, { width: INNER_W - 24, ellipsis: true, lineBreak: false });
+      doc.roundedRect(PAD_X, y, INNER_W, cardH, 2.5).fillAndStroke(COLORS.card, COLORS.border);
+      doc.rect(PAD_X, y, 2.5, cardH).fill(COLORS.amber);
+      doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(7)
+        .text(`THESIS  |  ${safe(brief.aiThesis.headline).toUpperCase()}`, PAD_X + 12, y + 8, { width: INNER_W - 24, ellipsis: true, lineBreak: false });
       let cy = y + 21;
       doc.fillColor(COLORS.body).font('Helvetica').fontSize(7.8)
         .text(thesisText, PAD_X + 12, cy, { width: INNER_W - 24, height: Math.max(20, cardH - 36), ellipsis: true });
@@ -586,34 +589,37 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
         cy += 11;
       }
       if (brief.aiThesis.keywords?.length && cy < y + cardH - 10) {
-        doc.fillColor(COLORS.emerald).font('Helvetica-Bold').fontSize(6.8)
-          .text(`2nd-Order Keywords: ${safe(brief.aiThesis.keywords.join(' · '))}`, PAD_X + 12, cy, { width: INNER_W - 24, ellipsis: true, lineBreak: false });
+        doc.fillColor(COLORS.emerald).font('Courier-Bold').fontSize(6.5)
+          .text(`2ND-ORDER: ${safe(brief.aiThesis.keywords.join(' | '))}`, PAD_X + 12, cy, { width: INNER_W - 24, ellipsis: true, lineBreak: false });
       }
       y += cardH + 10;
     }
 
     // Optional tightest correlation pairs bar
     if (brief.pairs?.length) {
-      doc.roundedRect(PAD_X, y, INNER_W, 24, 5).fillAndStroke(COLORS.slateBg, COLORS.border);
-      doc.fillColor(COLORS.muted).font('Helvetica-Bold').fontSize(6.6).text('TIGHTEST PAIRS:', PAD_X + 8, y + 8.5, { lineBreak: false });
-      doc.fillColor(COLORS.ink).font('Helvetica').fontSize(7)
-        .text(safe(brief.pairs.slice(0, 5).join('  |  ')), PAD_X + 78, y + 8.5, { width: INNER_W - 86, ellipsis: true, lineBreak: false });
+      doc.roundedRect(PAD_X, y, INNER_W, 24, 2.5).fillAndStroke(COLORS.slateBg, COLORS.border);
+      doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(6.4).text('TIGHTEST PAIRS:', PAD_X + 8, y + 8.5, { lineBreak: false });
+      doc.fillColor(COLORS.ink).font('Courier').fontSize(6.8)
+        .text(safe(brief.pairs.slice(0, 5).join('  |  ')), PAD_X + 84, y + 8.5, { width: INNER_W - 92, ellipsis: true, lineBreak: false });
       y += 32;
     }
 
     // Constituents / Members table
-    doc.fillColor(COLORS.ink).font('Helvetica-Bold').fontSize(9).text(safe(brief.tableTitle), PAD_X, y);
-    y += 14;
+    doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(8.2).text(safe(brief.tableTitle).toUpperCase(), PAD_X, y, {
+      characterSpacing: 0.4,
+    });
+    y += 13;
 
     const colW = [190, 96, 54, 54, 50, INNER_W - (190 + 96 + 54 + 54 + 50)]; // 91.28 for confluence
     const colAlign: Array<'left' | 'right'> = ['left', 'left', 'right', 'right', 'right', 'right'];
 
     const drawTblHeader = (topY: number) => {
-      doc.rect(PAD_X, topY, INNER_W, 18).fill(COLORS.navySoft);
+      doc.rect(PAD_X, topY, INNER_W, 18).fillAndStroke(COLORS.navySoft, COLORS.border);
+      doc.rect(PAD_X, topY, INNER_W, 1.5).fill(COLORS.amber);
       let cx = PAD_X;
       brief.tableHeaders.forEach((h, i) => {
-        doc.fillColor('#E2E8F0').font('Helvetica-Bold').fontSize(6.8)
-          .text(safe(h).toUpperCase(), cx + 6, topY + 5.5, { width: colW[i] - 12, align: colAlign[i], lineBreak: false });
+        doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(6.4)
+          .text(safe(h).toUpperCase(), cx + 6, topY + 6, { width: colW[i] - 12, align: colAlign[i], lineBreak: false });
         cx += colW[i];
       });
     };
@@ -627,16 +633,17 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
       if (y + rowH > maxRowsY) {
         doc.addPage({ size: 'A4', margin: 0 });
         doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.bg);
+        doc.rect(0, 0, PAGE_W, 2).fill(COLORS.amber);
         y = 30;
         drawTblHeader(y);
         y += 18;
       }
-      if (idx % 2 === 1) doc.rect(PAD_X, y, INNER_W, rowH).fill('#F1F5F9');
+      doc.rect(PAD_X, y, INNER_W, rowH).fill(idx % 2 === 1 ? COLORS.rowAlt : COLORS.card);
       doc.moveTo(PAD_X, y + rowH).lineTo(PAD_X + INNER_W, y + rowH).strokeColor(COLORS.divider).lineWidth(0.5).stroke();
 
       let cx = PAD_X;
       // Col 0: symbol + sub name
-      doc.fillColor(COLORS.ink).font('Helvetica-Bold').fontSize(7.6)
+      doc.fillColor(COLORS.ink).font('Courier-Bold').fontSize(7.6)
         .text(safe(r.symbol), cx + 6, y + 3.5, { width: colW[0] - 12, lineBreak: false });
       doc.fillColor(COLORS.muted).font('Helvetica').fontSize(6.2)
         .text(safe(r.name), cx + 6, y + 12.2, { width: colW[0] - 12, ellipsis: true, lineBreak: false });
@@ -650,9 +657,9 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
           if (val.startsWith('+')) col = COLORS.emerald;
           else if (val.startsWith('-')) col = COLORS.rose;
         } else if (i === 5 && val !== '-') {
-          col = COLORS.emerald;
+          col = COLORS.amberBright;
         }
-        doc.fillColor(col).font(i === 5 && val !== '-' ? 'Helvetica-Bold' : 'Helvetica').fontSize(7.2)
+        doc.fillColor(col).font(i >= 2 ? 'Courier-Bold' : 'Helvetica').fontSize(7.1)
           .text(safe(val), cx + 6, y + 7, { width: colW[i] - 12, align: colAlign[i], ellipsis: true, lineBreak: false });
         cx += colW[i];
       });
@@ -662,22 +669,25 @@ export async function renderThemeBriefPdf(brief: ThemeBriefData): Promise<Buffer
     // Optional Evidence Snippets (Phrase Spikes)
     if (brief.snippets?.length && y < PAGE_H - 95) {
       y += 12;
-      doc.fillColor(COLORS.ink).font('Helvetica-Bold').fontSize(9).text('Recent Evidence Feed', PAD_X, y);
-      y += 14;
+      doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(8).text('RECENT EVIDENCE FEED', PAD_X, y, {
+        characterSpacing: 0.4,
+      });
+      y += 13;
       for (const sn of brief.snippets) {
         if (y + 30 > PAGE_H - 40) break;
-        doc.roundedRect(PAD_X, y, INNER_W, 27, 4).fillAndStroke(COLORS.card, COLORS.border);
-        doc.fillColor(COLORS.blue).font('Helvetica-Bold').fontSize(6.8)
-          .text(`${safe(sn.source)} · ${safe(sn.symbol)} · ${safe(sn.date)}`, PAD_X + 8, y + 4.5, { lineBreak: false });
+        doc.roundedRect(PAD_X, y, INNER_W, 27, 2.5).fillAndStroke(COLORS.card, COLORS.border);
+        doc.fillColor(COLORS.amberBright).font('Courier-Bold').fontSize(6.5)
+          .text(`${safe(sn.source)} | ${safe(sn.symbol)} | ${safe(sn.date)}`, PAD_X + 8, y + 4.5, { lineBreak: false });
         doc.fillColor(COLORS.body).font('Helvetica').fontSize(6.7)
           .text(safe(sn.text), PAD_X + 8, y + 13.5, { width: INNER_W - 16, ellipsis: true, lineBreak: false });
         y += 31;
       }
     }
 
-    // Footer
-    doc.fillColor(COLORS.muted).font('Helvetica').fontSize(6.8)
-      .text('MomentumScan Theme Radar  ·  Research summary for internal analysis only, not investment advice.', PAD_X, PAGE_H - 22, { width: INNER_W, align: 'center' });
+    // Terminal Footer
+    doc.save().strokeColor(COLORS.border).lineWidth(0.6).moveTo(PAD_X, PAGE_H - 28).lineTo(PAGE_W - PAD_X, PAGE_H - 28).stroke().restore();
+    doc.fillColor(COLORS.muted).font('Courier').fontSize(6.6)
+      .text('MOMENTUMSCAN TERMINAL  |  THMR  |  RESEARCH SUMMARY FOR INTERNAL ANALYSIS ONLY - NOT INVESTMENT ADVICE', PAD_X, PAGE_H - 21, { width: INNER_W, align: 'center' });
 
     doc.end();
   });

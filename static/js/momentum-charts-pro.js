@@ -109,6 +109,15 @@
         aiAuditLoading: false,
         aiAuditError: null,
         aiPdfDownloading: false,
+        activeReportTab: 'concall', // 'concall' | 'catalysts' | 'guidance'
+        catalystsCache: new Map(), // sym -> report
+        catalystsLoading: false,
+        catalystsError: null,
+        catalystsPdfDownloading: false,
+        guidanceCache: new Map(), // sym -> report
+        guidanceLoading: false,
+        guidanceError: null,
+        guidancePdfDownloading: false,
 
         // Benchmark Mini-Chart state
         benchChart: null,
@@ -599,6 +608,12 @@
             }
             if (json?.cachedAudit && !proState.aiAuditCache.has(sym)) {
                 proState.aiAuditCache.set(sym, json.cachedAudit);
+            }
+            if (json?.cachedCatalysts && !proState.catalystsCache.has(sym)) {
+                proState.catalystsCache.set(sym, json.cachedCatalysts);
+            }
+            if (json?.cachedGuidance && !proState.guidanceCache.has(sym)) {
+                proState.guidanceCache.set(sym, json.cachedGuidance);
             }
             renderAllProSurfaces();
             if (proState.prefs.benchSymbol === 'AUTO' && resolveAutoBenchKey(proState.dossier, proState.activeStockInfo) !== proState.benchResolvedKey) {
@@ -1432,16 +1447,35 @@
             });
         }
 
-        // AI Concall Audit button & output box
+        // AI Concall Audit button & unified Research Reports tabs (CNCL · CTLS · GUID)
         const cachedAudit = proState.aiAuditCache.get(sym);
+        const cachedCatalysts = proState.catalystsCache.get(sym);
+        const cachedGuidance = proState.guidanceCache.get(sym);
+        const activeTab = proState.activeReportTab || 'concall';
+
         if (aiBtn) {
             aiBtn.disabled = proState.aiAuditLoading;
             const span = aiBtn.querySelector('span');
             if (span) span.textContent = proState.aiAuditLoading ? 'Auditing Concalls...' : (cachedAudit ? 'Refresh AI Audit' : 'AI Concall Audit');
         }
 
+        document.querySelectorAll('.mc-trig-rtab').forEach((btn) => {
+            const tab = btn.getAttribute('data-report-tab');
+            const isActive = tab === activeTab;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            const hasData = (tab === 'concall' && Boolean(cachedAudit))
+                || (tab === 'catalysts' && Boolean(cachedCatalysts))
+                || (tab === 'guidance' && Boolean(cachedGuidance));
+            btn.classList.toggle('has-data', hasData);
+        });
+
         if (aiBox) {
-            if (proState.aiAuditLoading) {
+            if (activeTab === 'catalysts') {
+                renderCatalystsPanel(aiBox, sym, cachedCatalysts);
+            } else if (activeTab === 'guidance') {
+                renderGuidancePanel(aiBox, sym, cachedGuidance);
+            } else if (proState.aiAuditLoading) {
                 aiBox.classList.remove('hidden');
                 aiBox.innerHTML = `
                     <div class="mc-trig-ai-loading">
@@ -1471,12 +1505,51 @@
                     .map(s => `<a class="mc-trig-pdf-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.label || s.quarter || 'PDF')} ↗</a>`)
                     .join(' · ');
                 const metaParts = [escapeHtml(providerLabel)];
+                if (cachedAudit.audit_mode === 'full-map-reduce') {
+                    metaParts.push(`Full transcript${cachedAudit.chunks_processed ? ` (${cachedAudit.chunks_processed} chunks)` : ''}`);
+                } else if (cachedAudit.audit_mode === 'full-single-pass') {
+                    metaParts.push('Full transcript');
+                }
                 if (srcList.length > 0) {
                     metaParts.push(`${srcList.length} PDF${srcList.length === 1 ? '' : 's'}${totalPages ? ` (${totalPages} pg)` : ''}`);
                 } else {
                     metaParts.push('Financials &amp; filings only');
                 }
                 const metaLineHtml = `<div class="mc-trig-ai-meta">${metaParts.join(' · ')}${srcLinksHtml ? ` · ${srcLinksHtml}` : ''}</div>`;
+
+                const takeawaysHtml = Array.isArray(cachedAudit.key_takeaways) && cachedAudit.key_takeaways.length
+                    ? `<div class="mc-trig-ai-sub">Key Takeaways</div><ul class="mc-trig-ai-ul mc-trig-ai-takeaways">${cachedAudit.key_takeaways.map(t => {
+                        const cls = t?.tone === 'positive' ? 'tone-pos' : (t?.tone === 'risk' ? 'tone-risk' : 'tone-neu');
+                        return `<li class="${cls}">${t?.title ? `<strong>${escapeHtml(t.title)}:</strong> ` : ''}${escapeHtml(t?.detail || '')}</li>`;
+                    }).join('')}</ul>`
+                    : '';
+
+                const chaptersHtml = Array.isArray(cachedAudit.topic_chapters) && cachedAudit.topic_chapters.length
+                    ? `<div class="mc-trig-ai-sub">Transcript Chapters</div><div class="mc-trig-ai-chapters">${cachedAudit.topic_chapters.map((ch, idx) => {
+                        const bullets = (ch?.bullets || []).map(b => {
+                            const cls = b?.tone === 'positive' ? 'tone-pos' : (b?.tone === 'risk' ? 'tone-risk' : 'tone-neu');
+                            return `<li class="${cls}">${b?.lead ? `<strong>${escapeHtml(b.lead)}:</strong> ` : ''}${escapeHtml(b?.detail || '')}</li>`;
+                        }).join('');
+                        const q = ch?.quote && ch.quote.quote
+                            ? `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(ch.quote.quote)}&rdquo; <span class="mc-trig-ai-cite">— ${escapeHtml([ch.quote.speaker, ch.quote.role, ch.quote.page].filter(Boolean).join(', '))}</span></blockquote>`
+                            : '';
+                        return `<details class="mc-trig-ai-chapter"${idx < 2 ? ' open' : ''}><summary>${escapeHtml(ch?.title || 'Topic')}</summary><ul class="mc-trig-ai-ul">${bullets}</ul>${q}</details>`;
+                    }).join('')}</div>`
+                    : '';
+
+                const guidanceHtml = Array.isArray(cachedAudit.guidance_commitments) && cachedAudit.guidance_commitments.length
+                    ? `<div class="mc-trig-ai-sub">Guidance &amp; Commitments</div><div class="mc-trig-ai-table-wrap"><table class="mc-trig-ai-table"><thead><tr><th>Commitment</th><th>Specifics</th><th>Timeline</th></tr></thead><tbody>${cachedAudit.guidance_commitments.map(g => {
+                        const st = String(g?.status || '').toLowerCase();
+                        const stCls = st.includes('rais') || st.includes('track') ? 'tone-pos' : (st.includes('low') || st.includes('watch') ? 'tone-risk' : '');
+                        return `<tr><td><strong>${escapeHtml(g?.commitment || '')}</strong>${g?.status ? `<div class="mc-trig-ai-tag ${stCls}">${escapeHtml(g.status)}</div>` : ''}</td><td>${escapeHtml(g?.specifics || '')}</td><td class="mc-mono">${escapeHtml(g?.timeline || '')}</td></tr>`;
+                    }).join('')}</tbody></table></div>`
+                    : '';
+
+                const metricsHtml = Array.isArray(cachedAudit.key_metrics) && cachedAudit.key_metrics.length
+                    ? `<div class="mc-trig-ai-sub">Key Metrics</div><div class="mc-trig-ai-table-wrap"><table class="mc-trig-ai-table"><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>${cachedAudit.key_metrics.map(m =>
+                        `<tr><td><strong>${escapeHtml(m?.metric || '')}</strong></td><td><span class="mc-mono">${escapeHtml(m?.value || '')}</span>${m?.context ? `<div class="mc-trig-ai-mctx">${escapeHtml(m.context)}</div>` : ''}</td></tr>`
+                    ).join('')}</tbody></table></div>`
+                    : '';
 
                 const pvdRows = (cachedAudit.promise_vs_delivery || []).map(p => `
                     <div class="mc-trig-pvd-row">
@@ -1487,15 +1560,22 @@
                         <div class="mc-trig-pvd-ev">${escapeHtml(p.evidence || p.commitment)}</div>
                     </div>
                 `).join('');
-                const transcriptHtml = (cachedAudit.transcript_highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
-                const quotesHtml = (cachedAudit.evidence_quotes || []).map(q => {
-                    const cite = [q.source, q.page].filter(Boolean).join(', ');
-                    return `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(q.quote)}&rdquo;${cite ? ` <span class="mc-trig-ai-cite">— ${escapeHtml(cite)}</span>` : ''}</blockquote>`;
-                }).join('');
+                const transcriptHtml = !takeawaysHtml ? (cachedAudit.transcript_highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('') : '';
+                const spkQuotes = Array.isArray(cachedAudit.speaker_quotes) && cachedAudit.speaker_quotes.length ? cachedAudit.speaker_quotes : null;
+                const quotesHtml = spkQuotes
+                    ? spkQuotes.map(q => {
+                        const who = [q.speaker, q.role].filter(Boolean).join(', ');
+                        const cite = [q.source, q.page].filter(Boolean).join(', ');
+                        return `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(q.quote)}&rdquo; <span class="mc-trig-ai-cite">— ${escapeHtml([who, cite].filter(Boolean).join(' · '))}</span></blockquote>`;
+                    }).join('')
+                    : (cachedAudit.evidence_quotes || []).map(q => {
+                        const cite = [q.source, q.page].filter(Boolean).join(', ');
+                        return `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(q.quote)}&rdquo;${cite ? ` <span class="mc-trig-ai-cite">— ${escapeHtml(cite)}</span>` : ''}</blockquote>`;
+                    }).join('');
                 const triggersHtml = (cachedAudit.key_growth_triggers || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
                 const risksHtml = (cachedAudit.key_risks || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
                 const pdfBtnHtml = `
-                    <button type="button" class="mc-trig-ai-pdf-btn" id="mc-trig-ai-pdf-btn" ${proState.aiPdfDownloading ? 'disabled' : ''} title="Download formatted AI Concall Audit PDF report">
+                    <button type="button" class="mc-trig-ai-pdf-btn" id="mc-trig-ai-pdf-btn" ${proState.aiPdfDownloading ? 'disabled' : ''} title="Download formatted Bloomberg-theme AI Concall Audit PDF report">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                             <polyline points="7 10 12 15 17 10"/>
@@ -1515,9 +1595,13 @@
                     </div>
                     ${metaLineHtml}
                     <p class="mc-trig-ai-rat">${escapeHtml(cachedAudit.credibility_rationale)}</p>
+                    ${takeawaysHtml}
                     ${pvdRows ? `<div class="mc-trig-pvd-list">${pvdRows}</div>` : ''}
+                    ${chaptersHtml}
+                    ${guidanceHtml}
+                    ${metricsHtml}
                     ${transcriptHtml ? `<div class="mc-trig-ai-sub">Transcript &amp; Guidance Highlights</div><ul class="mc-trig-ai-ul">${transcriptHtml}</ul>` : ''}
-                    ${quotesHtml ? `<div class="mc-trig-ai-sub">Cited Evidence</div><div class="mc-trig-ai-quotes">${quotesHtml}</div>` : ''}
+                    ${quotesHtml ? `<div class="mc-trig-ai-sub">Speaker Quotes &amp; Evidence</div><div class="mc-trig-ai-quotes">${quotesHtml}</div>` : ''}
                     ${triggersHtml ? `<div class="mc-trig-ai-sub">Growth Catalysts</div><ul class="mc-trig-ai-ul">${triggersHtml}</ul>` : ''}
                     ${risksHtml ? `<div class="mc-trig-ai-sub warn">Watchpoints &amp; Risks</div><ul class="mc-trig-ai-ul">${risksHtml}</ul>` : ''}
                 `;
@@ -1691,11 +1775,19 @@
         renderTriggersDrawer();
 
         try {
-            const res = await fetch('/api/chart/ai-concall-audit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ symbol: sym, force }),
-            });
+            const ac = typeof AbortController === 'function' ? new AbortController() : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 120000) : null;
+            let res;
+            try {
+                res = await fetch('/api/chart/ai-concall-audit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbol: sym, force }),
+                    ...(ac ? { signal: ac.signal } : {}),
+                });
+            } finally {
+                if (timeoutId) clearTimeout(timeoutId);
+            }
             const json = await res.json().catch(() => ({}));
             if (!res.ok || !json?.success) {
                 throw new Error(json?.error || `Audit failed (HTTP ${res.status})`);
@@ -1704,7 +1796,9 @@
                 proState.aiAuditCache.set(sym, json.audit);
             }
         } catch (err) {
-            proState.aiAuditError = err?.message || 'Unable to run AI Concall Audit right now.';
+            proState.aiAuditError = err?.name === 'AbortError'
+                ? 'Audit timed out after 2 minutes. Please retry.'
+                : (err?.message || 'Unable to run AI Concall Audit right now.');
         } finally {
             proState.aiAuditLoading = false;
             renderTriggersDrawer();
@@ -1745,6 +1839,384 @@
             proState.aiPdfDownloading = false;
             renderTriggersDrawer();
         }
+    }
+
+    const PDF_ICON_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+
+    function buildSourceLinksRow(sources) {
+        const list = Array.isArray(sources) ? sources : [];
+        if (!list.length) return '';
+        const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
+        const items = list.map((s) => {
+            const lbl = escapeHtml(s?.label || s?.kind || 'Source');
+            const badge = s?.textStatus === 'scanned-or-empty' ? ' (scanned)' : (s?.pagesRead ? ` (${s.pagesRead}p)` : '');
+            if (safeLink(s?.url)) {
+                return `<a class="mc-trig-pdf-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${lbl}${escapeHtml(badge)} ↗</a>`;
+            }
+            return `<span>${lbl}${escapeHtml(badge)}</span>`;
+        });
+        return `<div class="mc-trig-rp-sources">${items.join(' · ')}</div>`;
+    }
+
+    function renderCatalystsPanel(aiBox, sym, report) {
+        aiBox.classList.remove('hidden');
+        if (proState.catalystsLoading) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-ai-loading">
+                    <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
+                    <span>Synthesizing Growth Catalysts across last 3 transcripts &amp; material NSE filings...</span>
+                </div>
+            `;
+            return;
+        }
+        if (proState.catalystsError && !report) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-ai-err">
+                    <strong>Growth Catalysts Unavailable</strong>
+                    <p>${escapeHtml(proState.catalystsError)}</p>
+                    <button type="button" class="mc-trig-rp-cta" id="mc-trig-cat-run-btn" style="margin-top:8px;">Retry Generation</button>
+                </div>
+            `;
+            aiBox.querySelector('#mc-trig-cat-run-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerGrowthCatalysts(true);
+            });
+            return;
+        }
+        if (!report) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-rp-empty">
+                    <div class="mc-trig-rp-empty-hdr">
+                        <strong>Growth Catalysts</strong>
+                        <span class="mc-trig-rtab-code">CTLS</span>
+                    </div>
+                    <p>Ranked, dated, ₹ Cr-standardized forward growth drivers extracted across the last 3 concall transcripts and material NSE filings.</p>
+                    <button type="button" class="mc-trig-rp-cta" id="mc-trig-cat-run-btn">Generate Growth Catalysts</button>
+                </div>
+            `;
+            aiBox.querySelector('#mc-trig-cat-run-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerGrowthCatalysts(false);
+            });
+            return;
+        }
+
+        const errBanner = proState.catalystsError
+            ? `<div class="mc-trig-ai-err" style="margin-bottom:8px;"><strong>Refresh deferred</strong><p>${escapeHtml(proState.catalystsError)} Showing last saved report.</p></div>`
+            : '';
+        const covHtml = report.coverage_note
+            ? `<div class="mc-trig-rp-note">${escapeHtml(report.coverage_note)}</div>`
+            : '';
+        const cats = Array.isArray(report.catalysts) ? report.catalysts : [];
+        const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
+
+        const cardsHtml = cats.map((c) => {
+            const stCls = String(c?.status || '').toLowerCase().replace(/\s+/g, '-');
+            const srcHtml = safeLink(c?.source_url)
+                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(c.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.source_label || c.source_date || 'Filing')} ↗</a>`
+                : `<span>${escapeHtml([c.source_label, c.source_date].filter(Boolean).join(' · '))}</span>`;
+            return `
+                <div class="mc-trig-cat-card st-${stCls}">
+                    <div class="mc-trig-cat-top">
+                        <span class="mc-trig-cat-rank mc-mono">${escapeHtml(String(c.rank || ''))}</span>
+                        <strong class="mc-trig-cat-title">${escapeHtml(c.title || '')}</strong>
+                        <span class="mc-trig-rp-badge st-${stCls}">${escapeHtml(c.status || 'Active')}</span>
+                    </div>
+                    <p class="mc-trig-cat-sum">${escapeHtml(c.summary || '')}</p>
+                    <div class="mc-trig-cat-foot">
+                        <span class="mc-trig-cat-meta mc-mono">${escapeHtml([c.category, c.impact_metric, c.timeline].filter(Boolean).join(' · '))}</span>
+                        <span class="mc-trig-cat-src">${srcHtml}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        aiBox.innerHTML = `
+            ${errBanner}
+            <div class="mc-trig-ai-hdr">
+                <span class="mc-trig-ai-title">Growth Catalysts · ${escapeHtml(report.as_of_label || 'Latest')}</span>
+                <span class="mc-trig-ai-hdr-right">
+                    <button type="button" class="mc-trig-rp-ref-btn" id="mc-trig-cat-ref-btn" title="Re-generate Growth Catalysts">↻</button>
+                    <button type="button" class="mc-trig-ai-pdf-btn" id="mc-trig-cat-pdf-btn" ${proState.catalystsPdfDownloading ? 'disabled' : ''}>
+                        ${PDF_ICON_SVG}
+                        <span>${proState.catalystsPdfDownloading ? 'Preparing...' : 'PDF'}</span>
+                    </button>
+                </span>
+            </div>
+            <div class="mc-trig-ai-meta">${cats.length} ranked catalysts · INR Cr standardized</div>
+            ${report.executive_summary ? `<p class="mc-trig-ai-rat">${escapeHtml(report.executive_summary)}</p>` : ''}
+            ${covHtml}
+            <div class="mc-trig-cat-list">${cardsHtml}</div>
+            ${buildSourceLinksRow(report.sources_read)}
+        `;
+
+        aiBox.querySelector('#mc-trig-cat-ref-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            triggerGrowthCatalysts(true);
+        });
+        aiBox.querySelector('#mc-trig-cat-pdf-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadGrowthCatalystsPdf(sym, report);
+        });
+    }
+
+    function renderGuidancePanel(aiBox, sym, report) {
+        aiBox.classList.remove('hidden');
+        if (proState.guidanceLoading) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-ai-loading">
+                    <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
+                    <span>Auditing Guidance vs Delivery across 3 transcripts &amp; NSE filings...</span>
+                </div>
+            `;
+            return;
+        }
+        if (proState.guidanceError && !report) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-ai-err">
+                    <strong>Guidance Tracker Unavailable</strong>
+                    <p>${escapeHtml(proState.guidanceError)}</p>
+                    <button type="button" class="mc-trig-rp-cta" id="mc-trig-guid-run-btn" style="margin-top:8px;">Retry Generation</button>
+                </div>
+            `;
+            aiBox.querySelector('#mc-trig-guid-run-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerGuidanceTracker(true);
+            });
+            return;
+        }
+        if (!report) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-rp-empty">
+                    <div class="mc-trig-rp-empty-hdr">
+                        <strong>Guidance &amp; Execution Tracker</strong>
+                        <span class="mc-trig-rtab-code">GUID</span>
+                    </div>
+                    <p>Longitudinal audit tracking management promises against actual execution across recent transcripts and Monitoring Agency / material NSE filings.</p>
+                    <button type="button" class="mc-trig-rp-cta" id="mc-trig-guid-run-btn">Generate Guidance Tracker</button>
+                </div>
+            `;
+            aiBox.querySelector('#mc-trig-guid-run-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerGuidanceTracker(false);
+            });
+            return;
+        }
+
+        const errBanner = proState.guidanceError
+            ? `<div class="mc-trig-ai-err" style="margin-bottom:8px;"><strong>Refresh deferred</strong><p>${escapeHtml(proState.guidanceError)} Showing last saved report.</p></div>`
+            : '';
+        const covHtml = report.coverage_note
+            ? `<div class="mc-trig-rp-note">${escapeHtml(report.coverage_note)}</div>`
+            : '';
+        const sc = report.scorecard || { delivered: 0, on_track: 0, partial: 0, pending: 0, missed: 0 };
+        const items = Array.isArray(report.items) ? report.items : [];
+        const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
+
+        const scoreHtml = `
+            <div class="mc-trig-guid-score">
+                <div class="gs-cell st-delivered"><b class="mc-mono">${sc.delivered}</b><span>Delivered</span></div>
+                <div class="gs-cell st-on-track"><b class="mc-mono">${sc.on_track}</b><span>On Track</span></div>
+                <div class="gs-cell st-partial"><b class="mc-mono">${sc.partial}</b><span>Partial</span></div>
+                <div class="gs-cell st-pending"><b class="mc-mono">${sc.pending}</b><span>Pending</span></div>
+                <div class="gs-cell st-missed"><b class="mc-mono">${sc.missed}</b><span>Missed</span></div>
+            </div>
+        `;
+
+        const cardsHtml = items.map((it) => {
+            const stCls = String(it?.status || '').toLowerCase().replace(/\s+/g, '-');
+            const srcHtml = safeLink(it?.source_url)
+                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(it.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(it.source_label || it.source_date || 'Filing')} ↗</a>`
+                : `<span>${escapeHtml([it.source_label, it.source_date].filter(Boolean).join(' · '))}</span>`;
+            return `
+                <div class="mc-trig-cat-card st-${stCls}">
+                    <div class="mc-trig-cat-top">
+                        <span class="mc-trig-cat-rank mc-mono">${escapeHtml(String(it.rank || ''))}</span>
+                        <strong class="mc-trig-cat-title">${escapeHtml(it.title || '')}</strong>
+                        <span class="mc-trig-rp-badge st-${stCls}">${escapeHtml(it.status || 'On Track')}</span>
+                    </div>
+                    ${it.initial_commitment ? `<div class="mc-trig-guid-kv"><span>Initial:</span> ${escapeHtml(it.initial_commitment)}</div>` : ''}
+                    ${it.latest_update ? `<div class="mc-trig-guid-kv is-latest"><span>Latest:</span> ${escapeHtml(it.latest_update)}</div>` : ''}
+                    ${it.narrative ? `<p class="mc-trig-cat-sum" style="margin-top:3px;">${escapeHtml(it.narrative)}</p>` : ''}
+                    <div class="mc-trig-cat-foot">
+                        <span class="mc-trig-cat-meta mc-mono">${escapeHtml(it.target_metric || '')}</span>
+                        <span class="mc-trig-cat-src">${srcHtml}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        aiBox.innerHTML = `
+            ${errBanner}
+            <div class="mc-trig-ai-hdr">
+                <span class="mc-trig-ai-title">Guidance Tracker · ${escapeHtml(report.as_of_label || 'Latest')}</span>
+                <span class="mc-trig-ai-hdr-right">
+                    <button type="button" class="mc-trig-rp-ref-btn" id="mc-trig-guid-ref-btn" title="Re-generate Guidance Tracker">↻</button>
+                    <button type="button" class="mc-trig-ai-pdf-btn" id="mc-trig-guid-pdf-btn" ${proState.guidancePdfDownloading ? 'disabled' : ''}>
+                        ${PDF_ICON_SVG}
+                        <span>${proState.guidancePdfDownloading ? 'Preparing...' : 'PDF'}</span>
+                    </button>
+                </span>
+            </div>
+            ${scoreHtml}
+            ${report.executive_summary ? `<p class="mc-trig-ai-rat">${escapeHtml(report.executive_summary)}</p>` : ''}
+            ${covHtml}
+            <div class="mc-trig-cat-list">${cardsHtml}</div>
+            ${buildSourceLinksRow(report.sources_read)}
+        `;
+
+        aiBox.querySelector('#mc-trig-guid-ref-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            triggerGuidanceTracker(true);
+        });
+        aiBox.querySelector('#mc-trig-guid-pdf-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadGuidanceTrackerPdf(sym, report);
+        });
+    }
+
+    async function triggerGrowthCatalysts(force = false) {
+        const sym = proState.activeSymbol;
+        if (!sym || proState.catalystsLoading) return;
+        if (!force && proState.catalystsCache.has(sym)) {
+            renderTriggersDrawer();
+            return;
+        }
+        proState.activeReportTab = 'catalysts';
+        proState.catalystsLoading = true;
+        proState.catalystsError = null;
+        renderTriggersDrawer();
+
+        try {
+            const ac = typeof AbortController === 'function' ? new AbortController() : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 150000) : null;
+            let res;
+            try {
+                res = await fetch('/api/chart/growth-catalysts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbol: sym, force }),
+                    ...(ac ? { signal: ac.signal } : {}),
+                });
+            } finally {
+                if (timeoutId) clearTimeout(timeoutId);
+            }
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.error || `Generation failed (HTTP ${res.status})`);
+            }
+            if (proState.activeSymbol === sym && json.report) {
+                proState.catalystsCache.set(sym, json.report);
+            }
+        } catch (err) {
+            proState.catalystsError = err?.name === 'AbortError'
+                ? 'Request timed out after 2.5 minutes. Please retry.'
+                : (err?.message || 'Unable to generate Growth Catalysts right now.');
+        } finally {
+            proState.catalystsLoading = false;
+            renderTriggersDrawer();
+        }
+    }
+
+    async function triggerGuidanceTracker(force = false) {
+        const sym = proState.activeSymbol;
+        if (!sym || proState.guidanceLoading) return;
+        if (!force && proState.guidanceCache.has(sym)) {
+            renderTriggersDrawer();
+            return;
+        }
+        proState.activeReportTab = 'guidance';
+        proState.guidanceLoading = true;
+        proState.guidanceError = null;
+        renderTriggersDrawer();
+
+        try {
+            const ac = typeof AbortController === 'function' ? new AbortController() : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 150000) : null;
+            let res;
+            try {
+                res = await fetch('/api/chart/guidance-tracker', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbol: sym, force }),
+                    ...(ac ? { signal: ac.signal } : {}),
+                });
+            } finally {
+                if (timeoutId) clearTimeout(timeoutId);
+            }
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.error || `Generation failed (HTTP ${res.status})`);
+            }
+            if (proState.activeSymbol === sym && json.report) {
+                proState.guidanceCache.set(sym, json.report);
+            }
+        } catch (err) {
+            proState.guidanceError = err?.name === 'AbortError'
+                ? 'Request timed out after 2.5 minutes. Please retry.'
+                : (err?.message || 'Unable to generate Guidance Tracker right now.');
+        } finally {
+            proState.guidanceLoading = false;
+            renderTriggersDrawer();
+        }
+    }
+
+    async function downloadResearchPdf(endpoint, sym, payloadKey, payload, fallbackSuffix, flagKey, errKey) {
+        if (!sym || !payload || proState[flagKey]) return;
+        proState[flagKey] = true;
+        renderTriggersDrawer();
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol: sym, [payloadKey]: payload }),
+            });
+            if (!res.ok) {
+                const errJson = await res.json().catch(() => ({}));
+                throw new Error(errJson?.error || `PDF export failed (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            const cd = res.headers.get('Content-Disposition') || '';
+            const fnMatch = cd.match(/filename="([^"]+)"/i);
+            const filename = fnMatch ? fnMatch[1] : `${sym}_${fallbackSuffix}.pdf`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+        } catch (err) {
+            proState[errKey] = err?.message || 'Unable to generate PDF report right now.';
+        } finally {
+            proState[flagKey] = false;
+            renderTriggersDrawer();
+        }
+    }
+
+    function downloadGrowthCatalystsPdf(sym, report) {
+        return downloadResearchPdf(
+            '/api/chart/growth-catalysts/pdf',
+            sym,
+            'report',
+            report,
+            'Growth_Catalysts',
+            'catalystsPdfDownloading',
+            'catalystsError',
+        );
+    }
+
+    function downloadGuidanceTrackerPdf(sym, report) {
+        return downloadResearchPdf(
+            '/api/chart/guidance-tracker/pdf',
+            sym,
+            'report',
+            report,
+            'Guidance_Tracker',
+            'guidancePdfDownloading',
+            'guidanceError',
+        );
     }
 
     function renderAllProSurfaces() {
@@ -2005,8 +2477,16 @@
             window.__mcProBridge?.toggleWatchlistCurrent?.();
         });
         document.getElementById('mc-trig-ai-btn')?.addEventListener('click', () => {
+            proState.activeReportTab = 'concall';
             const hasCached = proState.aiAuditCache.has(proState.activeSymbol);
             triggerAiConcallAudit(hasCached);
+        });
+        document.querySelectorAll('.mc-trig-rtab').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const tab = btn.getAttribute('data-report-tab') || 'concall';
+                proState.activeReportTab = tab;
+                renderTriggersDrawer();
+            });
         });
 
         // Global outside click dismissal

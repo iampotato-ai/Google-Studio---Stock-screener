@@ -24,7 +24,9 @@ export type PersistentCacheId =
   | 'phrase_spike_ai_cache'
   | 'theme_radar_custom_themes'
   | 'theme_radar_enriched_profiles'
-  | 'theme_radar_query_expansions';
+  | 'theme_radar_query_expansions'
+  | 'growth_catalysts_cache'
+  | 'guidance_tracker_cache';
 
 const TABLE_NAME = 'PersistentJsonCache';
 
@@ -332,6 +334,8 @@ export async function hydrateAllPersistentJsonCaches(
     { id: 'theme_radar_custom_themes', max: 100 },
     { id: 'theme_radar_enriched_profiles', max: 1200 },
     { id: 'theme_radar_query_expansions', max: 300 },
+    { id: 'growth_catalysts_cache', max: 200 },
+    { id: 'guidance_tracker_cache', max: 200 },
   ];
   const runPromise = Promise.allSettled(
     specs.map(s => hydrateJsonCacheFromDb(boundPrisma, s.id, s.max))

@@ -1,11 +1,10 @@
 /**
  * RV/COMP Fundamental Snapshot Landscape PDF Generator
  *
- * Renders a crisp single-page landscape bento infographic matching the
- * visual design: Hero card (identity + TTM sales/profit + MCap staircase),
- * Valuation card (P/E year-of-earnings block chart + P/B & Div Yield gauges),
- * Profit quality card (100-square net margin waffle grid + 2x2 gauges),
- * and Who owns it card (segmented ownership bar + 5-column breakdown).
+ * Renders a crisp single-page landscape bento infographic in Bloomberg Terminal
+ * style: dark obsidian canvas, charcoal panels, amber (#FF8C00) accents, phosphor
+ * data colors, Hero card, Valuation P/E block chart, Profit quality waffle grid,
+ * and Who owns it segmented bar.
  */
 
 import fs from 'fs';
@@ -27,30 +26,36 @@ const GAP = 14;
 const INNER_W = PAGE_W - PAD_X * 2; // 793.89
 
 const C = {
-  bg: '#F4F6F9',
-  card: '#FFFFFF',
-  border: '#E2E8F0',
-  divider: '#EEF2F6',
-  ink: '#0F172A',
-  body: '#334155',
-  muted: '#64748B',
-  subtle: '#94A3B8',
-  blue: '#0B66E4',
-  blueLight: '#BFD9FC',
-  blueTrack: '#DCE8FA',
-  blueChipBg: '#EBF3FF',
-  teal: '#0D858E',
-  tealLight: '#D8EEF0',
-  tealChipBg: '#E6F5F6',
-  green: '#0F9D58',
-  red: '#DC2626',
-  amber: '#D97706',
-  amberLight: '#F3DFCA',
-  peachBg: '#FEF3E7',
-  pinkBg: '#FCEBF2',
-  pink: '#B82D65',
-  greyBlock: '#B8C1CC',
-  greyTrack: '#E2E8F0',
+  bg: '#0B0D10',         // Terminal Obsidian Canvas
+  card: '#12161C',       // Panel Surface
+  cardAlt: '#171C24',    // Elevated / Sub-panel
+  border: '#262E3A',     // Crisp Steel Hairline
+  divider: '#1E2530',    // Internal Divider
+  ink: '#F8FAFC',        // Primary Crisp White
+  body: '#CBD5E1',       // Secondary Silver
+  muted: '#94A3B8',      // Label Grey
+  subtle: '#64748B',     // Footer / Meta Grey
+  amber: '#FF8C00',      // Signature Bloomberg Orange
+  amberBright: '#FFA726',
+  amberLight: '#2B1F0F', // Amber Track
+  amberChipBg: '#261A0B',
+  blue: '#38BDF8',       // Terminal Data Cyan
+  blueLight: '#1E2D3D',
+  blueTrack: '#1A2633',
+  blueChipBg: '#102233',
+  teal: '#14B8A6',       // Terminal Teal
+  tealLight: '#16282B',
+  tealChipBg: '#0E2626',
+  green: '#00C853',      // Phosphor Green
+  greenTrack: '#10281A',
+  greenChipBg: '#0C261A',
+  red: '#FF3D57',        // Terminal Red
+  pinkBg: '#2B1520',
+  pink: '#F472B6',
+  greyBlock: '#334155',
+  greyTrack: '#1F2937',
+  otherChipBg: '#1E242E',
+  otherFg: '#94A3B8',
 };
 
 let cachedLogo: Buffer | null | undefined;
@@ -92,9 +97,12 @@ function safe(v: unknown): string {
     .trim();
 }
 
-function drawCard(doc: Doc, x: number, y: number, w: number, h: number): void {
+function drawCard(doc: Doc, x: number, y: number, w: number, h: number, accentTop = false): void {
   doc.save();
-  doc.roundedRect(x, y, w, h, 10).fillAndStroke(C.card, C.border);
+  doc.roundedRect(x, y, w, h, 3).fillAndStroke(C.card, C.border);
+  if (accentTop) {
+    doc.rect(x, y, w, 2).fill(C.amber);
+  }
   doc.restore();
 }
 
@@ -186,7 +194,7 @@ function drawGaugeTrack(
 
   const ty = y + 16;
   const th = 7;
-  doc.roundedRect(x, ty, w, th, th / 2).fill(trackColor);
+  doc.roundedRect(x, ty, w, th, 2).fill(trackColor);
 
   const vals = [metric.value ?? 0, metric.industryMedian ?? 0].filter((v) => v > 0);
   const maxRef = vals.length > 0 ? Math.max(...vals) * 1.38 : 10;
@@ -201,12 +209,12 @@ function drawGaugeTrack(
 
   if (valPos !== null) {
     const fw = Math.max(6, valPos * w);
-    doc.roundedRect(x, ty, fw, th, th / 2).fill(fillColor);
-    doc.circle(x + fw, ty + th / 2, 4.4).fillAndStroke(fillColor, C.card);
+    doc.roundedRect(x, ty, fw, th, 2).fill(fillColor);
+    doc.circle(x + fw, ty + th / 2, 4.2).fillAndStroke(fillColor, C.card);
   }
   if (medPos !== null) {
     const mx = x + medPos * w;
-    doc.rect(mx - 1.1, ty - 3.5, 2.2, th + 7).fill(C.ink);
+    doc.rect(mx - 1.1, ty - 3.5, 2.2, th + 7).fill(C.amberBright);
   }
 
   doc
@@ -240,48 +248,60 @@ export async function generateRvFundamentalsPdfBuffer(
       resolve({ buffer: Buffer.concat(chunks), filename: `${safeSym}_Fundamentals_Snapshot.pdf` });
     });
 
-    // Clean light canvas matching the attached mockup
+    // Bloomberg Terminal obsidian canvas
     doc.rect(0, 0, PAGE_W, PAGE_H).fill(C.bg);
 
-    // Compact MomentumScan Brand Strip
-    const topStripY = 14;
+    // Full-bleed Bloomberg amber top hairline
+    doc.rect(0, 0, PAGE_W, 2.5).fill(C.amber);
+
+    // Compact Bloomberg-style terminal header bar
+    const topStripY = 12;
     const logoBuf = getLogoBuffer();
     if (logoBuf) {
       doc.save();
-      doc.roundedRect(PAD_X, topStripY, 20, 20, 4.5).clip();
+      doc.roundedRect(PAD_X, topStripY, 20, 20, 3).clip();
       const dz = 20 * 1.28;
       doc.image(logoBuf, PAD_X - (dz - 20) / 2, topStripY - (dz - 20) / 2, { width: dz, height: dz });
       doc.restore();
     }
     doc
-      .font('Helvetica-Bold')
-      .fontSize(9.5)
+      .font('Courier-Bold')
+      .fontSize(9.2)
+      .fillColor(C.amber)
+      .text('MOMENTUMSCAN', PAD_X + (logoBuf ? 26 : 0), topStripY + 5, { continued: true, characterSpacing: 0.4 })
+      .font('Courier')
+      .fillColor(C.subtle)
+      .text('  |  ', { continued: true })
+      .font('Courier-Bold')
       .fillColor(C.ink)
-      .text('MomentumScan', PAD_X + (logoBuf ? 26 : 0), topStripY + 5, { continued: true })
-      .font('Helvetica')
+      .text('DES', { continued: true })
+      .font('Courier')
       .fillColor(C.muted)
-      .text('   -   Fundamental Snapshot', { lineBreak: false });
+      .text('  FUNDAMENTAL SNAPSHOT', { lineBreak: false });
 
     const genStr = new Date(snap.generatedAt).toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
       timeZone: 'Asia/Kolkata',
-    });
+    }).toUpperCase();
     doc
-      .font('Helvetica')
-      .fontSize(8)
+      .font('Courier')
+      .fontSize(7.6)
       .fillColor(C.muted)
-      .text(`Generated ${genStr}  -  NSE & Screener.in`, PAGE_W - PAD_X - 240, topStripY + 6, {
+      .text(`${genStr}  |  NSE / SCREENER`, PAGE_W - PAD_X - 240, topStripY + 6, {
         width: 240,
         align: 'right',
         lineBreak: false,
       });
 
+    // Subtle divider under top strip
+    doc.save().strokeColor(C.border).lineWidth(0.7).moveTo(PAD_X, 37).lineTo(PAGE_W - PAD_X, 37).stroke().restore();
+
     // ========== CARD 1: TOP HERO ==========
     const heroY = 44;
     const heroH = 122;
-    drawCard(doc, PAD_X, heroY, INNER_W, heroH);
+    drawCard(doc, PAD_X, heroY, INNER_W, heroH, true);
 
     const z1W = INNER_W * 0.35;
     const z2W = INNER_W * 0.25;
@@ -297,19 +317,19 @@ export async function generateRvFundamentalsPdfBuffer(
     // Zone 1: Identity & Price
     const z1X = PAD_X + 20;
     doc.save();
-    doc.circle(z1X + 18, heroY + 34, 18).fill('#0F172A');
+    doc.roundedRect(z1X, heroY + 16, 36, 36, 3).fillAndStroke(C.amberChipBg, C.amber);
     doc
-      .font('Helvetica-Bold')
-      .fontSize(12)
-      .fillColor('#F5C451')
+      .font('Courier-Bold')
+      .fontSize(12.5)
+      .fillColor(C.amberBright)
       .text(snap.symbol.slice(0, 2), z1X, heroY + 28, { width: 36, align: 'center', lineBreak: false });
     doc.restore();
 
     doc
-      .font('Helvetica-Bold')
-      .fontSize(11)
-      .fillColor(C.ink)
-      .text(safe(snap.symbol), z1X + 46, heroY + 20, { width: z1W - 76, lineBreak: false });
+      .font('Courier-Bold')
+      .fontSize(11.5)
+      .fillColor(C.amberBright)
+      .text(`${safe(snap.symbol)} IN`, z1X + 46, heroY + 20, { width: z1W - 76, lineBreak: false });
     doc
       .font('Helvetica')
       .fontSize(8.8)
@@ -344,9 +364,10 @@ export async function generateRvFundamentalsPdfBuffer(
 
     // Zone 2: TTM Sales & Profit
     const z2X = PAD_X + z1W + 18;
-    drawBadgeIcon(doc, z2X, heroY + 22, 26, C.peachBg, C.amber, 'wallet');
-    doc.font('Helvetica').fontSize(8).fillColor(C.muted).text('Sales, last 12 months', z2X + 35, heroY + 21, {
+    drawBadgeIcon(doc, z2X, heroY + 22, 26, C.amberChipBg, C.amber, 'wallet');
+    doc.font('Courier-Bold').fontSize(7).fillColor(C.muted).text('SALES (TTM)', z2X + 35, heroY + 22, {
       lineBreak: false,
+      characterSpacing: 0.4,
     });
     doc.font('Helvetica-Bold').fontSize(14).fillColor(C.ink).text(fmtMoneyCr(snap.salesTtmCr), z2X + 35, heroY + 33, {
       width: z2W - 55,
@@ -356,8 +377,9 @@ export async function generateRvFundamentalsPdfBuffer(
     doc.save().strokeColor(C.divider).lineWidth(0.8).moveTo(z2X, heroY + 61).lineTo(z3X - 18, heroY + 61).stroke().restore();
 
     drawBadgeIcon(doc, z2X, heroY + 73, 26, C.tealChipBg, C.teal, 'coins');
-    doc.font('Helvetica').fontSize(8).fillColor(C.muted).text('Profit, last 12 months', z2X + 35, heroY + 72, {
+    doc.font('Courier-Bold').fontSize(7).fillColor(C.muted).text('NET PROFIT (TTM)', z2X + 35, heroY + 73, {
       lineBreak: false,
+      characterSpacing: 0.4,
     });
     doc.font('Helvetica-Bold').fontSize(14).fillColor(C.ink).text(fmtMoneyCr(snap.profitTtmCr), z2X + 35, heroY + 84, {
       width: z2W - 55,
@@ -392,7 +414,7 @@ export async function generateRvFundamentalsPdfBuffer(
       const bh = Math.max(4, hNorm * barAreaH);
       const bx = sx + i * (barW + barGap);
       const by = barAreaY + (barAreaH - bh);
-      doc.roundedRect(bx, by, barW, bh, 1.5).fill(i === snap.staircaseBin ? C.blue : C.blueLight);
+      doc.roundedRect(bx, by, barW, bh, 1).fill(i === snap.staircaseBin ? C.amber : C.greyBlock);
     });
 
     // Axis line + Small / Mid / Large labels
@@ -406,13 +428,13 @@ export async function generateRvFundamentalsPdfBuffer(
     buckets.forEach((b) => {
       const active = snap.capBucket === b.name;
       if (active) {
-        doc.save().strokeColor(C.blue).lineWidth(2).moveTo(b.x, axisY).lineTo(b.x + b.w, axisY).stroke().restore();
+        doc.save().strokeColor(C.amber).lineWidth(2).moveTo(b.x, axisY).lineTo(b.x + b.w, axisY).stroke().restore();
       }
       doc
-        .font(active ? 'Helvetica-Bold' : 'Helvetica')
-        .fontSize(8)
-        .fillColor(active ? C.blue : C.muted)
-        .text(b.name, b.x, axisY + 5, { width: b.w, lineBreak: false });
+        .font(active ? 'Courier-Bold' : 'Courier')
+        .fontSize(7.5)
+        .fillColor(active ? C.amberBright : C.muted)
+        .text(b.name.toUpperCase(), b.x, axisY + 5, { width: b.w, lineBreak: false });
     });
 
     // ========== MIDDLE ROW: VALUATION & PROFIT QUALITY ==========
@@ -424,8 +446,11 @@ export async function generateRvFundamentalsPdfBuffer(
     drawCard(doc, PAD_X, midY, colW, midH);
     const vx = PAD_X + 20;
     const vw = colW - 40;
-    drawBadgeIcon(doc, vx, midY + 18, 22, C.blueChipBg, C.blue, 'scale');
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(C.ink).text('Valuation', vx + 30, midY + 23, { lineBreak: false });
+    drawBadgeIcon(doc, vx, midY + 18, 22, C.amberChipBg, C.amber, 'scale');
+    doc.font('Courier-Bold').fontSize(9.5).fillColor(C.amberBright).text('VALUATION', vx + 30, midY + 23, {
+      lineBreak: false,
+      characterSpacing: 0.5,
+    });
     doc
       .font('Helvetica')
       .fontSize(8)
@@ -440,25 +465,25 @@ export async function generateRvFundamentalsPdfBuffer(
     const peStr = snap.pe !== null ? `${snap.pe.toFixed(2)}x` : 'N/A';
     doc.font('Helvetica-Bold').fontSize(26).fillColor(C.ink).text(peStr, vx, midY + 52, { lineBreak: false });
     const peWidth = doc.widthOfString(peStr);
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(C.body).text('P/E', vx + peWidth + 8, midY + 64, { lineBreak: false });
+    doc.font('Courier-Bold').fontSize(9).fillColor(C.amber).text('P/E', vx + peWidth + 8, midY + 64, { lineBreak: false });
 
     if (snap.peComparison !== 'na') {
       const chipTxt =
         snap.peComparison === 'above'
-          ? 'Above its industry'
+          ? 'ABOVE INDUSTRY'
           : snap.peComparison === 'below'
-            ? 'Below its industry'
-            : 'In line with industry';
-      const chipFg = snap.peComparison === 'below' ? C.green : C.blue;
-      const chipBg = snap.peComparison === 'below' ? '#ECFDF5' : C.blueChipBg;
-      doc.font('Helvetica-Bold').fontSize(7.5);
-      const cw = doc.widthOfString(chipTxt) + 14;
+            ? 'BELOW INDUSTRY'
+            : 'IN LINE';
+      const chipFg = snap.peComparison === 'below' ? C.green : C.amberBright;
+      const chipBg = snap.peComparison === 'below' ? C.greenChipBg : C.amberChipBg;
+      doc.font('Courier-Bold').fontSize(6.6);
+      const cw = doc.widthOfString(chipTxt) + 12;
       const cxChip = vx + peWidth + 32;
-      doc.roundedRect(cxChip, midY + 60, cw, 16, 8).fill(chipBg);
+      doc.roundedRect(cxChip, midY + 60, cw, 15, 2).fillAndStroke(chipBg, chipFg);
       doc.fillColor(chipFg).text(chipTxt, cxChip, midY + 64.5, { width: cw, align: 'center', lineBreak: false });
     }
 
-    // Blue year-of-earnings block chart
+    // Amber year-of-earnings block chart
     const blocksY = midY + 88;
     const blockH = 22;
     const peVal = Math.max(0, snap.pe ?? 0);
@@ -470,20 +495,20 @@ export async function generateRvFundamentalsPdfBuffer(
     const blkW = (vw - blkGap * (maxBlocks - 1)) / maxBlocks;
 
     for (let i = 0; i < displayFull; i++) {
-      doc.roundedRect(vx + i * (blkW + blkGap), blocksY, blkW, blockH, 2.5).fill(C.blue);
+      doc.roundedRect(vx + i * (blkW + blkGap), blocksY, blkW, blockH, 1).fill(C.amber);
     }
     if (frac > 0.08 && displayFull < maxBlocks) {
-      doc.roundedRect(vx + displayFull * (blkW + blkGap), blocksY, Math.max(2.5, blkW * frac), blockH, 1.5).fill(C.blue);
+      doc.roundedRect(vx + displayFull * (blkW + blkGap), blocksY, Math.max(2.5, blkW * frac), blockH, 1).fill(C.amber);
     }
     if (capped) {
-      doc.font('Helvetica-Bold').fontSize(9).fillColor(C.blue).text('+', vx + vw - 6, blocksY + 6, { lineBreak: false });
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(C.amberBright).text('+', vx + vw - 6, blocksY + 6, { lineBreak: false });
     }
 
-    // Grey industry P/E blocks row
+    // Slate industry P/E blocks row
     const indPeVal = Math.max(0, snap.peIndustryMedian ?? 0);
     const indFull = Math.min(maxBlocks, Math.round(indPeVal));
     for (let i = 0; i < indFull; i++) {
-      doc.roundedRect(vx + i * (blkW + blkGap), blocksY + blockH + 5, blkW, 5.5, 2).fill(C.greyBlock);
+      doc.roundedRect(vx + i * (blkW + blkGap), blocksY + blockH + 5, blkW, 5.5, 1).fill(C.greyBlock);
     }
     const blkCapY = blocksY + blockH + 15;
     doc
@@ -511,7 +536,7 @@ export async function generateRvFundamentalsPdfBuffer(
     // P/B & Dividend yield bullet tracks
     drawGaugeTrack(doc, vx, midY + 150, vw, 'P/B', snap.pb, 'x', C.blue, C.blueTrack);
     doc.save().strokeColor(C.divider).lineWidth(0.75).moveTo(vx, midY + 190).lineTo(vx + vw, midY + 190).stroke().restore();
-    drawGaugeTrack(doc, vx, midY + 201, vw, 'Dividend yield', snap.dividendYield, '%', C.green, '#E2F2EA');
+    drawGaugeTrack(doc, vx, midY + 201, vw, 'Dividend yield', snap.dividendYield, '%', C.green, C.greenTrack);
 
     // RIGHT CARD: Profit quality
     const px = PAD_X + colW + GAP;
@@ -519,7 +544,10 @@ export async function generateRvFundamentalsPdfBuffer(
     const pqx = px + 20;
     const pqw = colW - 40;
     drawBadgeIcon(doc, pqx, midY + 18, 22, C.tealChipBg, C.teal, 'coins');
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(C.ink).text('Profit quality', pqx + 30, midY + 23, { lineBreak: false });
+    doc.font('Courier-Bold').fontSize(9.5).fillColor(C.amberBright).text('PROFIT QUALITY', pqx + 30, midY + 23, {
+      lineBreak: false,
+      characterSpacing: 0.5,
+    });
 
     const nmVal = snap.netMarginPct !== null ? Math.max(0, snap.netMarginPct) : 0;
     const nmText = snap.netMarginPct !== null ? `INR ${snap.netMarginPct.toFixed(2)}` : 'N/A';
@@ -570,7 +598,10 @@ export async function generateRvFundamentalsPdfBuffer(
     const ox = PAD_X + 20;
     const ow = INNER_W - 40;
     drawBadgeIcon(doc, ox, ownY + 16, 22, C.pinkBg, C.pink, 'pie');
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(C.ink).text('Who owns it', ox + 30, ownY + 21, { lineBreak: false });
+    doc.font('Courier-Bold').fontSize(9.5).fillColor(C.amberBright).text('OWNERSHIP (HDS)', ox + 30, ownY + 21, {
+      lineBreak: false,
+      characterSpacing: 0.5,
+    });
 
     const qNote =
       snap.shareholdingQuarter && snap.shareholdingPrevQuarter
@@ -598,18 +629,26 @@ export async function generateRvFundamentalsPdfBuffer(
         public: 'users',
         others: 'dots',
       };
+      const segColorMap: Record<ShareholdingBucket['key'], string> = {
+        promoters: C.amber,
+        dii: C.teal,
+        fii: C.blue,
+        public: C.pink,
+        others: '#334155',
+      };
 
       bucketsList.forEach((b, idx) => {
         if (b.pct <= 0.1) return;
+        const segCol = segColorMap[b.key] || b.color;
         const swSeg = Math.max(8, (b.pct / totalPct) * availW);
         doc.save();
         if (idx === 0 || idx === bucketsList.length - 1) {
-          doc.roundedRect(bx, barY, swSeg, barH, 5).fill(b.color);
+          doc.roundedRect(bx, barY, swSeg, barH, 2.5).fill(segCol);
         } else {
-          doc.rect(bx, barY, swSeg, barH).fill(b.color);
+          doc.rect(bx, barY, swSeg, barH).fill(segCol);
         }
         if (swSeg >= 28 && b.key !== 'others') {
-          drawBadgeIcon(doc, bx + swSeg / 2 - 9, barY + barH / 2 - 9, 18, b.color, '#FFFFFF', iconMap[b.key]);
+          drawBadgeIcon(doc, bx + swSeg / 2 - 9, barY + barH / 2 - 9, 18, segCol, '#0B0D10', iconMap[b.key]);
         }
         doc.restore();
         bx += swSeg + segGap;
@@ -619,21 +658,21 @@ export async function generateRvFundamentalsPdfBuffer(
       const legY = ownY + 99;
       const legColW = ow / bucketsList.length;
       const tintMap: Record<ShareholdingBucket['key'], { bg: string; fg: string }> = {
-        promoters: { bg: C.blueChipBg, fg: '#1D6CF2' },
-        dii: { bg: C.tealChipBg, fg: '#0D858E' },
-        fii: { bg: C.peachBg, fg: '#D9680C' },
-        public: { bg: C.pinkBg, fg: '#B82D65' },
-        others: { bg: '#F1F5F9', fg: '#64748B' },
+        promoters: { bg: C.amberChipBg, fg: C.amberBright },
+        dii: { bg: C.tealChipBg, fg: C.teal },
+        fii: { bg: C.blueChipBg, fg: C.blue },
+        public: { bg: C.pinkBg, fg: C.pink },
+        others: { bg: C.otherChipBg, fg: C.otherFg },
       };
 
       bucketsList.forEach((b, i) => {
         const lx = ox + i * legColW;
         drawBadgeIcon(doc, lx, legY, 16, tintMap[b.key].bg, tintMap[b.key].fg, iconMap[b.key]);
         doc
-          .font('Helvetica')
-          .fontSize(8)
+          .font('Courier-Bold')
+          .fontSize(7.4)
           .fillColor(C.muted)
-          .text(b.label, lx + 21, legY + 4, { width: legColW - 26, lineBreak: false, ellipsis: true });
+          .text(b.label.toUpperCase(), lx + 21, legY + 4.5, { width: legColW - 26, lineBreak: false, ellipsis: true });
         doc
           .font('Helvetica-Bold')
           .fontSize(13.5)
@@ -643,8 +682,8 @@ export async function generateRvFundamentalsPdfBuffer(
         if (b.deltaPts !== null && Math.abs(b.deltaPts) >= 0.01) {
           const isUp = b.deltaPts > 0;
           doc
-            .font('Helvetica-Bold')
-            .fontSize(7.6)
+            .font('Courier-Bold')
+            .fontSize(7.4)
             .fillColor(isUp ? C.green : C.red)
             .text(`${isUp ? '+' : ''}${b.deltaPts.toFixed(2)} pts`, lx, legY + 35, { lineBreak: false });
         }
@@ -660,13 +699,14 @@ export async function generateRvFundamentalsPdfBuffer(
         });
     }
 
-    // Minimal Bottom Footer
+    // Bloomberg Terminal Bottom Footer
+    doc.save().strokeColor(C.border).lineWidth(0.6).moveTo(PAD_X, PAGE_H - 22).lineTo(PAGE_W - PAD_X, PAGE_H - 22).stroke().restore();
     doc
-      .font('Helvetica')
-      .fontSize(7.2)
+      .font('Courier')
+      .fontSize(6.8)
       .fillColor(C.subtle)
       .text(
-        `© ${new Date().getFullYear()} MomentumScan  -  RV/COMP Fundamental Snapshot for ${snap.symbol}. Informational only; verify with official exchange filings.`,
+        `MOMENTUMSCAN TERMINAL  |  DES ${snap.symbol}  |  (c) ${new Date().getFullYear()}  |  INFORMATIONAL ONLY - VERIFY WITH OFFICIAL EXCHANGE FILINGS`,
         PAD_X,
         PAGE_H - 16,
         { width: INNER_W, align: 'center', lineBreak: false },

@@ -28,6 +28,7 @@ import {
   type GroundedCitation,
   type RevenueMixHint,
 } from './productFinderEnrichmentService.js';
+import { isMybNonEquityInstrument } from '../utils/mybEngine.js';
 
 export interface ThemeRadarTrigger {
   ep?: { date: string; type: string; score: number };
@@ -844,6 +845,56 @@ function buildTriggerMap(windowDays: number): Map<string, ThemeRadarTrigger> {
   return map;
 }
 
+const THEME_RADAR_NON_EQUITY_SYMBOLS = new Set([
+  'ANANTAM', 'ANZEN', 'CUBEINVIT', 'NDRINVIT', 'NHIT', 'RIIT', 'VERTIS',
+  'PGINVIT', 'IRBINVIT', 'INDIGRID', 'INDUSINVIT', 'SEITINVIT', 'INTERISE',
+  'SHREMINVIT', 'CAPINVIT', 'EMBASSY', 'MINDSPACE', 'BIRET', 'NXST',
+]);
+
+const THEME_RADAR_NON_EQUITY_SUBTYPE_RE = /^(etf|etn|mutual|closed-?end|reit|trust|fund|bond|index)/i;
+const THEME_RADAR_NON_EQUITY_SYMBOL_RE = /(INVIT|REIT|BEES|IETF|GETF|SETF|DETF|NETF|BETF|METF|AETF|KETF|ETF)$/i;
+const THEME_RADAR_NON_EQUITY_NAME_RE = /\b(etf|etn|bees|exchange\s+traded|index\s+fund|mutual\s+fund|liquid\s+fund|overnight\s+fund|gilt\s+fund|debt\s+fund|sovereign\s+gold|gold\s+fund|silver\s+fund|fund\s+of\s+funds|reit|invit|infra(?:structure)?\s+(?:investment\s+)?trust|highways?\s+trust|energy\s+yield\s+plus\s+trust|real\s+estate\s+investment\s+trust|trust\s+units)\b/i;
+
+/**
+ * Returns true if an instrument is an ETF, mutual/closed-end/liquid fund, REIT,
+ * InvIT, bond, or trust unit so Theme Radar strictly shows equity stocks.
+ * Intentionally does NOT reject solely on industry ("Investment Trusts/Mutual Funds")
+ * because real NSE equities (e.g. GROWW, BEACON, SUMMITSEC) share that TradingView label.
+ */
+export function isThemeRadarNonEquity(raw: any, symbolOverride?: string): boolean {
+  const symbol = normSym(symbolOverride || raw?.clean_ticker || raw?.ticker || raw?.symbol);
+  if (!symbol) return true;
+
+  // Layer 1: Authoritative TradingView type & subtype when present
+  const rawType = typeof raw?.type === 'string' ? raw.type.trim().toLowerCase() : '';
+  if (rawType && rawType !== 'stock') return true;
+
+  const rawSubtype = typeof raw?.subtype === 'string' ? raw.subtype.trim().toLowerCase() : '';
+  if (rawSubtype && THEME_RADAR_NON_EQUITY_SUBTYPE_RE.test(rawSubtype)) return true;
+
+  // Layer 2: Known InvIT/REIT/trust-unit tickers & unambiguous ETF/InvIT/REIT suffixes
+  if (THEME_RADAR_NON_EQUITY_SYMBOLS.has(symbol)) return true;
+  if (THEME_RADAR_NON_EQUITY_SYMBOL_RE.test(symbol)) return true;
+
+  // Layer 3: Name/description patterns (catches InvITs/trusts mislabeled stock/common)
+  const fullName = `${raw?.description || ''} ${raw?.name || ''}`.trim();
+  if (fullName && THEME_RADAR_NON_EQUITY_NAME_RE.test(fullName)) return true;
+
+  // Layer 4: Shared MYB symbol/name fallback (omit `industry` to keep GROWW/BEACON/SUMMITSEC)
+  if (
+    isMybNonEquityInstrument(symbol, {
+      type: raw?.type,
+      subtype: raw?.subtype,
+      name: raw?.name,
+      description: raw?.description,
+    })
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 function buildStockRow(
   raw: any,
   profiles: Map<string, LocalProfileEntry>,
@@ -852,6 +903,7 @@ function buildStockRow(
 ): ThemeRadarStockRow | null {
   const symbol = normSym(raw?.ticker || raw?.symbol);
   if (!symbol || symbol.includes('.')) return null;
+  if (isThemeRadarNonEquity(raw, symbol)) return null;
   const close = numOrNull(raw?.close ?? raw?.ltp) ?? 0;
   if (close <= 0) return null;
 

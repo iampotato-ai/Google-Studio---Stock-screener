@@ -1,11 +1,12 @@
 /**
  * Institutional AI Concall Audit PDF Report Generator
  *
- * Renders a crisp, multi-page vector PDF styled with:
- * - Full-bleed navy gradient cover header with metadata strip
- * - Executive Summary callout card with left accent bar
- * - Two-column "Inside This Report" table of contents with exact measured page numbers
- * - Bordered section cards with ice-blue headers, vector icon badges, and running headers/footers
+ * Renders a crisp, multi-page Bloomberg Terminal vector PDF styled with:
+ * - Obsidian black canvas (#0B0D10) and charcoal panels (#12161C)
+ * - Full-bleed dark terminal cover banner with Bloomberg amber (#FF8C00) rule
+ * - Executive Summary callout panel with amber accent bar
+ * - Two-column "INSIDE THIS REPORT" terminal index with exact measured page numbers
+ * - Bordered dark section panels with steel hairlines, vector badges, and running chrome
  */
 
 import fs from 'fs';
@@ -14,6 +15,11 @@ import PDFDocument from 'pdfkit';
 import type {
   AiConcallAuditResult,
   ChartFundamentalDossier,
+  ConcallGuidanceRow,
+  ConcallKeyTakeaway,
+  ConcallMetricRow,
+  ConcallSpeakerQuote,
+  ConcallTopicChapter,
   DossierQuarterRow,
 } from './chartProDossierService.js';
 
@@ -29,30 +35,34 @@ const CONTENT_TOP_INNER = 64;
 const CONTENT_BOTTOM = PAGE_H - FOOTER_RESERVE;
 
 const COLORS = {
-  navyDark: '#0D2642',
-  navyMid: '#164675',
-  navyDeep: '#091E36',
-  navyRule: '#3B648D',
-  coverLabel: '#A9CBE8',
-  coverSpark: '#C084FC',
-  white: '#FFFFFF',
-  primary: '#0B5BD3',
-  primaryBright: '#1D6FD8',
-  iceBg: '#F0F6FC',
-  iceHeader: '#ECF3FB',
-  border: '#DCE5F0',
-  divider: '#EDF2F7',
-  ink: '#0F172A',
-  body: '#334155',
-  muted: '#64748B',
-  subtle: '#94A3B8',
-  green: '#0F9D58',
-  greenBg: '#ECFDF5',
-  amber: '#D97706',
-  amberBg: '#FFFBEB',
-  red: '#DC2626',
-  redBg: '#FEF2F2',
-  blueBg: '#EFF6FF',
+  bg: '#0B0D10',         // Terminal Obsidian Canvas
+  card: '#12161C',       // Panel Surface
+  rowAlt: '#161B23',     // Alternating Table Row
+  navyDark: '#080A0D',   // Cover Masthead Black
+  navyMid: '#0F131A',    // Cover Gradient Mid
+  navyDeep: '#06080A',   // Cover Gradient Edge
+  navyRule: '#2B3442',   // Cover Hairline
+  coverLabel: '#94A3B8',
+  coverSpark: '#FF8C00', // Signature Bloomberg Orange
+  white: '#F8FAFC',      // Crisp Terminal White
+  primary: '#FF8C00',    // Bloomberg Amber Primary
+  primaryBright: '#FFA726',
+  iceBg: '#151A22',      // Summary Callout Surface
+  iceHeader: '#181E26',  // Card Header Surface
+  border: '#262E3A',     // Crisp Steel Hairline
+  divider: '#1E2530',    // Internal Divider
+  ink: '#F8FAFC',        // Headings / Primary Text
+  body: '#CBD5E1',       // Body Silver
+  muted: '#94A3B8',      // Label Grey
+  subtle: '#64748B',     // Footer / Meta Grey
+  green: '#00C853',      // Phosphor Green
+  greenBg: '#0C261A',
+  amber: '#FFA726',      // Terminal Amber
+  amberBg: '#261A0B',
+  red: '#FF3D57',        // Terminal Red
+  redBg: '#2A1217',
+  blueBg: '#0F2233',
+  cyan: '#38BDF8',
 };
 
 type SectionIconKind =
@@ -74,6 +84,10 @@ interface ReportSection {
   icon: SectionIconKind;
   accent: string;
   kind:
+    | 'takeaways'
+    | 'chapter'
+    | 'guidanceTable'
+    | 'metricsTable'
     | 'bullets'
     | 'credibility'
     | 'pvd'
@@ -82,6 +96,7 @@ interface ReportSection {
     | 'profile'
     | 'triggers'
     | 'quotes'
+    | 'speakerQuotes'
     | 'trust'
     | 'sources';
   payload: any;
@@ -210,16 +225,22 @@ function buildHeaderMeta(
   const credibilityShort = safeText(audit.credibility_verdict || 'Audited').slice(0, 22);
   const providerLabel =
     audit.provider === 'nvidia-nim'
-      ? 'NVIDIA NIM'
+      ? `NVIDIA NIM${audit.model_used ? ` (${safeText(audit.model_used).split('/').pop()?.slice(0, 26)})` : ''}`
       : audit.provider === 'gemini'
         ? 'Gemini'
         : 'AI Engine';
   const pdfCount = Array.isArray(audit.sources_read) ? audit.sources_read.length : 0;
   const pageCount = Number(audit.total_pages_read || 0);
+  const modeTag =
+    audit.audit_mode === 'full-map-reduce'
+      ? `FULL TRANSCRIPT${audit.chunks_processed ? ` · ${audit.chunks_processed} CHUNKS` : ''}`
+      : audit.audit_mode === 'full-single-pass'
+        ? 'FULL TRANSCRIPT'
+        : '';
   const providerNote =
     pdfCount > 0
-      ? `Analyzed with ${providerLabel} across ${pdfCount} filing PDF${pdfCount === 1 ? '' : 's'}${pageCount ? ` (${pageCount} pages)` : ''}`
-      : `Analyzed with ${providerLabel} using financial & filing disclosures`;
+      ? `${modeTag ? `${modeTag}  |  ` : ''}${providerLabel}  |  ${pageCount ? `${pageCount} pages` : `${pdfCount} PDF`}`
+      : `${providerLabel}  |  Financial & filing disclosures`;
 
   return {
     symbol: safeText(symbol).toUpperCase(),
@@ -239,7 +260,17 @@ function buildReportSections(
 ): ReportSection[] {
   const sections: ReportSection[] = [];
 
-  if (Array.isArray(audit.transcript_highlights) && audit.transcript_highlights.length > 0) {
+  // 1. Key Takeaways (rich lead + tone-coded highlights) or legacy Highlights
+  if (Array.isArray(audit.key_takeaways) && audit.key_takeaways.length > 0) {
+    sections.push({
+      id: 'takeaways',
+      title: 'Key Takeaways',
+      icon: 'zap',
+      accent: COLORS.primaryBright,
+      kind: 'takeaways',
+      payload: audit.key_takeaways,
+    });
+  } else if (Array.isArray(audit.transcript_highlights) && audit.transcript_highlights.length > 0) {
     sections.push({
       id: 'highlights',
       title: 'Highlights',
@@ -250,6 +281,7 @@ function buildReportSections(
     });
   }
 
+  // 2. Credibility Assessment & Promise vs Delivery (MomentumScan edge!)
   if (audit.credibility_verdict || audit.credibility_rationale) {
     sections.push({
       id: 'credibility',
@@ -275,6 +307,63 @@ function buildReportSections(
     });
   }
 
+  // 3. Deep Topic Chapters (full-transcript coverage with speaker pull-quotes)
+  if (Array.isArray(audit.topic_chapters) && audit.topic_chapters.length > 0) {
+    audit.topic_chapters.forEach((ch, idx) => {
+      if (!ch || !Array.isArray(ch.bullets) || ch.bullets.length === 0) return;
+      const tLow = String(ch.title || '').toLowerCase();
+      const chAccent =
+        tLow.includes('margin') || tLow.includes('profit') || tLow.includes('risk') || tLow.includes('q&a')
+          ? COLORS.amber
+          : tLow.includes('demand') || tLow.includes('capacity') || tLow.includes('growth')
+            ? COLORS.green
+            : COLORS.primaryBright;
+      const chIcon: SectionIconKind =
+        tLow.includes('margin') || tLow.includes('profit')
+          ? 'chart'
+          : tLow.includes('demand')
+            ? 'trend'
+            : tLow.includes('capacity')
+              ? 'building'
+              : tLow.includes('risk') || tLow.includes('q&a')
+                ? 'alert'
+                : 'mic';
+      sections.push({
+        id: `chapter-${idx + 1}`,
+        title: safeText(ch.title) || `Chapter ${idx + 1}`,
+        icon: chIcon,
+        accent: chAccent,
+        kind: 'chapter',
+        payload: ch,
+      });
+    });
+  }
+
+  // 4. Structured Guidance & Commitments Table
+  if (Array.isArray(audit.guidance_commitments) && audit.guidance_commitments.length > 0) {
+    sections.push({
+      id: 'guidance-commitments',
+      title: 'Guidance & Commitments',
+      icon: 'check',
+      accent: COLORS.primaryBright,
+      kind: 'guidanceTable',
+      payload: audit.guidance_commitments,
+    });
+  }
+
+  // 5. Key Metrics Table (structured KPI extraction from the full call)
+  if (Array.isArray(audit.key_metrics) && audit.key_metrics.length > 0) {
+    sections.push({
+      id: 'key-metrics',
+      title: 'Key Metrics',
+      icon: 'chart',
+      accent: COLORS.cyan,
+      kind: 'metricsTable',
+      payload: audit.key_metrics,
+    });
+  }
+
+  // 6. Latest Call Commentary Snapshot (kept when no topic_chapters or concise summary helpful)
   if (audit.latest_call && audit.latest_call.summary) {
     sections.push({
       id: 'latest-call',
@@ -286,15 +375,30 @@ function buildReportSections(
     });
   }
 
+  // Skip Growth Catalysts when it only repeats Key Takeaways verbatim (keeps legacy reports intact)
   if (Array.isArray(audit.key_growth_triggers) && audit.key_growth_triggers.length > 0) {
-    sections.push({
-      id: 'catalysts',
-      title: 'Growth Catalysts & Initiatives',
-      icon: 'trend',
-      accent: COLORS.green,
-      kind: 'bullets',
-      payload: audit.key_growth_triggers.map((x) => safeText(x)).filter(Boolean),
-    });
+    const takeawayNormSet = new Set(
+      (audit.key_takeaways || []).map((t) =>
+        safeText(`${t.title ? `${t.title}: ` : ''}${t.detail}`).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 64),
+      ),
+    );
+    const distinctTriggers = audit.key_growth_triggers
+      .map((x) => safeText(x))
+      .filter((txt) => {
+        if (!txt) return false;
+        const k = txt.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 64);
+        return !takeawayNormSet.has(k);
+      });
+    if (distinctTriggers.length > 0) {
+      sections.push({
+        id: 'catalysts',
+        title: 'Growth Catalysts & Initiatives',
+        icon: 'trend',
+        accent: COLORS.green,
+        kind: 'bullets',
+        payload: distinctTriggers,
+      });
+    }
   }
 
   if (Array.isArray(audit.key_risks) && audit.key_risks.length > 0) {
@@ -302,12 +406,13 @@ function buildReportSections(
       id: 'risks',
       title: 'Flags, Risks & Challenges',
       icon: 'alert',
-      accent: COLORS.amber,
+      accent: COLORS.red,
       kind: 'bullets',
       payload: audit.key_risks.map((x) => safeText(x)).filter(Boolean),
     });
   }
 
+  // 7. Hard Financials Snapshot (last 4-6 quarters)
   const quarters = (Array.isArray(dossier?.quarters8) && dossier!.quarters8!.length >= 4
     ? dossier!.quarters8!
     : dossier?.quarters || []
@@ -336,11 +441,17 @@ function buildReportSections(
       accent: COLORS.primary,
       kind: 'profile',
       payload: {
-        breadcrumb: [dossier?.macro, dossier?.sector, dossier?.industry]
-          .map((x) => safeText(x))
-          .filter(Boolean)
-          .filter((v, i, a) => a.findIndex((t) => t.toLowerCase() === v.toLowerCase()) === i)
-          .join('  >  '),
+        breadcrumb: (() => {
+          const mac = safeText(dossier?.macro);
+          const sec = safeText(dossier?.sector);
+          const rawInd = safeText(dossier?.industry);
+          const mismatch = /packaged software|internet software|software -/i.test(rawInd)
+            && /logistics|transport|courier|retail|auto|motor|vehicle|pharma|hospital|bank|financ|manufactur|consumer|textile|steel|cement|power|energy|infra/i.test(`${mac} ${sec}`);
+          return [mac, sec, mismatch ? '' : rawInd]
+            .filter(Boolean)
+            .filter((v, i, a) => a.findIndex((t) => t.toLowerCase() === v.toLowerCase()) === i)
+            .join('  >  ');
+        })(),
         summary: aboutSummary,
         rows: [
           { label: 'Segments', value: safeText(prof?.segments) },
@@ -363,15 +474,42 @@ function buildReportSections(
     });
   }
 
-  if (Array.isArray(audit.evidence_quotes) && audit.evidence_quotes.length > 0) {
-    sections.push({
-      id: 'evidence',
-      title: 'Cited Evidence',
-      icon: 'quote',
-      accent: COLORS.primary,
-      kind: 'quotes',
-      payload: audit.evidence_quotes,
+  // 8. Speaker-Attributed Verbatim Quotes — only render standalone card for quotes NOT already displayed inside Topic Chapters
+  const chapterQuoteSet = new Set(
+    (audit.topic_chapters || [])
+      .map((ch) => safeText(ch?.quote?.quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60))
+      .filter(Boolean),
+  );
+  if (Array.isArray(audit.speaker_quotes) && audit.speaker_quotes.length > 0) {
+    const distinctQuotes = audit.speaker_quotes.filter((q) => {
+      const k = safeText(q?.quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
+      return k && !chapterQuoteSet.has(k);
     });
+    if (distinctQuotes.length > 0) {
+      sections.push({
+        id: 'evidence',
+        title: 'Speaker Quotes & Evidence',
+        icon: 'quote',
+        accent: COLORS.primary,
+        kind: 'speakerQuotes',
+        payload: distinctQuotes,
+      });
+    }
+  } else if (Array.isArray(audit.evidence_quotes) && audit.evidence_quotes.length > 0) {
+    const distinctLegacy = audit.evidence_quotes.filter((q) => {
+      const k = safeText(q?.quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
+      return k && !chapterQuoteSet.has(k);
+    });
+    if (distinctLegacy.length > 0) {
+      sections.push({
+        id: 'evidence',
+        title: 'Cited Evidence',
+        icon: 'quote',
+        accent: COLORS.primary,
+        kind: 'quotes',
+        payload: distinctLegacy,
+      });
+    }
   }
 
   if (dossier?.trust && Array.isArray(dossier.trust.factors) && dossier.trust.factors.length > 0) {
@@ -444,9 +582,9 @@ function drawLogoMark(doc: Doc, x: number, y: number, size: number, darkBg = tru
     doc.save();
     doc
       .roundedRect(x, y, size, size, radius)
-      .lineWidth(darkBg ? 0.75 : 0.6)
-      .strokeColor(darkBg ? '#FFFFFF' : '#CBD5E1')
-      .strokeOpacity(darkBg ? 0.28 : 0.7)
+      .lineWidth(0.75)
+      .strokeColor(darkBg ? COLORS.primary : COLORS.border)
+      .strokeOpacity(darkBg ? 0.65 : 0.9)
       .stroke();
     doc.restore();
     return;
@@ -454,12 +592,12 @@ function drawLogoMark(doc: Doc, x: number, y: number, size: number, darkBg = tru
 
   doc.save();
   doc.roundedRect(x, y, size, size, radius);
-  doc.fillColor(darkBg ? '#123A66' : '#0E2844').fill();
+  doc.fillColor('#181E26').fill();
   doc
     .roundedRect(x, y, size, size, radius)
     .lineWidth(0.75)
-    .strokeColor('#FFFFFF')
-    .strokeOpacity(0.28)
+    .strokeColor(COLORS.primary)
+    .strokeOpacity(0.75)
     .stroke();
   doc.strokeOpacity(1);
 
@@ -468,9 +606,9 @@ function drawLogoMark(doc: Doc, x: number, y: number, size: number, darkBg = tru
   const barW = inner * 0.22;
   const gap = inner * 0.17;
   const base = y + size - pad;
-  doc.fillColor('#60A5FA').rect(x + pad, base - inner * 0.36, barW, inner * 0.36).fill();
-  doc.fillColor('#93C5FD').rect(x + pad + barW + gap, base - inner * 0.62, barW, inner * 0.62).fill();
-  doc.fillColor('#FFFFFF').rect(x + pad + (barW + gap) * 2, base - inner * 0.92, barW, inner * 0.92).fill();
+  doc.fillColor('#FF8C00').rect(x + pad, base - inner * 0.36, barW, inner * 0.36).fill();
+  doc.fillColor('#FFA726').rect(x + pad + barW + gap, base - inner * 0.62, barW, inner * 0.62).fill();
+  doc.fillColor('#F8FAFC').rect(x + pad + (barW + gap) * 2, base - inner * 0.92, barW, inner * 0.92).fill();
   doc.restore();
 }
 
@@ -491,8 +629,8 @@ function drawSparkle(doc: Doc, cx: number, cy: number, r: number, color: string)
 
 function drawSectionBadge(doc: Doc, cx: number, cy: number, kind: SectionIconKind, color: string): void {
   doc.save();
-  // Crisp white circular badge matching reference PDF
-  doc.circle(cx, cy, 10.5).fillAndStroke(COLORS.white, '#D6E2F0');
+  // Terminal dark circular icon badge
+  doc.circle(cx, cy, 10.5).fillAndStroke('#0B0D10', COLORS.border);
   doc.lineWidth(1.25).strokeColor(color).lineCap('round').lineJoin('round');
 
   switch (kind) {
@@ -568,51 +706,53 @@ function drawSectionBadge(doc: Doc, cx: number, cy: number, kind: SectionIconKin
 function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
   const bannerH = 196;
 
-  // Deep navy gradient background matching reference PDF
+  // Obsidian terminal masthead with Bloomberg amber accent rules
   doc.save();
   const grad = doc.linearGradient(0, 0, PAGE_W, bannerH);
   grad.stop(0, COLORS.navyDark);
-  grad.stop(0.55, COLORS.navyMid);
+  grad.stop(0.6, COLORS.navyMid);
   grad.stop(1, COLORS.navyDeep);
   doc.rect(0, 0, PAGE_W, bannerH).fill(grad);
+  doc.rect(0, 0, PAGE_W, 3).fill(COLORS.primary);
+  doc.rect(0, bannerH - 2, PAGE_W, 2).fill(COLORS.primary);
 
-  // Subtle ambient diagonal sheen on right side
+  // Subtle ambient amber corner glow
   doc.save();
-  doc.fillColor('#3B82F6').fillOpacity(0.08);
+  doc.fillColor('#FF8C00').fillOpacity(0.05);
   doc.circle(PAGE_W - 60, 26, 150).fill();
-  doc.restore();
-  doc.save();
-  doc.fillColor('#60A5FA').fillOpacity(0.06);
-  doc.moveTo(PAGE_W * 0.55, 0).lineTo(PAGE_W, 0).lineTo(PAGE_W, bannerH).lineTo(PAGE_W * 0.32, bannerH).closePath().fill();
   doc.restore();
 
   // Top row: Brand logo + Generated timestamp
-  drawLogoMark(doc, MARGIN_X, 22, 34, true);
+  drawLogoMark(doc, MARGIN_X, 22, 32, true);
   doc
-    .font('Helvetica-Bold')
-    .fontSize(15.5)
-    .fillColor(COLORS.white)
-    .text('MomentumScan', MARGIN_X + 43, 32, { lineBreak: false });
+    .font('Courier-Bold')
+    .fontSize(13.5)
+    .fillColor(COLORS.primary)
+    .text('MOMENTUMSCAN', MARGIN_X + 41, 31, { continued: true, characterSpacing: 0.6 })
+    .font('Courier')
+    .fontSize(10.5)
+    .fillColor(COLORS.subtle)
+    .text('  |  CNCL', { lineBreak: false });
 
   doc
-    .font('Helvetica')
-    .fontSize(7.5)
-    .fillColor(COLORS.coverLabel)
-    .text('Generated on', PAGE_W - MARGIN_X - 180, 26, { width: 180, align: 'right', lineBreak: false });
+    .font('Courier')
+    .fontSize(7)
+    .fillColor(COLORS.muted)
+    .text('GENERATED', PAGE_W - MARGIN_X - 180, 26, { width: 180, align: 'right', lineBreak: false });
   doc
-    .font('Helvetica-Bold')
-    .fontSize(8.5)
-    .fillColor(COLORS.white)
-    .text(meta.generatedOn, PAGE_W - MARGIN_X - 180, 38, { width: 180, align: 'right', lineBreak: false });
-
-  // Kicker: Sparkle + AI CONCALL ANALYSIS
-  drawSparkle(doc, MARGIN_X + 5.5, 81, 5.2, COLORS.coverSpark);
-  doc
-    .font('Helvetica-Bold')
+    .font('Courier-Bold')
     .fontSize(8.2)
-    .fillColor('#BFDBFE')
-    .text('AI CONCALL ANALYSIS', MARGIN_X + 16, 77.5, {
-      characterSpacing: 1.1,
+    .fillColor(COLORS.white)
+    .text(meta.generatedOn.toUpperCase(), PAGE_W - MARGIN_X - 180, 38, { width: 180, align: 'right', lineBreak: false });
+
+  // Kicker: Amber square + AI CONCALL ANALYSIS
+  doc.rect(MARGIN_X, 78, 7, 7).fill(COLORS.primary);
+  doc
+    .font('Courier-Bold')
+    .fontSize(7.8)
+    .fillColor(COLORS.primaryBright)
+    .text('AI CONCALL AUDIT REPORT', MARGIN_X + 14, 77.5, {
+      characterSpacing: 1.0,
       lineBreak: false,
     });
 
@@ -629,22 +769,20 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
     .fillColor(COLORS.white)
     .text(titleText, MARGIN_X, 96, { width: CONTENT_W, lineBreak: false, ellipsis: true });
 
-  // Ticker subtitle pill-less clean inline line
+  // Ticker subtitle clean inline terminal line
   doc
-    .font('Helvetica')
-    .fontSize(8.5)
+    .font('Courier')
+    .fontSize(8)
     .fillColor(COLORS.coverLabel)
-    .text(`${meta.symbol}  -  ${meta.providerNote}`, MARGIN_X, 126, { width: CONTENT_W, lineBreak: false, ellipsis: true });
+    .text(`${meta.symbol} IN  |  ${meta.providerNote}`, MARGIN_X, 126, { width: CONTENT_W, lineBreak: false, ellipsis: true });
 
   // Subtle horizontal divider rule
   doc
-    .strokeColor('#FFFFFF')
-    .strokeOpacity(0.18)
+    .strokeColor(COLORS.navyRule)
     .lineWidth(0.75)
     .moveTo(MARGIN_X, 144)
     .lineTo(PAGE_W - MARGIN_X, 144)
     .stroke();
-  doc.strokeOpacity(1);
 
   // 4-Column metadata strip separated by vertical hairlines
   const cols = [
@@ -658,28 +796,26 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
   cols.forEach((col, idx) => {
     if (idx > 0) {
       doc
-        .strokeColor('#FFFFFF')
-        .strokeOpacity(0.2)
+        .strokeColor(COLORS.navyRule)
         .lineWidth(0.75)
         .moveTo(cx, 155)
         .lineTo(cx, 182)
         .stroke();
-      doc.strokeOpacity(1);
     }
     const padL = idx === 0 ? 0 : 12;
     doc
-      .font('Helvetica-Bold')
-      .fontSize(6.8)
-      .fillColor(COLORS.coverLabel)
+      .font('Courier-Bold')
+      .fontSize(6.5)
+      .fillColor(COLORS.muted)
       .text(col.label, cx + padL, 156, {
         width: col.w - padL - 6,
-        characterSpacing: 0.7,
+        characterSpacing: 0.6,
         lineBreak: false,
       });
     doc
-      .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .fillColor(COLORS.white)
+      .font('Courier-Bold')
+      .fontSize(10)
+      .fillColor(idx === 3 ? COLORS.primaryBright : COLORS.white)
       .text(col.value, cx + padL, 168, {
         width: col.w - padL - 6,
         lineBreak: false,
@@ -694,32 +830,33 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
 
 function drawInnerPageHeader(doc: Doc, meta: HeaderMeta): void {
   doc.save();
-  drawLogoMark(doc, MARGIN_X, 15, 22, false);
+  doc.rect(0, 0, PAGE_W, 2).fill(COLORS.primary);
+  drawLogoMark(doc, MARGIN_X, 14, 21, true);
   doc
-    .font('Helvetica-Bold')
-    .fontSize(9)
-    .fillColor(COLORS.ink)
-    .text('MomentumScan', MARGIN_X + 28, 22, { continued: true })
-    .font('Helvetica')
+    .font('Courier-Bold')
+    .fontSize(8.5)
+    .fillColor(COLORS.primary)
+    .text('MOMENTUMSCAN', MARGIN_X + 27, 21, { continued: true })
+    .font('Courier')
     .fillColor(COLORS.muted)
-    .text('  -  AI Concall Analysis', { lineBreak: false });
+    .text('  |  CNCL  AI CONCALL AUDIT', { lineBreak: false });
 
   doc
-    .font('Helvetica-Bold')
-    .fontSize(8.2)
-    .fillColor(COLORS.ink)
-    .text(`${meta.companyName}  -  `, PAGE_W - MARGIN_X - 240, 22, {
-      width: 170,
+    .font('Courier-Bold')
+    .fontSize(7.8)
+    .fillColor(COLORS.white)
+    .text(`${meta.symbol} IN`, PAGE_W - MARGIN_X - 240, 21, {
+      width: 155,
       align: 'right',
       lineBreak: false,
       ellipsis: true,
     });
   doc
-    .font('Helvetica')
-    .fontSize(8.2)
+    .font('Courier')
+    .fontSize(7.6)
     .fillColor(COLORS.muted)
-    .text(meta.callLabel, PAGE_W - MARGIN_X - 70, 22, {
-      width: 70,
+    .text(meta.callLabel, PAGE_W - MARGIN_X - 80, 21, {
+      width: 80,
       align: 'right',
       lineBreak: false,
       ellipsis: true,
@@ -728,8 +865,8 @@ function drawInnerPageHeader(doc: Doc, meta: HeaderMeta): void {
   doc
     .strokeColor(COLORS.border)
     .lineWidth(0.7)
-    .moveTo(MARGIN_X, 44)
-    .lineTo(PAGE_W - MARGIN_X, 44)
+    .moveTo(MARGIN_X, 43)
+    .lineTo(PAGE_W - MARGIN_X, 43)
     .stroke();
   doc.restore();
 }
@@ -746,21 +883,21 @@ function drawPageFooter(doc: Doc, pageNum: number, totalPages: number): void {
 
   const year = new Date().getFullYear();
   doc
-    .font('Helvetica')
-    .fontSize(7.2)
+    .font('Courier')
+    .fontSize(6.6)
     .fillColor(COLORS.subtle)
     .text(
-      `© ${year} MomentumScan. AI-generated research aid - verify with official exchange filings.`,
+      `MOMENTUMSCAN TERMINAL  |  (c) ${year}  |  AI-GENERATED RESEARCH AID - VERIFY WITH EXCHANGE FILINGS`,
       MARGIN_X,
-      yLine + 9,
-      { width: CONTENT_W - 80, lineBreak: false },
+      yLine + 10,
+      { width: CONTENT_W - 85, lineBreak: false },
     );
 
   doc
-    .font('Helvetica-Bold')
-    .fontSize(7.5)
-    .fillColor(COLORS.muted)
-    .text(`Page ${pageNum} of ${totalPages}`, PAGE_W - MARGIN_X - 80, yLine + 9, {
+    .font('Courier-Bold')
+    .fontSize(7.2)
+    .fillColor(COLORS.primaryBright)
+    .text(`PG ${pageNum} / ${totalPages}`, PAGE_W - MARGIN_X - 80, yLine + 9.5, {
       width: 80,
       align: 'right',
       lineBreak: false,
@@ -780,15 +917,14 @@ function drawSummaryCard(doc: Doc, summaryText: string, y: number, dryRun: boole
 
   if (!dryRun) {
     doc.save();
-    doc.roundedRect(MARGIN_X, y, CONTENT_W, cardH, 6).fill(COLORS.iceBg);
-    // Crisp left accent bar
-    doc.roundedRect(MARGIN_X, y, 3.8, cardH, 2).fill(COLORS.primary);
-    drawSparkle(doc, MARGIN_X + padX + 4.5, y + padY + 4, 4.5, COLORS.coverSpark);
+    doc.roundedRect(MARGIN_X, y, CONTENT_W, cardH, 2.5).fillAndStroke(COLORS.iceBg, COLORS.border);
+    // Crisp Bloomberg amber left accent bar
+    doc.rect(MARGIN_X, y, 3, cardH).fill(COLORS.primary);
     doc
-      .font('Helvetica-Bold')
-      .fontSize(7.8)
-      .fillColor(COLORS.primary)
-      .text('SUMMARY', MARGIN_X + padX + 15, y + padY + 0.5, {
+      .font('Courier-Bold')
+      .fontSize(7.4)
+      .fillColor(COLORS.primaryBright)
+      .text('EXECUTIVE SUMMARY', MARGIN_X + padX, y + padY + 0.5, {
         characterSpacing: 0.9,
         lineBreak: false,
       });
@@ -823,9 +959,9 @@ function drawTableOfContents(
   if (!dryRun) {
     doc.save();
     doc
-      .font('Helvetica-Bold')
-      .fontSize(7.6)
-      .fillColor(COLORS.muted)
+      .font('Courier-Bold')
+      .fontSize(7.4)
+      .fillColor(COLORS.primaryBright)
       .text('INSIDE THIS REPORT', MARGIN_X, y, { characterSpacing: 0.9, lineBreak: false });
 
     sections.forEach((sec, idx) => {
@@ -837,9 +973,9 @@ function drawTableOfContents(
       const pgStr = String(pageMap[sec.id] || 1);
 
       doc
-        .font('Helvetica-Bold')
-        .fontSize(8.2)
-        .fillColor(COLORS.primaryBright)
+        .font('Courier-Bold')
+        .fontSize(8)
+        .fillColor(COLORS.primary)
         .text(numStr, rx, ry, { width: 18, lineBreak: false });
 
       doc
@@ -849,8 +985,8 @@ function drawTableOfContents(
         .text(sec.title, rx + 21, ry, { width: colW - 44, lineBreak: false, ellipsis: true });
 
       doc
-        .font('Helvetica')
-        .fontSize(8.2)
+        .font('Courier-Bold')
+        .fontSize(7.8)
         .fillColor(COLORS.muted)
         .text(pgStr, rx + colW - 22, ry, { width: 22, align: 'right', lineBreak: false });
 
@@ -875,6 +1011,7 @@ function startNewPage(cur: LayoutCursor): void {
   cur.y = CONTENT_TOP_INNER;
   if (!cur.dryRun) {
     cur.doc.addPage({ size: 'A4', margin: 0 });
+    cur.doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.bg);
     drawInnerPageHeader(cur.doc, cur.meta);
   }
 }
@@ -893,23 +1030,23 @@ function drawCardHeader(
   if (!cur.dryRun) {
     const doc = cur.doc;
     doc.save();
-    // Top rounded header strip
-    doc.roundedRect(x, y, w, hdrH, 6).fill(COLORS.iceHeader);
-    // Square off bottom corners so body flows cleanly
-    doc.rect(x, y + hdrH - 7, w, 7).fill(COLORS.iceHeader);
+    // Sharp terminal card header bar
+    doc.rect(x, y, w, hdrH).fill(COLORS.iceHeader);
+    doc.rect(x, y, w, 1.8).fill(COLORS.primary);
     doc
       .strokeColor(COLORS.border)
       .lineWidth(0.65)
       .moveTo(x, y + hdrH)
       .lineTo(x + w, y + hdrH)
       .stroke();
-    drawSectionBadge(doc, x + 19, y + hdrH / 2, icon, accent);
+    drawSectionBadge(doc, x + 19, y + hdrH / 2 + 0.5, icon, accent);
     doc
-      .font('Helvetica-Bold')
-      .fontSize(10.2)
-      .fillColor(COLORS.ink)
-      .text(cont ? `${title} (cont.)` : title, x + 36, y + 12, {
+      .font('Courier-Bold')
+      .fontSize(9.4)
+      .fillColor(COLORS.white)
+      .text((cont ? `${title} (cont.)` : title).toUpperCase(), x + 36, y + 12.5, {
         width: w - 48,
+        characterSpacing: 0.4,
         lineBreak: false,
         ellipsis: true,
       });
@@ -921,7 +1058,7 @@ function drawCardHeader(
 function strokeCardFrame(cur: LayoutCursor, x: number, topY: number, w: number, h: number): void {
   if (cur.dryRun || h <= 0) return;
   cur.doc.save();
-  cur.doc.roundedRect(x, topY, w, h, 6).lineWidth(0.8).strokeColor(COLORS.border).stroke();
+  cur.doc.rect(x, topY, w, h).lineWidth(0.75).strokeColor(COLORS.border).stroke();
   cur.doc.restore();
 }
 
@@ -943,9 +1080,13 @@ function renderCardWithRows(
   const hdrH = 34;
   const bottomPad = 6;
   const firstRowH = rows[0]?.height || 26;
+  const totalCardH = hdrH + rows.reduce((s, r) => s + r.height, 0) + bottomPad;
+  const minKeepH = rows.length <= 4 && totalCardH <= 260 ? totalCardH : hdrH + firstRowH + (rows[1]?.height || 0) + bottomPad;
 
-  // Ensure card header + at least the first row fit on current page
-  if (cur.y + hdrH + firstRowH + bottomPad > CONTENT_BOTTOM) {
+  // Keep compact cards (<=4 rows) together and avoid 1-row orphan splits at page boundaries
+  if (cur.y > CONTENT_TOP_INNER + 4 && cur.y + minKeepH > CONTENT_BOTTOM) {
+    startNewPage(cur);
+  } else if (cur.y + hdrH + firstRowH + bottomPad > CONTENT_BOTTOM) {
     startNewPage(cur);
   }
   if (onStart) onStart(cur.page);
@@ -957,7 +1098,8 @@ function renderCardWithRows(
   rows.forEach((row, idx) => {
     const need = row.height + (idx === rows.length - 1 ? bottomPad : 0);
     if (cur.y + need > CONTENT_BOTTOM) {
-      // Close current card frame cleanly before breaking page
+      // Fill tail gap + close current card frame cleanly before breaking page
+      if (!cur.dryRun) cur.doc.rect(MARGIN_X, cur.y, CONTENT_W, 2).fill(COLORS.card);
       strokeCardFrame(cur, MARGIN_X, cardTopY, CONTENT_W, cur.y - cardTopY + 2);
       startNewPage(cur);
       isCont = true;
@@ -966,6 +1108,7 @@ function renderCardWithRows(
     }
 
     if (!cur.dryRun) {
+      cur.doc.rect(MARGIN_X, cur.y, CONTENT_W, row.height).fill(COLORS.card);
       row.draw(cur.doc, MARGIN_X, cur.y, CONTENT_W);
       if (idx < rows.length - 1) {
         cur.doc
@@ -981,9 +1124,10 @@ function renderCardWithRows(
     cur.y += row.height;
   });
 
+  if (!cur.dryRun) cur.doc.rect(MARGIN_X, cur.y, CONTENT_W, bottomPad).fill(COLORS.card);
   cur.y += bottomPad;
   strokeCardFrame(cur, MARGIN_X, cardTopY, CONTENT_W, cur.y - cardTopY);
-  cur.y += 14; // Gap before next card
+  cur.y += 9; // Gap before next card
 }
 
 function buildBulletRows(doc: Doc, items: string[], dotColor: string): CardRow[] {
@@ -1017,19 +1161,296 @@ function drawStatusBadge(
   tone: 'green' | 'amber' | 'red' | 'blue',
 ): void {
   const fg =
-    tone === 'green' ? COLORS.green : tone === 'amber' ? COLORS.amber : tone === 'red' ? COLORS.red : COLORS.primary;
+    tone === 'green' ? COLORS.green : tone === 'amber' ? COLORS.amber : tone === 'red' ? COLORS.red : COLORS.cyan;
   const bg =
     tone === 'green' ? COLORS.greenBg : tone === 'amber' ? COLORS.amberBg : tone === 'red' ? COLORS.redBg : COLORS.blueBg;
   doc.save();
-  doc.font('Helvetica-Bold').fontSize(7.1);
-  const bw = Math.max(48, doc.widthOfString(text) + 14);
-  doc.roundedRect(rightX - bw, y, bw, 15, 7.5).fill(bg);
+  doc.font('Courier-Bold').fontSize(6.6);
+  const bw = Math.max(48, doc.widthOfString(text) + 12);
+  doc.roundedRect(rightX - bw, y, bw, 14, 2).fillAndStroke(bg, fg);
   doc.fillColor(fg).text(text, rightX - bw, y + 4.3, { width: bw, align: 'center', lineBreak: false });
   doc.restore();
 }
 
 function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum: number) => void): void {
   const doc = cur.doc;
+
+  if (sec.kind === 'takeaways') {
+    const items = sec.payload as ConcallKeyTakeaway[];
+    const textW = CONTENT_W - 42;
+    const rows: CardRow[] = items.map((t) => {
+      const lead = safeText(t.title);
+      const detail = safeText(t.detail);
+      const dotColor = t.tone === 'positive' ? COLORS.green : t.tone === 'risk' ? COLORS.red : COLORS.primaryBright;
+      const bodyColor = t.tone === 'positive' ? COLORS.body : t.tone === 'risk' ? '#FECACA' : COLORS.body;
+      const fullStr = lead ? `${lead}: ${detail}` : detail;
+      doc.font('Helvetica').fontSize(8.5);
+      const th = doc.heightOfString(fullStr, { width: textW, lineGap: 2.3 });
+      return {
+        height: th + 16,
+        draw: (d, x, y) => {
+          d.save();
+          d.rect(x + 16, y + 10.5, 4, 4).fill(dotColor);
+          if (lead) {
+            d.font('Helvetica-Bold')
+              .fontSize(8.5)
+              .fillColor(COLORS.ink)
+              .text(`${lead}: `, x + 26, y + 8, { width: textW, lineGap: 2.3, continued: true })
+              .font('Helvetica')
+              .fillColor(bodyColor)
+              .text(detail, { width: textW, lineGap: 2.3 });
+          } else {
+            d.font('Helvetica')
+              .fontSize(8.5)
+              .fillColor(bodyColor)
+              .text(detail, x + 26, y + 8, { width: textW, lineGap: 2.3 });
+          }
+          d.restore();
+        },
+      };
+    });
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
+
+  if (sec.kind === 'chapter') {
+    const ch = sec.payload as ConcallTopicChapter;
+    const textW = CONTENT_W - 42;
+    const rows: CardRow[] = ch.bullets.map((b) => {
+      const lead = safeText(b.lead);
+      const detail = safeText(b.detail);
+      const dotColor = b.tone === 'positive' ? COLORS.green : b.tone === 'risk' ? COLORS.red : sec.accent;
+      const detailColor = b.tone === 'risk' ? '#FCA5A5' : b.tone === 'positive' ? '#D1FAE5' : COLORS.body;
+      const fullStr = lead ? `${lead}: ${detail}` : detail;
+      doc.font('Helvetica').fontSize(8.4);
+      const bh = doc.heightOfString(fullStr, { width: textW, lineGap: 2.2 });
+      return {
+        height: bh + 13,
+        draw: (d, x, y) => {
+          d.save();
+          d.circle(x + 18, y + 11.5, 2.1).fill(dotColor);
+          if (lead) {
+            d.font('Helvetica-Bold')
+              .fontSize(8.4)
+              .fillColor(COLORS.ink)
+              .text(`${lead}: `, x + 26, y + 6.5, { width: textW, lineGap: 2.2, continued: true })
+              .font('Helvetica')
+              .fillColor(detailColor)
+              .text(detail, { width: textW, lineGap: 2.2 });
+          } else {
+            d.font('Helvetica')
+              .fontSize(8.4)
+              .fillColor(detailColor)
+              .text(detail, x + 26, y + 6.5, { width: textW, lineGap: 2.2 });
+          }
+          d.restore();
+        },
+      };
+    });
+    if (ch.quote && ch.quote.quote) {
+      const qTxt = `"${safeText(ch.quote.quote)}"`;
+      const spk = [safeText(ch.quote.speaker || 'Management'), safeText(ch.quote.role), safeText(ch.quote.page)]
+        .filter(Boolean)
+        .join(' · ');
+      const qw = CONTENT_W - 52;
+      doc.font('Helvetica-Oblique').fontSize(8.1);
+      const qh = doc.heightOfString(qTxt, { width: qw, lineGap: 2.1 });
+      rows.push({
+        height: qh + 26,
+        draw: (d, x, y, w) => {
+          d.save();
+          d.rect(x + 16, y + 5, w - 32, qh + 16).fill(COLORS.iceHeader);
+          d.rect(x + 16, y + 5, 2.6, qh + 16).fill(COLORS.primary);
+          d.font('Courier-Bold')
+            .fontSize(7.1)
+            .fillColor(COLORS.primaryBright)
+            .text(`${spk}: `, x + 26, y + 10, { width: qw, continued: true, lineGap: 2.1 })
+            .font('Helvetica-Oblique')
+            .fontSize(8.0)
+            .fillColor(COLORS.ink)
+            .text(qTxt, { width: qw, lineGap: 2.1 });
+          d.restore();
+        },
+      });
+    }
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
+
+  if (sec.kind === 'guidanceTable') {
+    const items = sec.payload as ConcallGuidanceRow[];
+    const padX = 14;
+    const c1 = 128; // Commitment
+    const c2 = 222; // Specifics
+    const c3 = 82;  // Timeline
+    const c4 = CONTENT_W - padX * 2 - c1 - c2 - c3; // Status (~55)
+    const rows: CardRow[] = [
+      {
+        height: 22,
+        draw: (d, x, y, w) => {
+          d.save();
+          d.rect(x + 1, y, w - 2, 22).fill(COLORS.iceHeader);
+          const hdrs = [
+            { t: 'COMMITMENT', x: x + padX, w: c1, align: 'left' as const },
+            { t: 'SPECIFICS', x: x + padX + c1, w: c2, align: 'left' as const },
+            { t: 'TIMELINE', x: x + padX + c1 + c2, w: c3, align: 'left' as const },
+            { t: 'STATUS', x: x + padX + c1 + c2 + c3, w: c4, align: 'right' as const },
+          ];
+          hdrs.forEach((h) => {
+            d.font('Courier-Bold').fontSize(6.5).fillColor(COLORS.primaryBright).text(h.t, h.x, y + 7.5, {
+              width: h.w,
+              align: h.align,
+              characterSpacing: 0.4,
+              lineBreak: false,
+            });
+          });
+          d.restore();
+        },
+      },
+      ...items.map((g, idx) => {
+        const comm = safeText(g.commitment);
+        const spec = safeText(g.specifics);
+        const tl = safeText(g.timeline || 'Ongoing');
+        const st = safeText(g.status || 'Guided').toUpperCase();
+        const stColor =
+          st.includes('RAIS') || st.includes('TRACK')
+            ? COLORS.green
+            : st.includes('LOW') || st.includes('WATCH')
+              ? COLORS.red
+              : COLORS.primaryBright;
+        doc.font('Helvetica-Bold').fontSize(7.9);
+        const h1 = doc.heightOfString(comm, { width: c1 - 8, lineGap: 1.8 });
+        doc.font('Helvetica').fontSize(7.9);
+        const h2 = doc.heightOfString(spec, { width: c2 - 8, lineGap: 1.8 });
+        doc.font('Courier').fontSize(7.2);
+        const h3 = doc.heightOfString(tl, { width: c3 - 6, lineGap: 1.8 });
+        const rh = Math.max(24, Math.max(h1, h2, h3) + 15);
+        return {
+          height: rh,
+          draw: (d: Doc, x: number, y: number, w: number) => {
+            d.save();
+            if (idx % 2 === 1) d.rect(x + 1, y, w - 2, rh).fill(COLORS.rowAlt);
+            d.font('Helvetica-Bold').fontSize(7.9).fillColor(COLORS.ink).text(comm, x + padX, y + 6, {
+              width: c1 - 8,
+              lineGap: 1.8,
+            });
+            d.font('Helvetica').fontSize(7.9).fillColor(COLORS.body).text(spec, x + padX + c1, y + 6, {
+              width: c2 - 8,
+              lineGap: 1.8,
+            });
+            d.font('Courier').fontSize(7.2).fillColor(COLORS.cyan).text(tl, x + padX + c1 + c2, y + 6.5, {
+              width: c3 - 6,
+              lineGap: 1.8,
+            });
+            d.font('Courier-Bold').fontSize(6.6).fillColor(stColor).text(st, x + padX + c1 + c2 + c3, y + 7, {
+              width: c4,
+              align: 'right',
+              lineBreak: false,
+            });
+            d.restore();
+          },
+        };
+      }),
+    ];
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
+
+  if (sec.kind === 'metricsTable') {
+    const items = sec.payload as ConcallMetricRow[];
+    const padX = 14;
+    const c1 = 152;
+    const c2 = CONTENT_W - padX * 2 - c1;
+    const rows: CardRow[] = [
+      {
+        height: 22,
+        draw: (d, x, y, w) => {
+          d.save();
+          d.rect(x + 1, y, w - 2, 22).fill(COLORS.iceHeader);
+          d.font('Courier-Bold').fontSize(6.5).fillColor(COLORS.cyan).text('METRIC', x + padX, y + 7.5, {
+            width: c1,
+            characterSpacing: 0.4,
+            lineBreak: false,
+          });
+          d.font('Courier-Bold').fontSize(6.5).fillColor(COLORS.cyan).text('VALUE / DETAIL', x + padX + c1, y + 7.5, {
+            width: c2,
+            characterSpacing: 0.4,
+            lineBreak: false,
+          });
+          d.restore();
+        },
+      },
+      ...items.map((m, idx) => {
+        const label = safeText(m.metric);
+        const val = safeText(m.value);
+        const ctx = safeText(m.context).replace(/^\[([^\]]+)\]$/, '$1').trim();
+        const combined = ctx ? `${val}  (${ctx})` : val;
+        doc.font('Helvetica').fontSize(7.9);
+        const h1 = doc.heightOfString(label, { width: c1 - 10, lineGap: 1.8 });
+        const h2 = doc.heightOfString(combined, { width: c2 - 4, lineGap: 1.8 });
+        const rh = Math.max(20, Math.max(h1, h2) + 10);
+        return {
+          height: rh,
+          draw: (d: Doc, x: number, y: number, w: number) => {
+            d.save();
+            if (idx % 2 === 1) d.rect(x + 1, y, w - 2, rh).fill(COLORS.rowAlt);
+            d.font('Helvetica-Bold').fontSize(7.9).fillColor(COLORS.ink).text(label, x + padX, y + 5.5, {
+              width: c1 - 10,
+              lineGap: 1.8,
+            });
+            if (ctx) {
+              d.font('Courier-Bold')
+                .fontSize(7.6)
+                .fillColor(COLORS.primaryBright)
+                .text(val, x + padX + c1, y + 5.5, { width: c2 - 4, continued: true, lineGap: 1.8 })
+                .font('Helvetica')
+                .fontSize(7.8)
+                .fillColor(COLORS.body)
+                .text(`  (${ctx})`, { width: c2 - 4, lineGap: 1.8 });
+            } else {
+              d.font('Courier-Bold').fontSize(7.6).fillColor(COLORS.primaryBright).text(val, x + padX + c1, y + 5.5, {
+                width: c2 - 4,
+                lineGap: 1.8,
+              });
+            }
+            d.restore();
+          },
+        };
+      }),
+    ];
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
+
+  if (sec.kind === 'speakerQuotes') {
+    const list = sec.payload as ConcallSpeakerQuote[];
+    const textW = CONTENT_W - 42;
+    const rows: CardRow[] = list.map((q) => {
+      const quoteStr = `"${safeText(q.quote)}"`;
+      const spk = [safeText(q.speaker || 'Management'), safeText(q.role)].filter(Boolean).join(', ');
+      const cite = [safeText(q.source), safeText(q.page)].filter(Boolean).join(', ');
+      doc.font('Helvetica-Oblique').fontSize(8.4);
+      const qh = doc.heightOfString(quoteStr, { width: textW, lineGap: 2.2 });
+      return {
+        height: qh + 30,
+        draw: (d, x, y) => {
+          d.save();
+          d.rect(x + 16, y + 8, 2.6, qh + 15).fill(COLORS.primaryBright);
+          d.font('Courier-Bold')
+            .fontSize(7.2)
+            .fillColor(COLORS.primaryBright)
+            .text(`${spk}${cite ? `  [${cite}]` : ''}`, x + 26, y + 7, { width: textW, lineBreak: false, ellipsis: true });
+          d.font('Helvetica-Oblique')
+            .fontSize(8.3)
+            .fillColor(COLORS.ink)
+            .text(quoteStr, x + 26, y + 19, { width: textW, lineGap: 2.2 });
+          d.restore();
+        },
+      };
+    });
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
 
   if (sec.kind === 'bullets') {
     const rows = buildBulletRows(doc, sec.payload as string[], sec.accent);
@@ -1213,10 +1634,10 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
         height: 22,
         draw: (d, x, y, w) => {
           d.save();
-          d.rect(x + 1, y, w - 2, 22).fill('#F8FAFC');
+          d.rect(x + 1, y, w - 2, 22).fill(COLORS.iceHeader);
           let cx = x + tableXPad;
           colDefs.forEach((c) => {
-            d.font('Helvetica-Bold').fontSize(7).fillColor(COLORS.muted).text(c.label, cx, y + 7.5, {
+            d.font('Courier-Bold').fontSize(6.6).fillColor(COLORS.primaryBright).text(c.label, cx, y + 7.5, {
               width: c.w,
               align: c.align,
               characterSpacing: 0.4,
@@ -1231,7 +1652,7 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
         height: 22,
         draw: (d: Doc, x: number, y: number, w: number) => {
           d.save();
-          if (idx % 2 === 1) d.rect(x + 1, y, w - 2, 22).fill('#FBFDFF');
+          if (idx % 2 === 1) d.rect(x + 1, y, w - 2, 22).fill(COLORS.rowAlt);
           let cx = x + tableXPad;
           const vals = [
             { text: safeText(q.period), color: COLORS.ink, bold: true },
@@ -1248,10 +1669,10 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
             { text: formatNum(q.pe, 1, 'x'), color: COLORS.muted, bold: false },
           ];
           colDefs.forEach((c, ci) => {
-            d.font(vals[ci].bold ? 'Helvetica-Bold' : 'Helvetica')
-              .fontSize(8.2)
+            d.font(vals[ci].bold ? 'Courier-Bold' : 'Courier')
+              .fontSize(7.8)
               .fillColor(vals[ci].color)
-              .text(vals[ci].text, cx, y + 7, { width: c.w, align: c.align, lineBreak: false });
+              .text(vals[ci].text, cx, y + 7.2, { width: c.w, align: c.align, lineBreak: false });
             cx += c.w;
           });
           d.restore();
@@ -1400,8 +1821,13 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
       trust.tierTone === 'high' ? 'green' : trust.tierTone === 'caution' ? 'red' : 'amber';
     const textW = CONTENT_W - 32;
     const rows: CardRow[] = [];
-    const summaryStr = safeText(trust.summary);
-    doc.font('Helvetica').fontSize(8.5);
+    const earnedPts = trust.factors.reduce((s, f) => s + (Number(f.points) || 0), 0);
+    const maxFactorPts = trust.factors.reduce((s, f) => s + (Number(f.maxPoints) || 0), 0);
+    const basePts = Number(trust.baseScore ?? Math.max(0, Math.round(trust.score) - earnedPts));
+    const summaryStr = safeText(
+      `Base ${basePts} + ${earnedPts}/${maxFactorPts} earned = ${Math.round(trust.score)}/100. ${trust.summary || ''}`,
+    );
+    doc.font('Helvetica').fontSize(8.3);
     const sh = summaryStr ? doc.heightOfString(summaryStr, { width: textW, lineGap: 2.2 }) : 0;
     rows.push({
       height: 28 + (sh ? sh + 10 : 4),
@@ -1410,10 +1836,10 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
         d.font('Helvetica-Bold')
           .fontSize(11)
           .fillColor(COLORS.ink)
-          .text(`Trust Score: ${Math.round(trust.score)}%`, x + 16, y + 8, { lineBreak: false });
+          .text(`Trust Score: ${Math.round(trust.score)}/100`, x + 16, y + 8, { lineBreak: false });
         drawStatusBadge(d, safeText(trust.tier), x + w - 16, y + 7, tone);
         if (summaryStr) {
-          d.font('Helvetica').fontSize(8.5).fillColor(COLORS.body).text(summaryStr, x + 16, y + 26, {
+          d.font('Helvetica').fontSize(8.3).fillColor(COLORS.body).text(summaryStr, x + 16, y + 26, {
             width: textW,
             lineGap: 2.2,
           });
@@ -1477,14 +1903,14 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
             .fontSize(8.4)
             .fillColor(url ? COLORS.primary : COLORS.ink)
             .text(label, x + 16, y + 6.5, {
-              width: w - 160,
+              width: w - 216,
               lineBreak: false,
               ellipsis: true,
               link: url || undefined,
               underline: Boolean(url),
             });
-          d.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(meta, x + w - 150, y + 8, {
-            width: 134,
+          d.font('Helvetica').fontSize(7.4).fillColor(COLORS.muted).text(meta, x + w - 202, y + 8, {
+            width: 186,
             align: 'right',
             lineBreak: false,
           });
@@ -1563,6 +1989,8 @@ export async function generateConcallAuditPdfBuffer(
     });
 
     const renderCur: LayoutCursor = { doc, page: 1, y: 0, dryRun: false, meta };
+    // Paint dark Bloomberg obsidian canvas on page 1
+    doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.bg);
     const bannerH = drawCoverBanner(doc, meta);
     renderCur.y = bannerH + 18;
     renderCur.y = drawSummaryCard(doc, summaryText, renderCur.y, false) + 20;

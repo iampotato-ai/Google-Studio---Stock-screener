@@ -34,6 +34,16 @@ import {
 } from './src/services/chartProDossierService.js';
 import { generateConcallAuditPdfBuffer } from './src/services/concallAuditPdfService.js';
 import {
+  getCachedGrowthCatalysts,
+  getCachedGuidanceTracker,
+  runGrowthCatalystsReport,
+  runGuidanceTrackerReport,
+} from './src/services/researchReportsService.js';
+import {
+  generateGrowthCatalystsPdfBuffer,
+  generateGuidanceTrackerPdfBuffer,
+} from './src/services/researchReportsPdfService.js';
+import {
   getCachedEpEventBrief,
   runEpEventBrief,
   reloadEpEventBriefCacheFromDisk
@@ -10054,7 +10064,7 @@ app.get(['/api/chart/live/:ticker', '/api/v1/chart/live/:ticker'], async (req, r
     if (cleanTicker === '^NSEBANK') cleanTicker = 'BANKNIFTY';
 
     const interval = (req.query.interval as string || '1d').toLowerCase();
-    const isIntraday = interval === '1h' || interval === '15m' || interval === '5m';
+    const isIntraday = interval === '1h' || interval === '75m' || interval === '15m' || interval === '5m';
 
     const liveQuotesMap = await getRealTimeQuotes([cleanTicker]);
     const lq = liveQuotesMap.get(cleanTicker);
@@ -10068,27 +10078,60 @@ app.get(['/api/chart/live/:ticker', '/api/v1/chart/live/:ticker'], async (req, r
     let volume = lq?.volume || 0;
     let prev_close = lq?.prev_close || (price - (lq?.change_abs || 0));
 
-    // Determine time key for candle (Ensuring weekends and holidays are anchored to latest trading day)
+    // Determine time key for candle (NSE 09:15 IST anchored buckets for intraday; latest trading day for EOD)
     let timeKey: any;
     const now = Date.now();
     const istParts = getIstDateParts(new Date(now));
     const isTradingDay = isNseTradingDay(istParts.isoDate);
 
     if (isIntraday) {
-      const stepSec = interval === '5m' ? 300 : (interval === '15m' ? 900 : 3600);
-      timeKey = Math.floor(Math.floor(now / 1000) / stepSec) * stepSec;
+      const stepMins = interval === '5m' ? 5 : (interval === '15m' ? 15 : (interval === '75m' ? 75 : 60));
+      const istMs = now + 5.5 * 60 * 60 * 1000;
+      const istDate = new Date(istMs);
+      const istMins = istDate.getUTCHours() * 60 + istDate.getUTCMinutes();
+      const sessionOpenMins = 555;  // 09:15 IST
+      const sessionCloseMins = 930; // 15:30 IST
+      if (isTradingDay && istMins >= sessionOpenMins && istMins < sessionCloseMins) {
+        const bIdx = Math.floor((istMins - sessionOpenMins) / stepMins);
+        const anchorIstMins = sessionOpenMins + bIdx * stepMins;
+        const anchorIstMs = Date.UTC(
+          istDate.getUTCFullYear(),
+          istDate.getUTCMonth(),
+          istDate.getUTCDate(),
+          Math.floor(anchorIstMins / 60),
+          anchorIstMins % 60,
+          0,
+          0
+        );
+        timeKey = Math.floor((anchorIstMs - 5.5 * 60 * 60 * 1000) / 1000);
+      } else {
+        timeKey = null;
+      }
     } else {
       timeKey = isTradingDay ? istParts.isoDate : getLatestNseTradingDateStr(new Date(now));
     }
 
-    const lastCandle = {
-      time: timeKey,
-      open: parseFloat(Number(open).toFixed(2)),
-      high: parseFloat(Number(high).toFixed(2)),
-      low: parseFloat(Number(low).toFixed(2)),
-      close: parseFloat(Number(price).toFixed(2)),
-      volume: Math.round(volume)
-    };
+    const roundedPrice = parseFloat(Number(price).toFixed(2));
+    // Never leak full-day session OHLC or cumulative daily volume into intraday candle bars
+    const lastCandle = isIntraday
+      ? {
+          time: timeKey,
+          open: roundedPrice,
+          high: roundedPrice,
+          low: roundedPrice,
+          close: roundedPrice,
+          volume: 0,
+          is_intraday_tick_only: true
+        }
+      : {
+          time: timeKey,
+          open: parseFloat(Number(open).toFixed(2)),
+          high: parseFloat(Number(high).toFixed(2)),
+          low: parseFloat(Number(low).toFixed(2)),
+          close: roundedPrice,
+          volume: Math.round(volume),
+          is_intraday_tick_only: false
+        };
 
     res.json({
       success: true,
@@ -11221,6 +11264,8 @@ app.get(['/api/chart/dossier/:ticker', '/api/v1/chart/dossier/:ticker'], async (
           isIndex: false,
           dossier: fastHit.dossier,
           cachedAudit: getCachedAiConcallAudit(cleanTicker),
+          cachedCatalysts: getCachedGrowthCatalysts(cleanTicker),
+          cachedGuidance: getCachedGuidanceTracker(cleanTicker),
         });
       }
     }
@@ -11271,6 +11316,8 @@ app.get(['/api/chart/dossier/:ticker', '/api/v1/chart/dossier/:ticker'], async (
       isIndex: false,
       dossier,
       cachedAudit: getCachedAiConcallAudit(cleanTicker),
+      cachedCatalysts: getCachedGrowthCatalysts(cleanTicker),
+      cachedGuidance: getCachedGuidanceTracker(cleanTicker),
     });
   } catch (err: any) {
     console.warn('[Chart Dossier] Error:', err?.message || err);
@@ -11355,6 +11402,154 @@ async function handleConcallAuditPdfRequest(req: any, res: any) {
 
 app.post(['/api/chart/ai-concall-audit/pdf', '/api/v1/chart/ai-concall-audit/pdf'], handleConcallAuditPdfRequest);
 app.get(['/api/chart/ai-concall-audit/pdf/:ticker', '/api/v1/chart/ai-concall-audit/pdf/:ticker'], handleConcallAuditPdfRequest);
+
+// Growth Catalysts (`CTLS`) Report & PDF
+app.post(['/api/chart/growth-catalysts', '/api/v1/chart/growth-catalysts'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const rawTicker = String(body.symbol || '').trim().toUpperCase();
+    const cleanTicker = rawTicker.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '');
+    if (!cleanTicker) {
+      return res.status(400).json({ success: false, error: 'Symbol is required' });
+    }
+    const force = Boolean(body.force);
+    const stock = await findOrFetchStock(cleanTicker).catch(() => null);
+    const dossier = await getChartFundamentalDossier(cleanTicker, {
+      name: stock?.name || null,
+      sector: stock?.sector || null,
+      industry: stock?.industry || null,
+      close: Number(stock?.close || stock?.ltp || 0) || null,
+      marketCapCr: Number(stock?.mkt_cap_cr || stock?.market_cap_cr || 0) || null,
+    }, false);
+    const report = await runGrowthCatalystsReport(cleanTicker, dossier, force);
+    return res.json({ success: true, symbol: cleanTicker, report });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : (err?.status === 401 || err?.status === 403 ? 403 : 500));
+    if (status === 429 || status === 503 || status === 504) {
+      console.info(`[Chart Growth Catalysts] Upstream unavailable (${status}):`, err?.message || err);
+    } else {
+      console.error('[Chart Growth Catalysts] Error:', err?.message || err);
+    }
+    return res.status(status).json({
+      success: false,
+      code: status === 429 ? 'RATE_LIMIT' : (status === 504 ? 'TIMEOUT' : (status === 503 ? 'UNAVAILABLE' : 'ERROR')),
+      error: err?.message || 'Growth Catalysts report failed. Please try again.'
+    });
+  }
+});
+
+async function handleGrowthCatalystsPdfRequest(req: any, res: any) {
+  try {
+    const rawTicker = String(req.params?.ticker || req.body?.symbol || '').trim().toUpperCase();
+    const cleanTicker = rawTicker.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '');
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const bodyReport = req.body?.report && typeof req.body.report === 'object' ? req.body.report : null;
+    const report = getCachedGrowthCatalysts(cleanTicker) || (bodyReport && Array.isArray(bodyReport.catalysts) ? bodyReport : null);
+    if (!report) {
+      return res.status(404).json({ success: false, error: 'No Growth Catalysts report found for this symbol. Generate it first.' });
+    }
+    let dossier = getFastCachedChartDossier(cleanTicker)?.dossier ?? null;
+    if (!dossier) {
+      const stock = await findOrFetchStock(cleanTicker).catch(() => null);
+      dossier = await getChartFundamentalDossier(cleanTicker, {
+        name: stock?.name || null,
+        sector: stock?.sector || null,
+        industry: stock?.industry || null,
+        close: Number(stock?.close || stock?.ltp || 0) || null,
+        marketCapCr: Number(stock?.mkt_cap_cr || stock?.market_cap_cr || 0) || null,
+      }, false).catch(() => null);
+    }
+    const { buffer, filename } = await generateGrowthCatalystsPdfBuffer(cleanTicker, report, dossier);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(buffer);
+  } catch (err: any) {
+    console.error('[Chart Growth Catalysts PDF] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to generate Growth Catalysts PDF' });
+  }
+}
+
+app.post(['/api/chart/growth-catalysts/pdf', '/api/v1/chart/growth-catalysts/pdf'], handleGrowthCatalystsPdfRequest);
+app.get(['/api/chart/growth-catalysts/pdf/:ticker', '/api/v1/chart/growth-catalysts/pdf/:ticker'], handleGrowthCatalystsPdfRequest);
+
+// Guidance & Execution Tracker (`GUID`) Report & PDF
+app.post(['/api/chart/guidance-tracker', '/api/v1/chart/guidance-tracker'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const rawTicker = String(body.symbol || '').trim().toUpperCase();
+    const cleanTicker = rawTicker.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '');
+    if (!cleanTicker) {
+      return res.status(400).json({ success: false, error: 'Symbol is required' });
+    }
+    const force = Boolean(body.force);
+    const stock = await findOrFetchStock(cleanTicker).catch(() => null);
+    const dossier = await getChartFundamentalDossier(cleanTicker, {
+      name: stock?.name || null,
+      sector: stock?.sector || null,
+      industry: stock?.industry || null,
+      close: Number(stock?.close || stock?.ltp || 0) || null,
+      marketCapCr: Number(stock?.mkt_cap_cr || stock?.market_cap_cr || 0) || null,
+    }, false);
+    const report = await runGuidanceTrackerReport(cleanTicker, dossier, force);
+    return res.json({ success: true, symbol: cleanTicker, report });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : (err?.status === 401 || err?.status === 403 ? 403 : 500));
+    if (status === 429 || status === 503 || status === 504) {
+      console.info(`[Chart Guidance Tracker] Upstream unavailable (${status}):`, err?.message || err);
+    } else {
+      console.error('[Chart Guidance Tracker] Error:', err?.message || err);
+    }
+    return res.status(status).json({
+      success: false,
+      code: status === 429 ? 'RATE_LIMIT' : (status === 504 ? 'TIMEOUT' : (status === 503 ? 'UNAVAILABLE' : 'ERROR')),
+      error: err?.message || 'Guidance Tracker report failed. Please try again.'
+    });
+  }
+});
+
+async function handleGuidanceTrackerPdfRequest(req: any, res: any) {
+  try {
+    const rawTicker = String(req.params?.ticker || req.body?.symbol || '').trim().toUpperCase();
+    const cleanTicker = rawTicker.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '');
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const bodyReport = req.body?.report && typeof req.body.report === 'object' ? req.body.report : null;
+    const report = getCachedGuidanceTracker(cleanTicker) || (bodyReport && Array.isArray(bodyReport.items) ? bodyReport : null);
+    if (!report) {
+      return res.status(404).json({ success: false, error: 'No Guidance Tracker report found for this symbol. Generate it first.' });
+    }
+    let dossier = getFastCachedChartDossier(cleanTicker)?.dossier ?? null;
+    if (!dossier) {
+      const stock = await findOrFetchStock(cleanTicker).catch(() => null);
+      dossier = await getChartFundamentalDossier(cleanTicker, {
+        name: stock?.name || null,
+        sector: stock?.sector || null,
+        industry: stock?.industry || null,
+        close: Number(stock?.close || stock?.ltp || 0) || null,
+        marketCapCr: Number(stock?.mkt_cap_cr || stock?.market_cap_cr || 0) || null,
+      }, false).catch(() => null);
+    }
+    const { buffer, filename } = await generateGuidanceTrackerPdfBuffer(cleanTicker, report, dossier);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(buffer);
+  } catch (err: any) {
+    console.error('[Chart Guidance Tracker PDF] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to generate Guidance Tracker PDF' });
+  }
+}
+
+app.post(['/api/chart/guidance-tracker/pdf', '/api/v1/chart/guidance-tracker/pdf'], handleGuidanceTrackerPdfRequest);
+app.get(['/api/chart/guidance-tracker/pdf/:ticker', '/api/v1/chart/guidance-tracker/pdf/:ticker'], handleGuidanceTrackerPdfRequest);
 
 // Watchlist endpoints & Multiple Watchlists Manager
 async function getWatchlistTotalSymbols(watchlistId: string): Promise<number> {

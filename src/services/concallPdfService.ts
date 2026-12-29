@@ -493,3 +493,186 @@ export async function fetchAndExtractConcallPdfs(
     totalPagesSelected,
   };
 }
+
+export interface FullTranscriptChunk {
+  index: number;
+  pageStart: number;
+  pageEnd: number;
+  charCount: number;
+  text: string;
+}
+
+export interface FullTranscriptResult {
+  source: ConcallPdfSourceMeta | null;
+  pages: PdfPageEntry[];
+  chunks: FullTranscriptChunk[];
+  companionSource: ConcallPdfSourceMeta | null;
+  companionText: string;
+  totalChars: number;
+}
+
+export function chunkTranscriptPages(
+  pages: PdfPageEntry[],
+  targetChunkChars = 22_000,
+  maxChunks = 6
+): FullTranscriptChunk[] {
+  if (!pages.length) return [];
+  const safeTarget = Math.max(8_000, targetChunkChars);
+  const totalChars = pages.reduce((s, p) => s + p.text.length + 14, 0);
+
+  // Compute balanced chunk target if full transcript exceeds maxChunks * targetChunkChars
+  const effectiveTarget = totalChars > safeTarget * maxChunks
+    ? Math.ceil(totalChars / maxChunks)
+    : safeTarget;
+
+  const chunks: FullTranscriptChunk[] = [];
+  let bucket: PdfPageEntry[] = [];
+  let bucketChars = 0;
+
+  const flush = () => {
+    if (!bucket.length) return;
+    const text = bucket.map(p => `[Page ${p.pageNumber}]\n${p.text}`).join('\n\n');
+    chunks.push({
+      index: chunks.length + 1,
+      pageStart: bucket[0].pageNumber,
+      pageEnd: bucket[bucket.length - 1].pageNumber,
+      charCount: text.length,
+      text,
+    });
+    bucket = [];
+    bucketChars = 0;
+  };
+
+  for (const p of pages) {
+    const cost = p.text.length + 14;
+    if (bucket.length > 0 && bucketChars + cost > effectiveTarget && chunks.length < maxChunks - 1) {
+      flush();
+    }
+    bucket.push(p);
+    bucketChars += cost;
+  }
+  flush();
+
+  return chunks;
+}
+
+/**
+ * Fetches the ENTIRE latest earnings-call transcript (every meaningful page, no signal-dropping)
+ * plus optionally one concise companion presentation/filing summary for cross-verification.
+ */
+export async function fetchFullConcallTranscript(
+  candidates: ConcallPdfCandidate[],
+  options?: {
+    maxTotalChars?: number;
+    chunkChars?: number;
+    maxChunks?: number;
+    overallDeadlineMs?: number;
+    includeCompanion?: boolean;
+  }
+): Promise<FullTranscriptResult> {
+  const maxTotalChars = Math.max(20_000, options?.maxTotalChars ?? 180_000);
+  const chunkChars = Math.max(10_000, options?.chunkChars ?? 22_000);
+  const maxChunks = Math.max(1, Math.min(8, options?.maxChunks ?? 6));
+  const includeCompanion = options?.includeCompanion ?? true;
+  const deadlineTs = Date.now() + Math.max(8_000, options?.overallDeadlineMs ?? 26_000);
+
+  const seen = new Set<string>();
+  const ordered = candidates
+    .filter(c => {
+      const u = String(c?.url || '').trim();
+      if (!u || seen.has(u)) return false;
+      if (!/^https?:\/\//i.test(u)) return false;
+      if (/youtube\.com|youtu\.be|vimeo\.com|\.mp3($|\?)|\.mp4($|\?)|audio/i.test(u)) return false;
+      seen.add(u);
+      return true;
+    })
+    .slice(0, 6);
+
+  // Strictly pick the highest-priority primary transcript first so two quarters never mix labels
+  const primaryOrdered = [
+    ...ordered.filter(c => c.kind === 'transcript'),
+    ...ordered.filter(c => c.kind === 'presentation'),
+    ...ordered.filter(c => c.kind === 'filing'),
+  ];
+
+  let primarySource: ConcallPdfSourceMeta | null = null;
+  let primaryPages: PdfPageEntry[] = [];
+  let totalChars = 0;
+  let primaryUrl = '';
+
+  for (const cand of primaryOrdered) {
+    if (Date.now() >= deadlineTs - 1_500) break;
+    const parsed = await parsePdfPages(cand.url, deadlineTs);
+    if (!parsed || !parsed.pages.length) continue;
+
+    // Keep all pages chronologically up to maxTotalChars (covers full 30-50 page transcripts)
+    const kept: PdfPageEntry[] = [];
+    let used = 0;
+    for (const p of parsed.pages) {
+      const cost = p.text.length + 14;
+      if (used + cost > maxTotalChars) {
+        const rem = maxTotalChars - used;
+        if (rem > 200) {
+          kept.push({ pageNumber: p.pageNumber, text: p.text.slice(0, rem - 40) + ' …' });
+          used += rem;
+        }
+        break;
+      }
+      kept.push(p);
+      used += cost;
+    }
+
+    if (!kept.length) continue;
+    primaryUrl = cand.url;
+    primaryPages = kept;
+    totalChars = used;
+    primarySource = {
+      label: cand.label || (cand.kind === 'transcript' ? 'Concall Transcript' : 'Investor Filing'),
+      quarter: cand.quarter || 'Recent',
+      url: cand.url,
+      kind: cand.kind,
+      pageCount: parsed.pageCount,
+      pagesSelected: kept.length,
+      charCount: used,
+    };
+    break;
+  }
+
+  let companionSource: ConcallPdfSourceMeta | null = null;
+  let companionText = '';
+
+  if (includeCompanion && primarySource && Date.now() < deadlineTs - 3_500) {
+    // Only pull an investor presentation or filing (NOT a second older quarter transcript) to prevent quarter confusion
+    const companionCand = ordered.find(c => c.url !== primaryUrl && c.kind !== 'transcript');
+    if (companionCand) {
+      const parsedComp = await parsePdfPages(companionCand.url, deadlineTs);
+      if (parsedComp && parsedComp.pages.length) {
+        const { selected, charCount } = selectHighSignalPages(parsedComp.pages, 16_000);
+        if (selected.length) {
+          companionSource = {
+            label: companionCand.label || (companionCand.kind === 'presentation' ? 'Investor Presentation' : 'Exchange Filing PDF'),
+            quarter: companionCand.quarter || primarySource.quarter,
+            url: companionCand.url,
+            kind: companionCand.kind,
+            pageCount: parsedComp.pageCount,
+            pagesSelected: selected.length,
+            charCount,
+          };
+          companionText = selected.map(p => `[Page ${p.pageNumber}]\n${p.text}`).join('\n\n');
+        }
+      }
+    }
+  }
+
+  const chunks = chunkTranscriptPages(primaryPages, chunkChars, maxChunks);
+
+  return {
+    source: primarySource,
+    pages: primaryPages,
+    chunks,
+    companionSource,
+    companionText,
+    totalChars,
+  };
+}
+

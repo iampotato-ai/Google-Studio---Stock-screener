@@ -17,6 +17,7 @@ import {
   getEnrichedProfilesMap,
   getEnrichedProfileCount,
 } from './productFinderEnrichmentService.js';
+import { isThemeRadarNonEquity } from './themeRadarService.js';
 
 export interface WarmupSourceBreakdown {
   ep: number;
@@ -135,10 +136,16 @@ function buildWarmupCandidates(
   const now = Date.now();
   const bySymbol = new Map<string, CandidateItem>();
   const uniMap = new Map<string, any>();
+  const nonEquitySyms = new Set<string>();
 
   for (const s of Array.isArray(universe) ? universe : []) {
     const sym = normSym(s?.clean_ticker || s?.ticker || s?.symbol);
-    if (sym) uniMap.set(sym, s);
+    if (!sym) continue;
+    if (isThemeRadarNonEquity(s, sym)) {
+      nonEquitySyms.add(sym);
+      continue;
+    }
+    uniMap.set(sym, s);
   }
 
   const upsert = (
@@ -149,8 +156,9 @@ function buildWarmupCandidates(
     extra?: { name?: string; sector?: string; industry?: string }
   ) => {
     const sym = normSym(rawSym);
-    if (!sym || sym.length < 2) return;
+    if (!sym || sym.length < 2 || nonEquitySyms.has(sym)) return;
     const u = uniMap.get(sym);
+    if (isThemeRadarNonEquity(u || { symbol: sym, name: extra?.name }, sym)) return;
     const existing = bySymbol.get(sym);
     if (existing && existing.priority <= priority && existing.score >= score) return;
     bySymbol.set(sym, {
@@ -229,6 +237,7 @@ function buildWarmupCandidates(
   // 5. High-RS momentum leaders across active universe (Tier 4)
   const momentumPool = (Array.isArray(universe) ? universe : [])
     .filter((s: any) => {
+      if (isThemeRadarNonEquity(s)) return false;
       const mcap = Number(s?.mkt_cap_cr || 0);
       const close = Number(s?.close || 0);
       return close >= 20 && (mcap === 0 || mcap >= 250);
@@ -253,6 +262,7 @@ function buildWarmupCandidates(
   // 6. Broad liquid NSE active universe (>= ₹500 Cr market cap, ranked by turnover / mcap) (Tier 5)
   const liquidPool = (Array.isArray(universe) ? universe : [])
     .filter((s: any) => {
+      if (isThemeRadarNonEquity(s)) return false;
       const mcap = Number(s?.mkt_cap_cr || 0);
       const close = Number(s?.close || 0);
       return close >= 20 && mcap >= 500;
