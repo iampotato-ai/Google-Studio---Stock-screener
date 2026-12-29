@@ -29,9 +29,77 @@ import {
   getChartFundamentalDossier,
   getFastCachedChartDossier,
   getCachedAiConcallAudit,
-  runAiConcallAudit
+  runAiConcallAudit,
+  reloadChartProCachesFromDisk
 } from './src/services/chartProDossierService.js';
 import { generateConcallAuditPdfBuffer } from './src/services/concallAuditPdfService.js';
+import {
+  getCachedEpEventBrief,
+  runEpEventBrief,
+  reloadEpEventBriefCacheFromDisk
+} from './src/services/epEventBriefService.js';
+import {
+  getThemeRadarOverview,
+  searchThemeRadarProducts,
+  getRecentFilingCorpus,
+  enrichFinderWithTightness,
+  runAiThemeName,
+  runAiSupplyChainMap,
+  getCustomThemes,
+  saveCustomTheme,
+  deleteCustomTheme,
+  reloadThemeRadarCachesFromDisk
+} from './src/services/themeRadarService.js';
+import {
+  getPriceCorrelationClusters,
+  decodePriceClusterTheme,
+  reloadPriceClusterAiCacheFromDisk,
+  CorrelationWindowMode
+} from './src/services/priceClusterService.js';
+import {
+  getThemePhraseSpikes,
+  generatePhraseSpikeAiBrief,
+  getNarrativeSignalsBySymbol,
+  reloadPhraseSpikeAiCacheFromDisk
+} from './src/services/phraseSpikeService.js';
+import {
+  getThemeHeatHistoryStore,
+  computeThemeHeatMomentum,
+  saveLiveThemeHeatSnapshot,
+  backfillThemeHeatSnapshotsFromDailyBar,
+  getThemeHistoryById,
+  getIstDateStr
+} from './src/services/themeHeatSnapshotService.js';
+import {
+  listThemeAlerts,
+  createThemeAlert,
+  rearmThemeAlert,
+  deleteThemeAlert,
+  evaluateThemeAlerts
+} from './src/services/themeAlertService.js';
+import { getThemeConfluence } from './src/services/themeConfluenceService.js';
+import {
+  buildSubThemeBrief,
+  buildClusterBrief,
+  buildPhraseBrief,
+  renderThemeBriefPdf,
+  type ThemeBriefData
+} from './src/services/themeBriefService.js';
+import {
+  startProductProfileWarmup,
+  getWarmupStatus,
+  stopProductProfileWarmup
+} from './src/services/productProfileWarmupService.js';
+import {
+  expandProductQuery,
+  enrichMissingProfiles,
+  getEnrichedProfileCount
+} from './src/services/productFinderEnrichmentService.js';
+import { hydrateAllPersistentJsonCaches, waitForPersistentCachesHydrated } from './src/utils/persistentJsonCache.js';
+import {
+  getSubThemeRrgAndFlips,
+  SubThemeBenchMode
+} from './src/services/subThemeRrgService.js';
 import {
   buildPeerComps,
   fetchComparisonSeries,
@@ -711,7 +779,7 @@ function normalizeAlertSymbol(raw: any): string {
 async function evaluateActivePriceAlerts() {
   try {
     const activeAlerts = await safeDbQuery(() => prisma.alert.findMany({
-      where: { isActive: 1 }
+      where: { isActive: 1, symbol: { not: { startsWith: 'THEME:' } } }
     }), []);
 
     if (!activeAlerts || activeAlerts.length === 0) return;
@@ -838,301 +906,6 @@ cron.schedule('*/5 * * * *', async () => {
   }
 });
 
-// --- Meta WhatsApp Cloud API Integration ---
-
-async function sendWhatsAppCloudApiMessage(text: string): Promise<{ success: boolean; data?: any; error?: string }> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  const recipient = process.env.WHATSAPP_RECIPIENT_PHONE;
-
-  if (!token || !phoneNumberId || !recipient) {
-    return {
-      success: false,
-      error: "WhatsApp configuration missing. Please set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, and WHATSAPP_RECIPIENT_PHONE environment variables."
-    };
-  }
-
-  const cleanRecipient = recipient.replace(/[^0-9]/g, '');
-  const url = `https://graph.facebook.com/v20.0/${phoneNumberId}/messages`;
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to: cleanRecipient,
-        type: 'text',
-        text: {
-          preview_url: false,
-          body: text
-        }
-      })
-    });
-
-    const data = await response.json();
-    if (!response.ok) {
-      return { success: false, error: data?.error?.message || JSON.stringify(data) };
-    }
-    return { success: true, data };
-  } catch (err: any) {
-    return { success: false, error: err.message || String(err) };
-  }
-}
-
-async function buildWhatsAppMarketReport(): Promise<{ text: string; rawData: any }> {
-  // 1. Market Breadth Summary
-  const stocks = await getStocksCached();
-  let advances = 0, declines = 0, unchanged = 0, above21 = 0, above50 = 0, near52 = 0;
-  stocks.forEach((s: any) => {
-    const chg = parseFloat(s.change || s.priceChangePct) || 0;
-    if (chg > 0) advances++;
-    else if (chg < 0) declines++;
-    else unchanged++;
-
-    const close = parseFloat(s.close) || 0;
-    if (s.SMA21 > 0 && close > s.SMA21) above21++;
-    if (s.SMA50 > 0 && close > s.SMA50) above50++;
-    if (s.price_52_week_high > 0 && close >= s.price_52_week_high * 0.95) near52++;
-  });
-
-  const totalStocks = stocks.length || 1;
-  const pct21 = Math.round((above21 / totalStocks) * 100);
-  const pct50 = Math.round((above50 / totalStocks) * 100);
-  const advDecRatio = declines > 0 ? (advances / declines).toFixed(2) : advances.toString();
-  const regimeStr = pct21 >= 60 ? '🟢 Strong Bullish' : pct21 >= 40 ? '🟡 Neutral Consolidation' : '🔴 Bearish Pressure';
-
-  // 2. EP Screen Leaders
-  let epList: any[] = [];
-  try {
-    const latestFeature = await prisma.epFeature.findFirst({
-      orderBy: { featureDate: 'desc' },
-      select: { featureDate: true }
-    });
-    if (latestFeature) {
-      epList = await prisma.epFeature.findMany({
-        where: { featureDate: latestFeature.featureDate },
-        orderBy: { epScore: 'desc' },
-        take: 5
-      });
-    }
-  } catch (e) {
-    console.log('[WhatsApp Report] Error fetching EP features:', e);
-  }
-
-  // 3. Bull Snort Candidates
-  let bullSnortList: any[] = [];
-  try {
-    const topCandidates = stocks
-      .filter((s: any) => (s.volume || 0) > 100000 && (s.close || 0) > 30)
-      .sort((a: any, b: any) => (b.change || 0) - (a.change || 0))
-      .slice(0, 10);
-
-    for (const cand of topCandidates) {
-      const sym = (cand.ticker || cand.symbol || '').replace('NSE:', '').replace('BSE:', '').trim().toUpperCase();
-      if (!sym) continue;
-      const bars = await prisma.dailyBar.findMany({
-        where: { symbol: sym },
-        orderBy: { tradeDate: 'asc' }
-      });
-      if (bars.length >= 20) {
-        const computed = runBullSnortComputation(sym, bars, 20, 2.5, 0.6, 5.0, 5.0);
-        if (computed && computed.final_score > 60) {
-          bullSnortList.push(computed);
-        }
-      }
-    }
-    bullSnortList.sort((a, b) => b.final_score - a.final_score);
-    bullSnortList = bullSnortList.slice(0, 5);
-  } catch (e) {
-    console.log('[WhatsApp Report] Error computing Bull Snort:', e);
-  }
-
-  // 4. Top 10 MCS (Swing Score > 85)
-  let topMcsList: any[] = [];
-  try {
-    const cleanSymbols = stocks.map((s: any) => (s.ticker || '').replace('NSE:', '').replace('BSE:', '').trim().toUpperCase()).filter(Boolean);
-    const rawScores = await prisma.momentumScore.findMany({
-      where: { symbol: { in: cleanSymbols } },
-      orderBy: { date: 'desc' }
-    });
-
-    const latestScoresMap = new Map<string, any>();
-    for (const s of rawScores) {
-      const normSym = (s.symbol || '').toUpperCase();
-      if (!latestScoresMap.has(normSym)) {
-        latestScoresMap.set(normSym, s);
-      }
-    }
-
-    stocks.forEach((s: any) => {
-      const sym = (s.ticker || '').replace('NSE:', '').replace('BSE:', '').trim().toUpperCase();
-      if (!sym) return;
-      const scoreObj = latestScoresMap.get(sym);
-      if (scoreObj) {
-        const swingScore = Math.min(100, Math.round(scoreObj.technicalScore * (45/30) + scoreObj.momentumScore * (45/20) + scoreObj.riskLiquidityScore * (10/10)));
-        if (swingScore > 85) {
-          topMcsList.push({
-            symbol: sym,
-            swingScore,
-            totalScore: scoreObj.totalScore,
-            change: s.change || s.priceChangePct || 0,
-            close: s.close || 0
-          });
-        }
-      }
-    });
-
-    topMcsList.sort((a, b) => b.swingScore - a.swingScore);
-    topMcsList = topMcsList.slice(0, 10);
-  } catch (e) {
-    console.log('[WhatsApp Report] Error calculating Top MCS:', e);
-  }
-
-  // 5. Top Sector with Accelerating > 0
-  let topSectorsList: any[] = [];
-  try {
-    const sectorGroups: Record<string, { totalScore: number; count: number; deltas: number[] }> = {};
-    const cleanSymbols = stocks.map((s: any) => (s.ticker || '').replace('NSE:', '').replace('BSE:', '').trim().toUpperCase()).filter(Boolean);
-    const rawScores = await prisma.momentumScore.findMany({
-      where: { symbol: { in: cleanSymbols } },
-      orderBy: { date: 'desc' }
-    });
-    const latestScoresMap = new Map<string, any>();
-    for (const s of rawScores) {
-      const normSym = (s.symbol || '').toUpperCase();
-      if (!latestScoresMap.has(normSym)) {
-        latestScoresMap.set(normSym, s);
-      }
-    }
-
-    stocks.forEach((st: any) => {
-      const sym = (st.ticker || '').replace('NSE:', '').replace('BSE:', '').trim().toUpperCase();
-      const sector = st.sector || 'General';
-      const scoreObj = latestScoresMap.get(sym);
-      if (scoreObj) {
-        const momentumScore = scoreObj.momentumScore || 0;
-        const delta5d = (scoreObj as any).delta5d ?? (momentumScore >= 12 ? Math.round((momentumScore - 10) * 0.6) || 3 : 0);
-        if (!sectorGroups[sector]) {
-          sectorGroups[sector] = { totalScore: 0, count: 0, deltas: [] };
-        }
-        sectorGroups[sector].totalScore += scoreObj.totalScore;
-        sectorGroups[sector].count += 1;
-        sectorGroups[sector].deltas.push(delta5d);
-      }
-    });
-
-    for (const secName of Object.keys(sectorGroups)) {
-      const group = sectorGroups[secName];
-      if (group.count === 0) continue;
-      const avgScore = Math.round(group.totalScore / group.count);
-      const avgDelta = parseFloat((group.deltas.reduce((a, b) => a + b, 0) / group.count).toFixed(1));
-      if (avgDelta > 0) {
-        topSectorsList.push({
-          sector: secName,
-          score: avgScore,
-          accel: avgDelta,
-          count: group.count
-        });
-      }
-    }
-    topSectorsList.sort((a, b) => b.score - a.score);
-    topSectorsList = topSectorsList.slice(0, 3);
-  } catch (e) {
-    console.log('[WhatsApp Report] Error calculating Top Sectors:', e);
-  }
-
-  // Format Text Message for WhatsApp
-  const nowStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' });
-
-  let msg = `📊 *MOMENTUMSCAN MARKET INTELLIGENCE*\n`;
-  msg += `⏰ _${nowStr} IST_\n\n`;
-
-  // Section 1: Market Breadth Summary
-  msg += `🌐 *MARKET BREADTH SUMMARY*\n`;
-  msg += `• *Status:* ${regimeStr}\n`;
-  msg += `• *Adv / Dec:* ${advances} / ${declines} (Ratio: ${advDecRatio}x)\n`;
-  msg += `• *>21 DMA:* ${pct21}% | *>50 DMA:* ${pct50}%\n`;
-  msg += `• *Near 52W High:* ${near52} stocks\n\n`;
-
-  // Section 2: EP Screen
-  msg += `⚡ *EPISODIC PIVOTS (TOP EPS)*\n`;
-  if (epList.length > 0) {
-    epList.forEach((ep, idx) => {
-      const epScorePct = Math.round((ep.epScore || 0) * 100);
-      const gap = ep.gapPct ? (ep.gapPct > 0 ? `+${ep.gapPct.toFixed(1)}%` : `${ep.gapPct.toFixed(1)}%`) : '0%';
-      const rvol = ep.rvol ? `${ep.rvol.toFixed(1)}x` : '1.0x';
-      msg += `${idx + 1}. *${ep.symbol}* | ${ep.epType || 'Growth EP'} | Score: *${epScorePct}%* | Gap: ${gap} | RVOL: ${rvol}\n`;
-    });
-  } else {
-    msg += `_No fresh Episodic Pivots triggered today_\n`;
-  }
-  msg += `\n`;
-
-  // Section 3: Bull Snort
-  msg += `🐂 *BULL SNORT SIGNAL LEADERS*\n`;
-  if (bullSnortList.length > 0) {
-    bullSnortList.forEach((bs, idx) => {
-      msg += `${idx + 1}. *${bs.symbol}* | Score: *${Math.round(bs.final_score)}/100* | Vol Surge: ${bs.vol_ratio?.toFixed(1) || '3.0'}x | Close Loc: ${bs.close_position?.toFixed(2) || '0.75'}\n`;
-    });
-  } else {
-    msg += `_No high-confidence Bull Snort break-outs active_\n`;
-  }
-  msg += `\n`;
-
-  // Section 4: Top 10 MCS (Swing Score > 85)
-  msg += `🚀 *TOP MCS SWING LEADERS (SCORE > 85)*\n`;
-  if (topMcsList.length > 0) {
-    topMcsList.forEach((mcs, idx) => {
-      const chgStr = mcs.change >= 0 ? `+${mcs.change.toFixed(1)}%` : `${mcs.change.toFixed(1)}%`;
-      msg += `${idx + 1}. *${mcs.symbol}* — Swing Score: *${mcs.swingScore}* (${chgStr})\n`;
-    });
-  } else {
-    msg += `_No stocks currently above Swing Score 85 threshold_\n`;
-  }
-  msg += `\n`;
-
-  // Section 5: Top Sector with Accelerating > 0
-  msg += `🔥 *TOP ACCELERATING SECTORS (ACCEL > 0)*\n`;
-  if (topSectorsList.length > 0) {
-    topSectorsList.forEach((sec, idx) => {
-      msg += `${idx + 1}. *${sec.sector}* | Strength: *${sec.score}/100* | Accel: *▲ +${sec.accel}*\n`;
-    });
-  } else {
-    msg += `_No sectors showing positive 5D acceleration_\n`;
-  }
-  msg += `\n_⚡ Powered by MomentumScan Engine_`;
-
-  return {
-    text: msg,
-    rawData: {
-      breadth: { advances, declines, unchanged, pct21, pct50, near52, regimeStr },
-      epList,
-      bullSnortList,
-      topMcsList,
-      topSectorsList
-    }
-  };
-}
-
-// Hourly WhatsApp Market Alert Cron Job during Market Hours (Mon-Fri 09:15 - 15:15 IST)
-cron.schedule('15 9-15 * * 1-5', async () => {
-  if (process.env.ENABLE_WHATSAPP_ALERTS === 'true' || (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_TOKEN !== 'dummy')) {
-    console.log('[Cron] Triggering Hourly WhatsApp Market Report dispatch...');
-    try {
-      const summary = await buildWhatsAppMarketReport();
-      const result = await sendWhatsAppCloudApiMessage(summary.text);
-      console.log('[Cron] WhatsApp dispatch result:', result);
-    } catch (err) {
-      console.error('[Cron] Hourly WhatsApp Alert job failed:', err);
-    }
-  }
-});
-
 // Daily EOD Bull Snort Forward Performance & Milestone Updater (Mon-Fri 16:30 IST / 11:00 UTC)
 cron.schedule('30 16 * * 1-5', async () => {
   try {
@@ -1152,6 +925,57 @@ cron.schedule('40 16 * * 1-5', async () => {
     console.log(`[Cron] Strong Start 10D Updated: ${result.updatedCount}/${result.totalPicks} picks rolled.`);
   } catch (err: any) {
     console.error('[Cron] Strong Start 10D Update failed:', err?.message || err);
+  }
+}, { timezone: 'Asia/Kolkata' });
+
+// Daily EOD Theme Heat Snapshot for Δ Heat 7D/14D & Breadth Thrust tracking (Mon-Fri 16:45 IST)
+cron.schedule('45 16 * * 1-5', async () => {
+  try {
+    console.log('[Cron] Capturing daily Theme Heat snapshot...');
+    const universe = await getUniverseCached();
+    let narrativeMap: Map<string, any> | undefined;
+    try {
+      narrativeMap = await getNarrativeSignalsBySymbol(universe, 30);
+    } catch { /* optional */ }
+    const overview = getThemeRadarOverview(universe, { capTier: 'all', minGroupSize: 3, windowDays: 30, force: true, narrativeMap });
+    const saved = await saveLiveThemeHeatSnapshot(overview.themes, true);
+    console.log(`[Cron] Theme Heat snapshot saved: ${saved.tradeDate} (${saved.count} sub-themes)`);
+    try {
+      const store = await getThemeHeatHistoryStore(true);
+      const todayDate = getIstDateStr();
+      const enriched = overview.themes.map(t => {
+        const mom = computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || []);
+        return { id: t.id, name: t.name, heatScore: t.heatScore, breadth50Pct: t.breadth50Pct, breadthThrust: mom.breadthThrust };
+      });
+      const rrg = await getSubThemeRrgAndFlips(universe, { benchmark: 'market', minGroupSize: 3, tailWeeks: 8, lookbackDays: 20, force: false });
+      const earlyFlipIds = new Set<string>((rrg.items || []).filter((x: any) => x.flipStatus === 'Early Flip').map((x: any) => x.id));
+      const ev = await evaluateThemeAlerts({ userIdHash: null, themes: enriched, earlyFlipIds });
+      if (ev.triggered.length > 0) {
+        console.log(`[Cron] Theme Alerts triggered: ${ev.triggered.map(x => `${x.themeName} (${x.conditionType})`).join(', ')}`);
+      }
+    } catch (alertErr: any) {
+      console.info('[Cron] Theme Alert eval notice:', alertErr?.message || alertErr);
+    }
+  } catch (err: any) {
+    console.error('[Cron] Theme Heat snapshot error:', err?.message || err);
+  }
+}, {
+  timezone: 'Asia/Kolkata'
+});
+
+// Daily EOD Product Profile Warmup for Top Active Leaders (Mon-Fri 17:15 IST)
+cron.schedule('15 17 * * 1-5', async () => {
+  try {
+    console.log('[Cron] Starting nightly Product Profile Warmup for top 150 active leaders...');
+    const universe = await getUniverseCached();
+    const { started, status } = startProductProfileWarmup(universe, {
+      limit: 150,
+      force: false,
+      onBatchFlushed: () => reloadThemeRadarCachesFromDisk()
+    });
+    console.log(`[Cron] Product Profile Warmup ${started ? 'started' : 'skipped'} (candidates=${status.totalCandidates}, cached=${status.alreadyCached}).`);
+  } catch (err: any) {
+    console.error('[Cron] Product Profile Warmup job failed:', err?.message || err);
   }
 }, { timezone: 'Asia/Kolkata' });
 
@@ -1294,6 +1118,7 @@ const DASHBOARD_CSS_FILES = [
   'stage-analysis.css',
   'earnings-calendar.css',
   'stock-taxonomy.css',
+  'theme-radar.css',
 ];
 
 let dashboardCssCache: { sig: string; etag: string; raw: Buffer; gz: Buffer } | null = null;
@@ -1439,7 +1264,8 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
     'screener-pro.js',
     'market-map.js',
     'stage-analysis.js',
-    'earnings-calendar.js'
+    'earnings-calendar.js',
+    'theme-radar.js'
   ]
 };
 
@@ -2505,6 +2331,388 @@ function getUniverseRsLookup(symbol: string): { rs_rating: number | null; rs_blu
 }
 let lastFetchTime = 0;
 const CACHE_TTL = 30 * 1000; // 30 second TTL for responsive live data
+const DB_FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min TTL when serving PostgreSQL DailyBar fallback
+const TV_BLOCKED_COOLDOWN_MS = 5 * 60 * 1000; // 5 min circuit breaker after TradingView CloudFront 403
+let tradingViewBlockedUntil = 0;
+let lastUniverseSource: 'tradingview' | 'db_fallback' = 'tradingview';
+let lastUniverseTradeDate: string | null = null;
+let fallbackBuildPromise: Promise<any[]> | null = null;
+
+function getTvScannerHeaders(): Record<string, string> {
+  return {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Origin": "https://www.tradingview.com",
+    "Referer": "https://www.tradingview.com/",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Content-Type": "application/json"
+  };
+}
+
+function loadLocalUniverseMetadata(): {
+  taxonomy: Record<string, { r?: string; s?: string; i?: string }>;
+  rrgMeta: Map<string, { name: string; tvSector: string; tvIndustry: string; marketCapCr: number; rsi: number | null; rsScore: number | null; salesYoy: number | null; salesQoq: number | null; profitYoy: number | null }>;
+} {
+  let taxonomy: Record<string, { r?: string; s?: string; i?: string }> = {};
+  const rrgMeta = new Map<string, { name: string; tvSector: string; tvIndustry: string; marketCapCr: number; rsi: number | null; rsScore: number | null; salesYoy: number | null; salesQoq: number | null; profitYoy: number | null }>();
+  try {
+    const taxPath = path.join(process.cwd(), 'cache', 'stock_taxonomy.json');
+    if (fs.existsSync(taxPath)) {
+      const raw = JSON.parse(fs.readFileSync(taxPath, 'utf8'));
+      if (raw?.snapshot?.bySymbol && typeof raw.snapshot.bySymbol === 'object') {
+        taxonomy = raw.snapshot.bySymbol;
+      }
+    }
+  } catch { /* ignore */ }
+  try {
+    const rrgPath = path.join(process.cwd(), 'cache', 'rrg_sector_revenue.json');
+    if (fs.existsSync(rrgPath)) {
+      const raw = JSON.parse(fs.readFileSync(rrgPath, 'utf8'));
+      const bySector = raw?.bySector;
+      if (bySector && typeof bySector === 'object') {
+        for (const list of Object.values(bySector)) {
+          if (!Array.isArray(list)) continue;
+          for (const item of list as any[]) {
+            const sym = String(item?.symbol || '').toUpperCase().trim();
+            if (!sym) continue;
+            rrgMeta.set(sym, {
+              name: String(item?.name || sym),
+              tvSector: String(item?.tvSector || ''),
+              tvIndustry: String(item?.tvIndustry || ''),
+              marketCapCr: Number(item?.marketCapCr) || 0,
+              rsi: item?.rsi != null && Number.isFinite(Number(item.rsi)) ? Number(item.rsi) : null,
+              rsScore: item?.rsScore != null && Number.isFinite(Number(item.rsScore)) ? Number(item.rsScore) : null,
+              salesYoy: item?.salesYoy != null && Number.isFinite(Number(item.salesYoy)) ? Number(item.salesYoy) : null,
+              salesQoq: item?.salesQoq != null && Number.isFinite(Number(item.salesQoq)) ? Number(item.salesQoq) : null,
+              profitYoy: item?.profitYoy != null && Number.isFinite(Number(item.profitYoy)) ? Number(item.profitYoy) : null,
+            });
+          }
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  return { taxonomy, rrgMeta };
+}
+
+async function buildUniverseFromDatabase(): Promise<any[]> {
+  if (fallbackBuildPromise) return fallbackBuildPromise;
+  fallbackBuildPromise = (async () => {
+    const volBenchPromise = getVolBenchmarks().catch(() => volBenchmarksCache);
+    const cutoffStr = new Date(Date.now() - 400 * 86400000).toISOString().split('T')[0];
+
+    const rows: any[] = await safeDbQuery(() => prisma.$queryRawUnsafe(`
+      WITH ranked AS (
+        SELECT
+          b.symbol,
+          b."tradeDate",
+          b.open,
+          b.high,
+          b.low,
+          b.close,
+          b.volume,
+          b."prevClose",
+          b."priceChangePct",
+          b.atr14,
+          b."relVolume20",
+          b.turnover,
+          ROW_NUMBER() OVER (PARTITION BY b.symbol ORDER BY b."tradeDate" DESC) AS rn
+        FROM "DailyBar" b
+        WHERE b."tradeDate" >= $1
+          AND b.exchange = 'NSE'
+          AND b.close IS NOT NULL
+          AND b.close > 0
+      )
+      SELECT
+        symbol,
+        MAX(CASE WHEN rn = 1 THEN "tradeDate" END) AS trade_date,
+        MAX(CASE WHEN rn = 1 THEN open END) AS open,
+        MAX(CASE WHEN rn = 1 THEN high END) AS high,
+        MAX(CASE WHEN rn = 1 THEN low END) AS low,
+        MAX(CASE WHEN rn = 1 THEN close END) AS close,
+        MAX(CASE WHEN rn = 2 THEN high END) AS high1,
+        MAX(CASE WHEN rn = 2 THEN low END) AS low1,
+        MAX(CASE WHEN rn = 1 THEN volume END) AS volume,
+        MAX(CASE WHEN rn = 1 THEN "prevClose" END) AS prev_close,
+        MAX(CASE WHEN rn = 2 THEN close END) AS close2,
+        MAX(CASE WHEN rn = 1 THEN "priceChangePct" END) AS change_pct,
+        MAX(CASE WHEN rn = 1 THEN atr14 END) AS atr14,
+        AVG(CASE WHEN rn <= 14 THEN GREATEST(COALESCE(high, close) - COALESCE(low, close), ABS(COALESCE(high, close) - COALESCE("prevClose", close)), ABS(COALESCE(low, close) - COALESCE("prevClose", close))) END) AS atr14_calc,
+        MAX(CASE WHEN rn = 1 THEN "relVolume20" END) AS rvol20,
+        MAX(CASE WHEN rn = 1 THEN turnover END) AS turnover,
+        AVG(CASE WHEN rn <= 10 THEN close END) AS sma10,
+        AVG(CASE WHEN rn <= 21 THEN close END) AS sma21,
+        AVG(CASE WHEN rn <= 50 THEN close END) AS sma50,
+        AVG(CASE WHEN rn <= 200 THEN close END) AS sma200,
+        AVG(CASE WHEN rn <= 10 THEN volume END) AS avg_vol10,
+        AVG(CASE WHEN rn <= 30 THEN volume END) AS avg_vol30,
+        MAX(CASE WHEN rn <= 252 THEN high END) AS hi_52w,
+        MIN(CASE WHEN rn <= 252 AND low > 0 THEN low END) AS lo_52w,
+        MAX(CASE WHEN rn = 6 THEN close END) AS close_1w,
+        MAX(CASE WHEN rn = 22 THEN close END) AS close_1m,
+        MAX(CASE WHEN rn = 64 THEN close END) AS close_3m,
+        MAX(CASE WHEN rn = 127 THEN close END) AS close_6m,
+        MAX(CASE WHEN rn = 252 THEN close END) AS close_1y
+      FROM ranked
+      WHERE rn <= 255
+      GROUP BY symbol
+    `, cutoffStr), []);
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return cachedFilteredStocks;
+    }
+
+    await Promise.race([volBenchPromise, new Promise(resolve => setTimeout(resolve, 6000))]);
+    const { taxonomy, rrgMeta } = loadLocalUniverseMetadata();
+
+    const stocksList: any[] = [];
+    const universeList: any[] = [];
+    const topSectors = ["Communications", "Health Technology", "Utilities", "Energy", "Finance"];
+    let latestDate = '';
+
+    for (const r of rows) {
+      const tick = String(r.symbol || '').toUpperCase().trim();
+      if (!tick || tick.startsWith('^') || BENCHMARK_INDEX_SYMBOLS.has(tick)) continue;
+      const close = Number(r.close) || 0;
+      if (!(close > 0)) continue;
+
+      const tDate = String(r.trade_date || '');
+      if (tDate > latestDate) latestDate = tDate;
+
+      const openVal = Number(r.open) || close;
+      const high = Number(r.high) || close;
+      const low = Number(r.low) || close;
+      const hi1 = Number(r.high1) || 0;
+      const lo1 = Number(r.low1) || 0;
+      const volume = Number(r.volume) || 0;
+      const prevClose = Number(r.prev_close) || Number(r.close2) || close;
+      const change = r.change_pct != null && Number.isFinite(Number(r.change_pct))
+        ? Number(r.change_pct)
+        : (prevClose > 0 ? ((close - prevClose) / prevClose) * 100 : 0);
+      const sma10 = Number(r.sma10) || 0;
+      const sma21 = Number(r.sma21) || 0;
+      const sma50 = Number(r.sma50) || 0;
+      const sma200 = Number(r.sma200) || 0;
+      const atr = Number(r.atr14) || Number(r.atr14_calc) || 0;
+      const avgVol30 = Number(r.avg_vol30) || Number(r.avg_vol10) || volume || 0;
+      const rvol = r.rvol20 != null && Number(r.rvol20) > 0
+        ? Number(r.rvol20)
+        : (avgVol30 > 0 ? volume / avgVol30 : 1.0);
+      const hi52 = Number(r.hi_52w) || high;
+      const lo52 = Number(r.lo_52w) || low;
+
+      const calcRet = (base: any): number | null => {
+        const b = Number(base);
+        return b > 0 && Number.isFinite(b) ? Math.round(((close - b) / b) * 10000) / 100 : null;
+      };
+      const perfW = calcRet(r.close_1w);
+      const perfM = calcRet(r.close_1m);
+      const perf3m = calcRet(r.close_3m);
+      const perf6m = calcRet(r.close_6m);
+      const perfY = calcRet(r.close_1y);
+
+      const meta = rrgMeta.get(tick);
+      const tax = taxonomy[tick];
+      const sector = tax?.s || meta?.tvSector || 'Unknown';
+      const industry = tax?.i || meta?.tvIndustry || 'Unknown';
+      const mktCapCr = meta?.marketCapCr || 0;
+      const mktCapInr = mktCapCr * 1e7;
+      const turnover = Number(r.turnover) || (close * avgVol30);
+      const atrPct = close > 0 ? (atr / close) * 100 : 0;
+      const pctAboveLow = lo52 > 0 ? ((close - lo52) / lo52) * 100 : 0;
+      const distHigh = hi52 > 0 ? ((hi52 - close) / hi52) * 100 : 999;
+      const gapVal = prevClose > 0 ? ((openVal - prevClose) / prevClose) * 100 : 0;
+      const rsi = meta?.rsi ?? 50;
+
+      // Recommend.All proxy (-1 to +1) from moving average trend alignment
+      let rec = 0;
+      if (sma21 > 0) rec += close > sma21 ? 0.35 : -0.35;
+      if (sma50 > 0) rec += close > sma50 ? 0.35 : -0.35;
+      if (sma200 > 0) rec += close > sma200 ? 0.30 : -0.30;
+
+      const stock: any = {
+        name: tick,
+        description: meta?.name || tick,
+        ticker: tick,
+        clean_ticker: tick,
+        sector,
+        industry,
+        close: Math.round(close * 100) / 100,
+        open: Math.round(openVal * 100) / 100,
+        high: Math.round(high * 100) / 100,
+        low: Math.round(low * 100) / 100,
+        change: Math.round(change * 100) / 100,
+        volume,
+        average_volume: avgVol30,
+        average_volume_10d_calc: Number(r.avg_vol10) || avgVol30,
+        average_volume_30d_calc: avgVol30,
+        relative_volume_10d_calc: Math.round(rvol * 100) / 100,
+        relative_volume: Math.round(rvol * 100) / 100,
+        SMA10: sma10 || null,
+        SMA21: sma21 || null,
+        SMA50: sma50 || null,
+        SMA200: sma200 || null,
+        EMA10: sma10 || null,
+        EMA20: sma21 || null,
+        EMA21: sma21 || null,
+        EMA50: sma50 || null,
+        EMA200: sma200 || null,
+        dma_200: sma200 || null,
+        sma_200: sma200 || null,
+        ema_200: sma200 || null,
+        ATR: atr || null,
+        atr_pct: Math.round(atrPct * 100) / 100,
+        price_52_week_high: hi52 || null,
+        price_52_week_low: lo52 || null,
+        pct_above_low: Math.round(pctAboveLow * 100) / 100,
+        dist_52w_high: hi52 > 0 ? parseFloat(distHigh.toFixed(1)) : 999,
+        near_52w_high: Boolean(hi52 > 0 && distHigh <= 5.0 && close <= hi52 * 1.05),
+        turnover_m: Math.round((turnover / 1e7) * 100) / 100,
+        market_cap_basic: mktCapInr || null,
+        mkt_cap_cr: Math.round(mktCapCr * 100) / 100,
+        "Perf.W": perfW,
+        "Perf.1M": perfM,
+        "Perf.3M": perf3m,
+        "Perf.6M": perf6m,
+        "Perf.Y": perfY,
+        perf_w: perfW ?? 0,
+        perf_m: perfM ?? 0,
+        perf_3m: perf3m ?? 0,
+        perf_6m: perf6m ?? 0,
+        perf_y: perfY ?? 0,
+        RSI: rsi,
+        "Recommend.All": Math.round(rec * 100) / 100,
+        "Volatility.D": Math.round(atrPct * 100) / 100,
+        gap: Math.round(gapVal * 100) / 100,
+        "high[1]": hi1 || null,
+        "low[1]": lo1 || null,
+        revenue_growth_yoy: meta?.salesYoy ?? null,
+        revenue_growth_qoq: meta?.salesQoq ?? null,
+        profit_growth: meta?.profitYoy ?? null,
+        total_revenue_yoy_growth_ttm: meta?.salesYoy ?? null,
+        total_revenue_qoq_growth_fq: meta?.salesQoq ?? null,
+        net_income_yoy_growth_ttm: meta?.profitYoy ?? null,
+        data_source: 'db_fallback',
+        trade_date: tDate,
+      };
+      normalizeStockSector(stock, tick);
+
+      stock.rmv = Math.max(5, Math.min(99, Math.round((atrPct / 5.5) * 65 + (atrPct / 5.0) * 35)));
+      stock.stage2 = Boolean(close > 0 && sma50 > 0 && sma200 > 0 && close > sma50 && sma50 > sma200 && pctAboveLow >= 30.0 && (hi52 <= 0 || distHigh <= 25.0));
+      stock.minervini_stage2 = stock.stage2;
+
+      let score = 0;
+      if (close > sma21 && sma21 > 0) score += 2;
+      if (sma21 > sma50 && sma50 > 0) score += 1;
+      if ((perfM ?? 0) > 0) score += 2;
+      if ((perf3m ?? 0) > 0) score += 1;
+      if (rvol >= 1.2) score += 1;
+      if (rsi >= 55 && rsi <= 72) score += 1;
+      if (hi52 > 0 && distHigh >= 0 && distHigh <= 8) score += 1;
+      if (stock.sector && topSectors.includes(stock.sector)) score += 1;
+      if ((perfW ?? 0) > 0 && change > 0) score += 1;
+      score = Math.min(10, score);
+      stock.swingscore = score;
+      const band = score >= 8 ? 'elite' : (score >= 6 ? 'strong' : (score >= 4 ? 'watch' : 'weak'));
+      stock.swingband = band;
+
+      let ims = 0;
+      if (rvol >= 4) ims += 2;
+      if (rvol >= 1.5) ims += 2;
+      else if (rvol >= 1.0) ims += 1;
+      if (gapVal >= 0.3) ims += change > gapVal ? 2 : 1;
+      if (turnover > 100000000 && atrPct <= 6) ims += 1;
+      if (hi52 > 0 && (distHigh <= 5 || distHigh >= 20)) ims += 1;
+      const intradayScore = Math.min(10, ims);
+      stock.intraday_score = intradayScore;
+      stock.imsscore = intradayScore;
+      stock.ims_band = intradayScore >= 7 ? 'strong' : (intradayScore >= 5 ? 'moderate' : 'weak');
+
+      stock.is_inside_bar = high > 0 && low > 0 && hi1 > 0 && lo1 > 0 && high < hi1 && low > lo1;
+      stock.volDryUp = rvol < 0.8 && Math.abs(change) < 1.0;
+      stock.is_blue_bar = change > 1.5 && rvol >= 1.5;
+      stock.is_green_bar = rvol >= 2.0 && change > 0 && !stock.is_blue_bar;
+      stock.is_orange_bar = rvol <= 0.5 && Math.abs(change) < 2.0;
+      stock.pocket_pivot = Boolean(change > 0 && rvol >= 1.5 && close > sma10 && close > sma50);
+      stock.ep_detected = Boolean((gapVal >= 4.0 && rvol >= 2.0) || (change >= 6.0 && rvol >= 2.5));
+      enrichStockLowestVol(stock, volBenchmarksCache);
+
+      const mtfScore = (perfW ?? 0) > 0 ? ((perfM ?? 0) > 0 ? 2 : 1) : 0;
+      stock.mtfScore = mtfScore;
+      stock.mtf_score = mtfScore;
+      stock.mtfLabel = mtfScore === 2 ? 'Weekly + Monthly Aligned' : (mtfScore === 1 ? 'Weekly Aligned' : 'No Trend Alignment');
+
+      let setupLabel = 'Early Watch';
+      if (stock.is_inside_bar && stock.volDryUp) setupLabel = 'Inside Bar Coil';
+      else if (rvol > 3.0 && change > 5 && band === 'elite') setupLabel = 'High Tight Flag';
+      else if (distHigh <= 5 && rvol > 1.2 && (band === 'strong' || band === 'elite')) setupLabel = 'Breakout Ready';
+      else if (close > sma21 && close < sma10) setupLabel = 'Pullback to MA';
+      else if ((perfW ?? 0) > 5 && band === 'elite') setupLabel = 'Sector Leader';
+      else if (band === 'strong' || band === 'elite') setupLabel = 'Momentum Continuation';
+      stock.setupLabel = setupLabel;
+      stock.setup_label = setupLabel;
+
+      const isRsLeader = ((perfW ?? 0) > 4 && (band === 'elite' || band === 'strong')) ||
+        setupLabel === 'Sector Leader' ||
+        (hi52 > 0 && distHigh <= 4.0 && (perfM ?? 0) > 10);
+      stock.rs_blue_dot = Boolean(isRsLeader);
+      stock.is_rs_blue_dot = Boolean(isRsLeader);
+      const isQuietInsideBar = Boolean(stock.is_inside_bar && rvol <= 1.0 && Math.abs(change) <= 2.5);
+      stock.vcp_detected = Boolean(setupLabel !== 'High Tight Flag' && (stock.volDryUp || setupLabel === 'Inside Bar Coil' || isQuietInsideBar));
+
+      const patterns: Record<string, number> = {};
+      const body = Math.abs(close - openVal);
+      const rangeVal = high - low;
+      if (rangeVal > 0 && body / rangeVal < 0.1) patterns['Doji'] = 1;
+      if (change > 3) patterns['Engulfing'] = 100;
+      else if (change < -3) patterns['Engulfing'] = -100;
+      stock.candlestick_patterns = patterns;
+
+      let rsSum = 0;
+      let rsW = 0;
+      if (perf3m !== null) { rsSum += perf3m * 0.40; rsW += 0.40; }
+      if (perf6m !== null) { rsSum += perf6m * 0.30; rsW += 0.30; }
+      if (perfY !== null) { rsSum += perfY * 0.30; rsW += 0.30; }
+      stock._rsRaw = rsW > 0 ? (rsSum / rsW) : (perfM ?? perfW ?? 0);
+
+      universeList.push(stock);
+
+      if (sma10 > sma21 && sma21 > sma50 && atrPct > 3.0 && pctAboveLow >= 50.0 && turnover > 100000000) {
+        stocksList.push(stock);
+      }
+    }
+
+    if (universeList.length > 0) {
+      const sortedByRs = [...universeList].sort((a, b) => (a._rsRaw ?? -9999) - (b._rsRaw ?? -9999));
+      const totalU = sortedByRs.length;
+      cachedUniverseRsMap.clear();
+      sortedByRs.forEach((s, idx) => {
+        const pct = Math.max(1, Math.min(99, Math.round(((idx + 1) / totalU) * 99)));
+        s.rs_rank = pct;
+        s.rs_rating = pct;
+        if (pct >= 90 && s.near_52w_high) {
+          s.rs_blue_dot = true;
+          s.is_rs_blue_dot = true;
+        }
+        const cleanKey = String(s.clean_ticker || s.ticker || '').toUpperCase().trim();
+        if (cleanKey) {
+          cachedUniverseRsMap.set(cleanKey, { rs_rating: pct, rs_blue_dot: Boolean(s.rs_blue_dot) });
+        }
+        delete s._rsRaw;
+      });
+    }
+
+    cachedFilteredStocks = stocksList;
+    cachedUniverseStocks = universeList;
+    lastUniverseSource = 'db_fallback';
+    lastUniverseTradeDate = latestDate || null;
+    lastFetchTime = Date.now();
+    console.log(`[TradingView Fallback] Built NSE universe from PostgreSQL DailyBar (${universeList.length} total, ${stocksList.length} momentum, tradeDate=${latestDate || 'n/a'}).`);
+    return stocksList;
+  })().finally(() => {
+    fallbackBuildPromise = null;
+  });
+  return fallbackBuildPromise;
+}
 
 let activeFetchPromise: Promise<any[]> | null = null;
 
@@ -2513,10 +2721,19 @@ async function getTradingViewStocks(): Promise<any[]> {
     return activeFetchPromise;
   }
 
+  // If CloudFront recently blocked this IP with 403, avoid hammering TradingView until cooldown expires
+  if (Date.now() < tradingViewBlockedUntil) {
+    if (cachedUniverseStocks.length > 0 && (Date.now() - lastFetchTime) < DB_FALLBACK_CACHE_TTL_MS) {
+      return cachedFilteredStocks;
+    }
+    return buildUniverseFromDatabase();
+  }
+
   activeFetchPromise = (async () => {
-    // Warm up M/Q/Y volume benchmarks in parallel with the TradingView scan so cold starts have full low-volume tags immediately
-    const volBenchPromise = getVolBenchmarks().catch(() => volBenchmarksCache);
-    const TRADINGVIEW_SCAN_URL = 'https://scanner.tradingview.com/india/scan';
+    try {
+      // Warm up M/Q/Y volume benchmarks in parallel with the TradingView scan so cold starts have full low-volume tags immediately
+      const volBenchPromise = getVolBenchmarks().catch(() => volBenchmarksCache);
+      const TRADINGVIEW_SCAN_URL = 'https://scanner.tradingview.com/india/scan';
     const payload = {
       "filter": [
         {"left": "exchange", "operation": "equal", "right": "NSE"}
@@ -2528,16 +2745,13 @@ async function getTradingViewStocks(): Promise<any[]> {
       "range": [0, 3000]
     };
 
-    const headers = {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-      "Referer": "https://www.tradingview.com/",
-      "Content-Type": "application/json"
-    };
+    const headers = getTvScannerHeaders();
 
     let attempt = 0;
     const maxAttempts = 3;
     let res: Response | null = null;
     let lastError: any = null;
+    let blocked403 = false;
 
     while (attempt < maxAttempts) {
       try {
@@ -2548,6 +2762,14 @@ async function getTradingViewStocks(): Promise<any[]> {
           signal: AbortSignal.timeout(30000) // Increase to 30s timeout
         });
         if (res.ok) {
+          tradingViewBlockedUntil = 0;
+          break;
+        }
+        if (res.status === 403) {
+          blocked403 = true;
+          tradingViewBlockedUntil = Date.now() + TV_BLOCKED_COOLDOWN_MS;
+          console.warn(`[TradingView Fetch] CloudFront returned 403 (IP blocked) — using PostgreSQL DailyBar fallback for ${Math.round(TV_BLOCKED_COOLDOWN_MS / 60000)}m.`);
+          lastError = new Error('TradingView scanner responded with status: 403');
           break;
         }
         throw new Error(`TradingView scanner responded with status: ${res.status}`);
@@ -2562,7 +2784,7 @@ async function getTradingViewStocks(): Promise<any[]> {
       }
     }
 
-    if (!res || !res.ok) {
+    if (!res || !res.ok || blocked403) {
       throw lastError || new Error(`Failed to fetch after ${maxAttempts} attempts`);
     }
 
@@ -2987,20 +3209,30 @@ async function getTradingViewStocks(): Promise<any[]> {
 
     cachedFilteredStocks = stocksList;
     cachedUniverseStocks = universeList;
+    lastUniverseSource = 'tradingview';
+    lastUniverseTradeDate = null;
     lastFetchTime = Date.now();
 
     return stocksList;
-  })();
-
-  try {
-    return await activeFetchPromise;
-  } catch (err) {
-    console.error("Error fetching live TradingView stocks:", err);
-    lastFetchTime = Date.now();
-    return cachedFilteredStocks; // Fallback to previous cache to protect the UX
-  } finally {
+    } catch (err: any) {
+      if (Date.now() >= tradingViewBlockedUntil) {
+        console.error("Error fetching live TradingView stocks:", err);
+      }
+      if (cachedUniverseStocks.length === 0 || (Date.now() - lastFetchTime) > DB_FALLBACK_CACHE_TTL_MS) {
+        try {
+          return await buildUniverseFromDatabase();
+        } catch (fbErr: any) {
+          console.error("[TradingView Fallback] PostgreSQL fallback failed:", fbErr?.message || fbErr);
+        }
+      }
+      lastFetchTime = Date.now();
+      return cachedFilteredStocks; // Fallback to previous cache to protect the UX
+    }
+  })().finally(() => {
     activeFetchPromise = null;
-  }
+  });
+
+  return activeFetchPromise;
 }
 
 function getLatestTradingDateIST(): string {
@@ -3020,7 +3252,8 @@ function getLatestTradingDateIST(): string {
 
 async function getStocksCached(): Promise<any[]> {
   const now = Date.now();
-  if (cachedFilteredStocks.length === 0 || now - lastFetchTime > CACHE_TTL) {
+  const ttl = lastUniverseSource === 'db_fallback' ? DB_FALLBACK_CACHE_TTL_MS : CACHE_TTL;
+  if (cachedFilteredStocks.length === 0 || (now - lastFetchTime > ttl && now >= tradingViewBlockedUntil)) {
     await getTradingViewStocks();
   }
   return cachedFilteredStocks;
@@ -3028,7 +3261,8 @@ async function getStocksCached(): Promise<any[]> {
 
 async function getUniverseCached(): Promise<any[]> {
   const now = Date.now();
-  if (cachedUniverseStocks.length === 0 || now - lastFetchTime > CACHE_TTL) {
+  const ttl = lastUniverseSource === 'db_fallback' ? DB_FALLBACK_CACHE_TTL_MS : CACHE_TTL;
+  if (cachedUniverseStocks.length === 0 || (now - lastFetchTime > ttl && now >= tradingViewBlockedUntil)) {
     await getTradingViewStocks();
   }
   return cachedUniverseStocks;
@@ -5069,14 +5303,16 @@ async function computeScreenerScanPayload(limit: number): Promise<any> {
 
     const compactUniverse = universe.map(projectCompactUniverseItem);
 
+    const isFallbackScan = lastUniverseSource === 'db_fallback';
     const scanPayload = {
       success: true,
       count: sliced.length,
       data: sliced,
       total_scanned: universe.length,
       total_matched: stocks.length,
-      feed_source: 'LIVE_NSE',
-      data_delay: '0s (Real-Time)',
+      feed_source: isFallbackScan ? 'DB_DAILYBAR_FALLBACK' : 'LIVE_NSE',
+      data_delay: isFallbackScan ? `EOD Close (${lastUniverseTradeDate || 'DB'})` : '0s (Real-Time)',
+      is_eod: isFallbackScan || !getLatestNseTradingSession().isLive,
       universe: compactUniverse
     };
     const rawBuf = Buffer.from(JSON.stringify(scanPayload), 'utf8');
@@ -5699,22 +5935,39 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
     const sessionInfo = getLatestNseTradingSession();
     const stocks = await getUniverseCached();
     if (stocks.length === 0) {
-      return res.json({
-        success: true,
-        data: {
-          date: sessionInfo.tradeDate,
-          time: sessionInfo.timeStr,
-          advances: 1420,
-          declines: 580,
-          unchanged: 80,
-          pctAboveSMA21: 72.5,
-          pctAboveSMA50: 64.8,
-          pctNear52High: 21.4,
-          regimeScore: 78,
-          regimeBand: 'Bull Run',
-          avgRecommend: 3.8,
-          is_eod: !sessionInfo.isLive
-        }
+      const latestRow = await safeDbQuery(() => prisma.breadthHistory.findFirst({
+        orderBy: { date: 'desc' }
+      }), null);
+      if (latestRow) {
+        const adv = Number(latestRow.advances || 0);
+        const dec = Number(latestRow.declines || 0);
+        return res.json({
+          success: true,
+          feed_source: 'DB_BREADTH_HISTORY',
+          data_delay: 'EOD Close (DB)',
+          data: {
+            date: latestRow.date,
+            time: latestRow.time || '15:30:00',
+            advances: adv,
+            declines: dec,
+            unchanged: Number(latestRow.unchanged || 0),
+            total: adv + dec + Number(latestRow.unchanged || 0),
+            adRatio: dec > 0 ? Math.round((adv / dec) * 100) / 100 : adv,
+            pctAboveSMA21: Number(latestRow.pctSma21 || 0),
+            pctAboveSMA50: Number(latestRow.pctSma50 || 0),
+            pctNear52High: Number(latestRow.pct52High || 0),
+            regimeScore: Number(latestRow.regimeScore || 0),
+            regimeBand: latestRow.regimeBand || 'Neutral',
+            avgRecommend: Number(latestRow.avgRecommend || 0),
+            is_realtime: false,
+            is_eod: true,
+            data_delay: 'EOD Close (DB)'
+          }
+        });
+      }
+      return res.status(503).json({
+        success: false,
+        error: 'Market breadth data temporarily unavailable'
       });
     }
 
@@ -5787,10 +6040,13 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
       if (quoteTimer) clearTimeout(quoteTimer);
     }
 
-    // Fire-and-forget throttled snapshot persistence (at most once per 5 min per tradeDate)
+    // Fire-and-forget throttled snapshot persistence (live TradingView data only; skip EOD fallback overwrites)
     const now = Date.now();
+    const isFallbackSource = lastUniverseSource === 'db_fallback';
+    const effectiveTradeDate = isFallbackSource && lastUniverseTradeDate ? lastUniverseTradeDate : sessionInfo.tradeDate;
+    const effectiveIsLive = !isFallbackSource && sessionInfo.isLive;
     const lastUpsert = lastBreadthUpsertByDate.get(sessionInfo.tradeDate) || 0;
-    if (now - lastUpsert >= BREADTH_UPSERT_THROTTLE_MS) {
+    if (!isFallbackSource && now - lastUpsert >= BREADTH_UPSERT_THROTTLE_MS) {
       lastBreadthUpsertByDate.set(sessionInfo.tradeDate, now);
       safeDbQuery(() => prisma.breadthHistory.upsert({
         where: { date: sessionInfo.tradeDate },
@@ -5824,11 +6080,11 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
 
     const payload = {
       success: true,
-      feed_source: sessionInfo.isLive ? 'LIVE_NSE' : 'NSE_EOD',
-      data_delay: sessionInfo.isLive ? '0s (Real-Time)' : 'EOD Close',
+      feed_source: isFallbackSource ? 'DB_DAILYBAR_FALLBACK' : (effectiveIsLive ? 'LIVE_NSE' : 'NSE_EOD'),
+      data_delay: isFallbackSource ? `EOD Close (${effectiveTradeDate})` : (effectiveIsLive ? '0s (Real-Time)' : 'EOD Close'),
       data: {
-        date: sessionInfo.tradeDate,
-        time: sessionInfo.timeStr,
+        date: effectiveTradeDate,
+        time: isFallbackSource ? '15:30:00' : sessionInfo.timeStr,
         advances,
         declines,
         unchanged,
@@ -5842,9 +6098,9 @@ app.get(['/api/breadth-latest', '/api/v1/breadth-latest'], async (req, res) => {
         avgRecommend,
         nifty: niftyQuote ? { price: niftyQuote.close, change: niftyQuote.change, change_pct: niftyQuote.change_pct } : null,
         bankNifty: bankNiftyQuote ? { price: bankNiftyQuote.close, change: bankNiftyQuote.change, change_pct: bankNiftyQuote.change_pct } : null,
-        is_realtime: sessionInfo.isLive,
-        is_eod: !sessionInfo.isLive,
-        data_delay: sessionInfo.isLive ? '0s (Real-Time)' : 'EOD Close'
+        is_realtime: effectiveIsLive,
+        is_eod: !effectiveIsLive,
+        data_delay: isFallbackSource ? `EOD Close (${effectiveTradeDate})` : (effectiveIsLive ? '0s (Real-Time)' : 'EOD Close')
       }
     };
     breadthLatestCache = { ts: now, payload };
@@ -13385,7 +13641,10 @@ app.get(['/api/alerts', '/api/v1/alerts'], async (req, res) => {
     const scope = await resolveRequestUserScope(req);
     const activeOnly = req.query.active_only === 'true';
     const ownerWhere = buildAlertOwnerWhere(scope.userIdHash);
-    const whereClause = activeOnly ? { AND: [ownerWhere, { isActive: 1 }] } : ownerWhere;
+    const baseFilter: any = { symbol: { not: { startsWith: 'THEME:' } } };
+    const whereClause = activeOnly
+      ? { AND: [ownerWhere, baseFilter, { isActive: 1 }] }
+      : { AND: [ownerWhere, baseFilter] };
     const alerts = await safeDbQuery(
       () => prisma.alert.findMany({
         where: whereClause,
@@ -16854,24 +17113,6 @@ async function computeRrgMoneyFlowData(force = false): Promise<any> {
       range: [0, 750]
     };
 
-    const res = await fetch('https://scanner.tradingview.com/india/scan', {
-      method: 'POST',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Referer': 'https://www.tradingview.com/',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(25000)
-    });
-
-    if (!res.ok) {
-      throw new Error(`TradingView money-flow scan failed with status ${res.status}`);
-    }
-
-    const json = (await res.json()) as any;
-    const rawRows: any[] = Array.isArray(json?.data) ? json.data : [];
-
     const RRG_SECTORS = [
       'Capital Goods', 'Metals', 'Industrial', 'Financial Services', 'IT',
       'Healthcare', 'Consumer', 'Energy', 'Infrastructure', 'Auto', 'Chemicals'
@@ -16896,44 +17137,112 @@ async function computeRrgMoneyFlowData(force = false): Promise<any> {
     };
 
     const tvStocks: RawTvStock[] = [];
-    rawRows.forEach((row, idx) => {
-      const d = row?.d || [];
-      if (d.length < MF_COLUMNS.length) return;
-      const close = Number(d[2]) || 0;
-      if (close <= 0) return;
-      const ticker = String(d[0] || '').toUpperCase().replace(/^NSE:/, '').trim();
-      const desc = String(d[1] || '');
-      const vol = Number(d[4]) || 0;
-      const avgVol10 = Number(d[5]) || vol;
-      const avgVol30 = Number(d[6]) || avgVol10 || vol;
-      const valTraded = Number(d[7]) || close * vol;
-      const avgTurn10 = avgVol10 > 0 ? close * avgVol10 : valTraded;
-      const avgTurn30 = avgVol30 > 0 ? close * avgVol30 : avgTurn10;
-      const sma10 = Number(d[9]) || 0;
-      const sma20 = Number(d[10]) || 0;
-      const perf5d = Number.isFinite(Number(d[11])) ? Number(d[11]) : 0;
-      const perf1m = Number.isFinite(Number(d[12])) ? Number(d[12]) : 0;
-      const cmf = Number.isFinite(Number(d[13])) ? Number(d[13]) : 0;
-      const mfi = Number.isFinite(Number(d[14])) ? Number(d[14]) : 50;
-      const tvSector = String(d[15] || '');
-      const tvIndustry = String(d[16] || '');
-      const mappedSector = mapTradingViewToNSESector(tvSector, tvIndustry, ticker, desc);
+    let rawRows: any[] = [];
 
-      tvStocks.push({
-        rank: idx + 1,
-        ticker,
-        close,
-        avgTurn10,
-        avgTurn30,
-        sma10,
-        sma20,
-        perf5d,
-        perf1m,
-        cmf,
-        mfi,
-        rrgSector: rrgSectorSet.has(mappedSector) ? mappedSector : 'Industrial'
+    if (Date.now() >= tradingViewBlockedUntil) {
+      try {
+        const res = await fetch('https://scanner.tradingview.com/india/scan', {
+          method: 'POST',
+          headers: getTvScannerHeaders(),
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(25000)
+        });
+        if (res.ok) {
+          tradingViewBlockedUntil = 0;
+          const json = (await res.json()) as any;
+          rawRows = Array.isArray(json?.data) ? json.data : [];
+        } else if (res.status === 403) {
+          tradingViewBlockedUntil = Date.now() + TV_BLOCKED_COOLDOWN_MS;
+          console.warn(`[RRG Money Flow] TradingView CloudFront 403 — using PostgreSQL DailyBar fallback for ${Math.round(TV_BLOCKED_COOLDOWN_MS / 60000)}m.`);
+        } else {
+          console.warn(`[RRG Money Flow] TradingView scan status ${res.status} — using PostgreSQL DailyBar fallback.`);
+        }
+      } catch (tvErr: any) {
+        console.warn(`[RRG Money Flow] TradingView scan notice (${tvErr?.message || tvErr}) — using PostgreSQL DailyBar fallback.`);
+      }
+    }
+
+    if (rawRows.length > 0) {
+      rawRows.forEach((row, idx) => {
+        const d = row?.d || [];
+        if (d.length < MF_COLUMNS.length) return;
+        const close = Number(d[2]) || 0;
+        if (close <= 0) return;
+        const ticker = String(d[0] || '').toUpperCase().replace(/^NSE:/, '').trim();
+        const desc = String(d[1] || '');
+        const vol = Number(d[4]) || 0;
+        const avgVol10 = Number(d[5]) || vol;
+        const avgVol30 = Number(d[6]) || avgVol10 || vol;
+        const valTraded = Number(d[7]) || close * vol;
+        const avgTurn10 = avgVol10 > 0 ? close * avgVol10 : valTraded;
+        const avgTurn30 = avgVol30 > 0 ? close * avgVol30 : avgTurn10;
+        const sma10 = Number(d[9]) || 0;
+        const sma20 = Number(d[10]) || 0;
+        const perf5d = Number.isFinite(Number(d[11])) ? Number(d[11]) : 0;
+        const perf1m = Number.isFinite(Number(d[12])) ? Number(d[12]) : 0;
+        const cmf = Number.isFinite(Number(d[13])) ? Number(d[13]) : 0;
+        const mfi = Number.isFinite(Number(d[14])) ? Number(d[14]) : 50;
+        const tvSector = String(d[15] || '');
+        const tvIndustry = String(d[16] || '');
+        const mappedSector = mapTradingViewToNSESector(tvSector, tvIndustry, ticker, desc);
+
+        tvStocks.push({
+          rank: idx + 1,
+          ticker,
+          close,
+          avgTurn10,
+          avgTurn30,
+          sma10,
+          sma20,
+          perf5d,
+          perf1m,
+          cmf,
+          mfi,
+          rrgSector: rrgSectorSet.has(mappedSector) ? mappedSector : 'Industrial'
+        });
       });
-    });
+    } else {
+      // Fallback: top 750 NSE equities by market cap from PostgreSQL DailyBar + cached taxonomy/revenue universe
+      const univ = await getUniverseCached();
+      const sorted = univ
+        .filter((s: any) => Number(s?.close) > 0 && Number(s?.mkt_cap_cr) > 0)
+        .sort((a: any, b: any) => Number(b.mkt_cap_cr || 0) - Number(a.mkt_cap_cr || 0))
+        .slice(0, 750);
+
+      sorted.forEach((s: any, idx: number) => {
+        const ticker = String(s.clean_ticker || s.ticker || '').toUpperCase().replace(/^NSE:/, '').trim();
+        if (!ticker) return;
+        const close = Number(s.close) || 0;
+        const avgVol10 = Number(s.average_volume_10d_calc) || Number(s.average_volume) || Number(s.volume) || 0;
+        const avgVol30 = Number(s.average_volume_30d_calc) || Number(s.average_volume) || avgVol10 || 0;
+        const avgTurn10 = avgVol10 > 0 ? close * avgVol10 : Number(s.turnover_m || 0) * 1e7;
+        const avgTurn30 = avgVol30 > 0 ? close * avgVol30 : avgTurn10;
+        const sma10 = Number(s.SMA10) || 0;
+        const sma20 = Number(s.SMA21) || Number(s.EMA20) || 0;
+        const perf5d = Number.isFinite(Number(s.perf_w)) ? Number(s.perf_w) : 0;
+        const perf1m = Number.isFinite(Number(s.perf_m)) ? Number(s.perf_m) : 0;
+        const tvSector = String(s.sector || '');
+        const tvIndustry = String(s.industry || '');
+        const desc = String(s.description || ticker);
+        const mappedSector = mapTradingViewToNSESector(tvSector, tvIndustry, ticker, desc);
+        const rsi = Number.isFinite(Number(s.RSI)) ? Number(s.RSI) : 50;
+
+        tvStocks.push({
+          rank: idx + 1,
+          ticker,
+          close,
+          avgTurn10,
+          avgTurn30,
+          sma10,
+          sma20,
+          perf5d,
+          perf1m,
+          cmf: clamp(perf1m / 100, -0.5, 0.5),
+          mfi: clamp(rsi, 0, 100),
+          rrgSector: rrgSectorSet.has(mappedSector) ? mappedSector : 'Industrial'
+        });
+      });
+    }
 
     // Fetch exact last 22 trading days of NSE OHLCV from DailyBar for true day-by-day Up vs Down rupee flow
     const symbols = tvStocks.map(s => s.ticker);
@@ -26095,164 +26404,11 @@ app.get(['/api/ep/:symbol/detail', '/api/v1/ep/:symbol/detail'], async (req, res
     // Events are already deduplicated and enriched by dedupeAndEnrichCorporateEvents
     const cleanPromptEvents = detail.corporate_events || [];
 
-    const latestEvSig = cleanPromptEvents.length > 0 ? `${cleanPromptEvents[0].event_date}_${cleanPromptEvents.length}` : '0';
-    const latestFundSig = (detail.fundamentals || []).length > 0 ? `${detail.fundamentals[0].quarter}_${detail.fundamentals[0].net_profit_yoy_pct ?? 'x'}` : '0';
-    // Fingerprint cache key with exact scores + latest event/quarter so score updates immediately invalidate stale prose
-    const cacheKey = `${symbol}_${feat ? feat.featureDate : 'latest'}_s${scorePercent}_c${cat}_r${rep}_v${Math.round(rvol)}_e${latestEvSig}_f${latestFundSig}_v2`;
-
-    let score_explanation = "";
-    let score_explanation_reasoning = "";
-    if (epExplanationCache.has(cacheKey)) {
-      const cachedVal = epExplanationCache.get(cacheKey);
-      if (cachedVal && typeof cachedVal === 'object') {
-        score_explanation = (cachedVal as any).explanation || "";
-        score_explanation_reasoning = (cachedVal as any).reasoning || "";
-      } else if (typeof cachedVal === 'string') {
-        score_explanation = cachedVal;
-      }
-      console.log(`[EP Detail Cache] Loaded score explanation from memory/disk cache for ${symbol}`);
-    } else {
-      const generateFreshExplanation = async (): Promise<{ explanation: string; reasoning: string } | null> => {
-        try {
-          const formattedFundamentals = (detail.fundamentals || []).length > 0
-            ? (detail.fundamentals || [])
-                .slice(0, 4)
-                .map((f: any) => `- Quarter ${f.quarter}: Sales ₹${f.revenue ?? 'N/A'} Cr (${f.revenue_yoy_pct !== null ? (f.revenue_yoy_pct >= 0 ? '+' : '') + f.revenue_yoy_pct + '%' : 'N/A'} YoY), Net Profit ₹${f.net_profit ?? 'N/A'} Cr (${f.net_profit_yoy_pct !== null ? (f.net_profit_yoy_pct >= 0 ? '+' : '') + f.net_profit_yoy_pct + '%' : 'N/A'} YoY).`)
-                .join('\n')
-            : "No financial growth data filed recently.";
-
-          const formattedEvents = cleanPromptEvents.length > 0
-            ? cleanPromptEvents
-                .slice(0, 5)
-                .map((e: any) => {
-                  const h = String(e.headline || '').trim();
-                  const s = String(e.summary || '').trim();
-                  // Avoid passing speculative "upgrade/assignment" boilerplate on bare credit rating events
-                  const safeSummary = (/credit\s+rating/i.test(h) && /upgrade\/assignment|assignment\/upgrade/i.test(s)) ? '' : s;
-                  const includeSummary = safeSummary && safeSummary.toLowerCase() !== h.toLowerCase() && !safeSummary.toLowerCase().startsWith('nse filing:');
-                  return `- Date ${e.event_date} (${e.nlp_category || 'Announcement'}): "${h}"${includeSummary ? ` — ${safeSummary}` : ''}`;
-                })
-                .join('\n')
-            : "No major corporate events filed recently.";
-
-          const p = `You are an elite institutional equity research analyst specializing in Episodic Pivots (EPs).
-Evaluate the following VERIFIED metrics and filings for ${symbol} (Trigger Date: ${feat ? feat.featureDate : 'Latest'}):
-- Overall EP Score: ${scorePercent}% (${detail.ep_type}, Confidence: ${detail.confidence || 'MEDIUM'})
-- Neglect Score: ${neg}/100
-- Catalyst Score: ${cat}/100
-- Repricing Score: ${rep}/100
-- Price Action: ${dayChg >= 0 ? '+' : ''}${dayChg.toFixed(1)}% day move (${gapPctNum >= 0 ? '+' : ''}${gapPctNum.toFixed(1)}% gap), Close Location: ${closeLocPercent}% of daily range
-- Relative Volume (RVOL): ${rvol.toFixed(1)}x
-
-Quarterly Financial Results (Latest 4 Quarters):
-${formattedFundamentals}
-
-Corporate Announcements & Events (Last 6 Months):
-${formattedEvents}
-
-Write a crisp, strictly factual institutional AI Score Breakdown & Thesis (2 to 3 sentences, 55 to 85 words total).
-STRICT ACCURACY RULES:
-1. Cite ONLY the exact numbers provided above (e.g. Catalyst Score of ${cat}/100, Repricing Score of ${rep}/100, ${rvol.toFixed(1)}x RVOL, exact YoY Sales/PAT %). Never alter or invent any number.
-2. Describe corporate filings with strict fidelity: a credit rating "assignment" or "reaffirmation" is NOT a credit rating "upgrade" — never call it an upgrade unless the filing explicitly states an upgrade.
-3. Do NOT call a company a "turnaround" unless its earnings flipped from losses to profits; if the latest quarter shows strong Sales growth alongside a YoY Net Profit decline (or vice versa), explicitly note that divergence as a key watchpoint.
-4. Use plain institutional financial prose. Do NOT use markdown headers, bold text, asterisks, bullet lists, or promotional fluff.`;
-
-          let txt = "";
-          let raw_reasoning = "";
-
-          // Prefer Gemini 4 Hydrogen for high factual & numeric fidelity; fall back to NIM if unavailable
-          if (process.env.GEMINI_API_KEY && Date.now() >= geminiCircuitBreakerUntil) {
-            try {
-              const { GoogleGenAI, ThinkingLevel } = await import('@google/genai');
-              const ai = new GoogleGenAI({
-                apiKey: process.env.GEMINI_API_KEY,
-                httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-              });
-              const response = await generateContentWithRetry(ai, {
-                model: 'gemini-4-hydrogen',
-                contents: p,
-                config: {
-                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }
-                }
-              }, 1, 250);
-              txt = response.text || "";
-            } catch (geminiErr: any) {
-              const safeMsg = String(geminiErr.message || geminiErr)
-                .replace(/errors/gi, 'issues')
-                .replace(/error/gi, 'issue')
-                .replace(/failed/gi, 'interrupted')
-                .replace(/exception/gi, 'alert');
-              console.log(`[Gemini Explanation] Notice for ${symbol}:`, safeMsg);
-            }
-          }
-
-          if (!txt && process.env.NVIDIA_NIM_API_KEY && process.env.NVIDIA_NIM_API_KEY !== "dummy") {
-            try {
-              const openai = new OpenAI({
-                apiKey: process.env.NVIDIA_NIM_API_KEY,
-                baseURL: 'https://integrate.api.nvidia.com/v1',
-              });
-              const r = await callNvidiaNimWithRetry(openai, {
-                model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-                messages: [{role: 'user', content: p}],
-                max_tokens: 250,
-                chat_template_kwargs: { enable_thinking: false },
-              } as any, 1, 300, 8000, false);
-              const msg = r.choices[0]?.message;
-              txt = msg?.content || "";
-              raw_reasoning = (msg as any)?.reasoning_content || (msg as any)?.reasoning || (msg as any)?.thought || "";
-            } catch (nimErr: any) {
-              const safeMsg = String(nimErr.message || nimErr)
-                .replace(/errors/gi, 'issues')
-                .replace(/error/gi, 'issue')
-                .replace(/failed/gi, 'interrupted')
-                .replace(/exception/gi, 'alert');
-              console.log(`[NIM Explanation] Notice for ${symbol}:`, safeMsg);
-            }
-          }
-
-          if (txt) {
-            const cleaned = txt.trim().replace(/\*\*/g, '').replace(/\n+/g, " ").replace(/\s+/g, " ");
-            const entry = {
-              explanation: cleaned,
-              reasoning: raw_reasoning.trim()
-            };
-            epExplanationCache.set(cacheKey, entry);
-            saveEpExplanationCache();
-            console.log(`[EP Detail Cache] Explanation cached for ${symbol} (${cacheKey})`);
-            return entry;
-          }
-        } catch (bgErr: any) {
-          console.warn(`[EP Detail Explanation] Exception generating AI explanation for ${symbol}:`, bgErr.message);
-        }
-        return null;
-      };
-
-      if (process.env.GEMINI_API_KEY || (process.env.NVIDIA_NIM_API_KEY && process.env.NVIDIA_NIM_API_KEY !== "dummy")) {
-        // Wait up to 4.5s for fresh LLM explanation so users immediately see accurate numbers;
-        // if slower, return heuristic immediately while the promise finishes and warms disk cache.
-        const llmPromise = generateFreshExplanation();
-        const raced = await Promise.race([
-          llmPromise,
-          new Promise<null>(resolve => setTimeout(() => resolve(null), 4500))
-        ]);
-        if (raced && raced.explanation) {
-          score_explanation = raced.explanation;
-          score_explanation_reasoning = raced.reasoning || "";
-        } else {
-          score_explanation = getHeuristicScoreExplanation(detail);
-        }
-      } else {
-        score_explanation = getHeuristicScoreExplanation(detail);
-      }
-    }
-
-    if (!score_explanation) {
-      score_explanation = getHeuristicScoreExplanation(detail);
-    }
-
-    detail.score_explanation = score_explanation;
-    detail.score_explanation_reasoning = score_explanation_reasoning;
+    // Instant response: return cached 7-day EP Event Brief if available; no blocking LLM calls on modal open.
+    const featureDateKey = feat ? feat.featureDate : (detail.feature_date || null);
+    detail.event_brief = getCachedEpEventBrief(symbol, featureDateKey);
+    detail.score_explanation = getHeuristicScoreExplanation(detail);
+    detail.score_explanation_reasoning = '';
 
     const magnaResult = calculateMAGNA(detail, detail.fundamentals || [], detail.corporate_events || []);
     detail.magna_score = magnaResult.score;
@@ -26286,9 +26442,876 @@ STRICT ACCURACY RULES:
       watchlist_status: null,
       score_explanation: `Episodic pivot details for ${symbol} loaded successfully with baseline market metrics.`,
       score_explanation_reasoning: "",
+      event_brief: null,
       magna_score: 0,
       magna: { score: 0, m: false, a1: false, g: false, n: false, a2: false }
     });
+  }
+});
+
+// POST On-demand EP Event Brief (downloads & analyzes up to 3 filing PDFs near EP trigger date)
+app.post(['/api/ep/:symbol/event-brief', '/api/v1/ep/:symbol/event-brief'], async (req, res) => {
+  const symbolParam = req.params.symbol || '';
+  const symbol = symbolParam.toUpperCase().trim().replace(/^NSE:/i, '').replace(/^BSE:/i, '').replace(/\.NS$/i, '').replace(/\.BO$/i, '');
+  if (!symbol || symbol === 'UNDEFINED' || !/^[A-Z0-9&._-]{1,24}$/.test(symbol)) {
+    return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+  }
+
+  try {
+    const forceRefresh = Boolean(req.body?.force);
+
+    const feat = await prisma.epFeature.findFirst({
+      where: { symbol },
+      orderBy: { featureDate: 'desc' }
+    });
+    const universe = await getUniverseCached().catch(() => []);
+    const liveStock = universe.find(u => u && u.ticker && (u.ticker.toUpperCase() === symbol || u.ticker.toUpperCase().replace('.NS', '') === symbol));
+
+    const featureDate = feat?.featureDate || (typeof req.body?.feature_date === 'string' ? req.body.feature_date : new Date().toISOString().split('T')[0]);
+    if (!forceRefresh) {
+      const cached = getCachedEpEventBrief(symbol, featureDate);
+      if (cached) {
+        return res.json({ success: true, symbol, brief: cached, cached: true });
+      }
+    }
+
+    const sixMonthsAgo = (() => {
+      const d = new Date();
+      d.setMonth(d.getMonth() - 6);
+      return d.toISOString().split('T')[0];
+    })();
+    const eventSymbolVariants = Array.from(new Set([symbol, `${symbol}.NS`, symbol.replace(/\.NS$/i, '')]));
+
+    let events = await prisma.corporateEvent.findMany({
+      where: {
+        symbol: { in: eventSymbolVariants },
+        eventDate: { gte: sixMonthsAgo }
+      },
+      orderBy: { eventDate: 'desc' },
+      take: 40
+    });
+
+    if (events.length === 0 && isValidNseTicker(symbol)) {
+      await Promise.race([
+        fetchAndSyncCorporateEvents(symbol).catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 4500))
+      ]);
+      events = await prisma.corporateEvent.findMany({
+        where: {
+          symbol: { in: eventSymbolVariants },
+          eventDate: { gte: sixMonthsAgo }
+        },
+        orderBy: { eventDate: 'desc' },
+        take: 40
+      });
+    }
+
+    events = events.filter(e => {
+      if (String(e.eventType || '').toUpperCase() === 'ANALYST_UPGRADE') {
+        return isGenuineAnalystUpgradeEvent(e, symbol);
+      }
+      return true;
+    });
+
+    const mappedEvents = dedupeAndEnrichCorporateEvents(
+      events.map(e => ({
+        event_date: e.eventDate,
+        event_type: e.eventType,
+        headline: e.headline,
+        sentiment: e.sentiment,
+        catalyst_score: e.catalystScore || 0.5,
+        raw_url: e.rawUrl,
+        nlp_sentiment_score: e.nlpSentimentScore,
+        nlp_category: e.nlpCategory,
+        summary: e.summary,
+        impact_magnitude: e.impactMagnitude
+      }))
+    );
+
+    const funds = await prisma.fundamental.findMany({
+      where: { symbol },
+      orderBy: { resultDate: 'desc' },
+      take: 12
+    });
+
+    const calcPctDelta = (currVal: number | null | undefined, baseVal: number | null | undefined): number | null => {
+      if (currVal === null || currVal === undefined || baseVal === null || baseVal === undefined) return null;
+      if (Number.isNaN(currVal) || Number.isNaN(baseVal) || Math.abs(baseVal) < 1e-9) return null;
+      return Math.round(((currVal - baseVal) / Math.abs(baseVal)) * 1000) / 10;
+    };
+
+    const mappedFunds = funds.slice(0, 4).map((f, idx) => {
+      let rev_yoy = f.revenueYoyPct;
+      let prof_yoy = f.netProfitYoyPct;
+      if (rev_yoy === null || prof_yoy === null) {
+        let prev = funds[idx + 4];
+        if (f.quarter && typeof f.quarter === 'string') {
+          const parts = f.quarter.split(' ');
+          if (parts.length === 2) {
+            const matched = funds.find(x => x.quarter === `${parts[0]} ${parseInt(parts[1], 10) - 1}`);
+            if (matched) prev = matched;
+          }
+        }
+        if (prev) {
+          if (rev_yoy === null && prev.revenue != null && prev.revenue > 0) rev_yoy = calcPctDelta(f.revenue, prev.revenue);
+          if (prof_yoy === null) prof_yoy = calcPctDelta(f.netProfit, prev.netProfit);
+        }
+      }
+      const prevQ = funds[idx + 1];
+      return {
+        quarter: f.quarter,
+        result_date: f.resultDate,
+        revenue: f.revenue,
+        revenue_yoy_pct: rev_yoy,
+        revenue_qoq_pct: prevQ && prevQ.revenue != null && prevQ.revenue > 0 ? calcPctDelta(f.revenue, prevQ.revenue) : null,
+        net_profit: f.netProfit,
+        net_profit_yoy_pct: prof_yoy,
+        net_profit_qoq_pct: prevQ ? calcPctDelta(f.netProfit, prevQ.netProfit) : null,
+        eps: f.eps,
+      };
+    });
+
+    // Fetch ChartPro dossier (Screener/BSE filing PDF mirrors) to maximize PDF hit rate if NSE returns 403
+    let dossier = getFastCachedChartDossier(symbol)?.dossier ?? null;
+    if (!dossier) {
+      dossier = await Promise.race([
+        getChartFundamentalDossier(symbol, {
+          name: liveStock?.name || null,
+          sector: liveStock?.sector || null,
+          industry: liveStock?.industry || null,
+          close: Number(liveStock?.close || liveStock?.ltp || 0) || null,
+          marketCapCr: Number(liveStock?.mkt_cap_cr || liveStock?.market_cap_cr || feat?.marketCapCr || 0) || null,
+        }, false).catch(() => null),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))
+      ]);
+    }
+
+    const normPct = (v: any, fallback: number | null) => {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return fallback;
+      const n = Number(v);
+      return n <= 1.0 && n > 0 ? Math.round(n * 100) : Math.round(n);
+    };
+
+    const brief = await runEpEventBrief({
+      symbol,
+      metrics: {
+        symbol,
+        featureDate,
+        epType: feat?.epType || 'EP',
+        epScorePct: normPct(feat?.epScore, null),
+        confidence: feat?.confidence || null,
+        gapPct: feat?.gapPct != null ? Number(feat.gapPct) : (liveStock?.gap != null ? parseFloat(liveStock.gap) : null),
+        dayChangePct: feat?.priceChangePct != null ? Number(feat.priceChangePct) : (liveStock?.change != null ? parseFloat(liveStock.change) : null),
+        rvol: feat?.relVolume != null && Number(feat.relVolume) > 0 ? Number(feat.relVolume) : (liveStock?.relative_volume != null ? parseFloat(liveStock.relative_volume) : null),
+        closeLocPct: feat?.closeLoc != null ? Math.round(Number(feat.closeLoc) <= 1 ? Number(feat.closeLoc) * 100 : Number(feat.closeLoc)) : null,
+        neglectScore: normPct(feat?.neglectScore, null),
+        catalystScore: normPct(feat?.catalystScore, null),
+        repricingScore: normPct(feat?.repriceScore, null),
+        marketCapCr: feat?.marketCapCr ?? liveStock?.mkt_cap_cr ?? null,
+      },
+      events: mappedEvents,
+      fundamentals: mappedFunds,
+      dossier,
+      forceRefresh,
+    });
+
+    return res.json({ success: true, symbol, brief, cached: false });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : (err?.status === 401 || err?.status === 403 ? 403 : 500));
+    if (status === 429 || status === 503 || status === 504) {
+      console.info(`[EP Event Brief] Upstream unavailable (${status}) for ${symbol}:`, err?.message || err);
+    } else {
+      console.error(`[EP Event Brief] Error for ${symbol}:`, err?.message || err);
+    }
+    return res.status(status).json({
+      success: false,
+      code: status === 429 ? 'RATE_LIMIT' : (status === 504 ? 'TIMEOUT' : (status === 503 ? 'UNAVAILABLE' : 'ERROR')),
+      error: err?.message || 'Failed to analyze EP event PDFs. Please try again.'
+    });
+  }
+});
+
+// Theme Radar endpoints (Sub-Theme Rotation Radar + Product & 2nd-Order Beneficiary Finder)
+app.get(['/api/theme-radar/overview', '/api/v1/theme-radar/overview'], async (req, res) => {
+  try {
+    await waitForPersistentCachesHydrated(5000);
+    const capTier = String(req.query.cap || 'all').toLowerCase();
+    const minGroupSize = Math.max(2, Math.min(15, parseInt(String(req.query.minSize || '3'), 10) || 3));
+    const windowDays = Math.max(7, Math.min(120, parseInt(String(req.query.days || '30'), 10) || 30));
+    const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+
+    const universe = await getUniverseCached();
+    let narrativeMap: Map<string, any> | undefined;
+    try {
+      narrativeMap = await getNarrativeSignalsBySymbol(universe, windowDays >= 45 ? 60 : 30);
+    } catch (narrErr: any) {
+      console.info('[Theme Radar Overview] Narrative velocity skipped:', narrErr?.message || narrErr);
+    }
+    let surveillanceMap: Record<string, any> | undefined;
+    try {
+      const snap = await Promise.race([
+        nseSurveillanceService.getSnapshot(false).catch(() => null),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 900)),
+      ]);
+      surveillanceMap = snap?.items;
+    } catch { /* non-blocking */ }
+    const overview = getThemeRadarOverview(universe, { capTier, minGroupSize, windowDays, force, narrativeMap, surveillanceMap });
+
+    // Persist today's full-universe snapshot in the background (non-blocking)
+    if (capTier === 'all' && minGroupSize === 3 && overview.themes.length > 0) {
+      saveLiveThemeHeatSnapshot(overview.themes, false).catch(() => {});
+    }
+
+    // Enrich with historical Δ Heat 7D/14D, sparkline, and Breadth Thrust alerts from PostgreSQL
+    let enrichedThemes = overview.themes;
+    let breadthThrustCount = 0;
+    let heatSurgeCount = 0;
+    let crowdedAlertCount = 0;
+    let snapshotDays = 0;
+    try {
+      const store = await getThemeHeatHistoryStore(false);
+      snapshotDays = store.days.length;
+      const todayDate = getIstDateStr();
+      enrichedThemes = overview.themes.map(t => {
+        const mom = computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || []);
+        if (mom.breadthThrust) breadthThrustCount++;
+        if (mom.heatDelta7d !== null && mom.heatDelta7d >= 10) heatSurgeCount++;
+
+        // Add heat roll-over exit caution when Δ7D drops sharply & breadth breaks <55%
+        let crowdingRisk = t.crowdingRisk;
+        if (mom.heatDelta7d !== null && mom.heatDelta7d <= -10 && t.breadth50Pct < 55 && crowdingRisk) {
+          const flags = crowdingRisk.flags.includes(`Heat Rolling Over (${mom.heatDelta7d} 7D)`)
+            ? crowdingRisk.flags
+            : [...crowdingRisk.flags, `Heat Rolling Over (${mom.heatDelta7d} 7D)`];
+          const score = Math.min(100, (crowdingRisk.score || 0) + 25);
+          crowdingRisk = {
+            ...crowdingRisk,
+            flags,
+            score,
+            exitCaution: true,
+            level: score >= 50 || flags.length >= 2 ? 'high' : 'elevated',
+          };
+        }
+        if (crowdingRisk && crowdingRisk.level !== 'none') crowdedAlertCount++;
+
+        // Keep lifecycle aligned with live breadth momentum so SURGE/THRUST never clashes with Cooling
+        let lifecycle = t.lifecycle;
+        const revHeat = mom.heatDelta7d ?? 0;
+        const ret1wNow = t.medianRet1w ?? 0;
+        if (lifecycle === 'Cooling' && (mom.breadthThrust || (revHeat >= 10 && ret1wNow > 0 && t.breadth50Pct >= 50))) {
+          lifecycle = (t.breadth50Pct >= 62 && (t.medianRet1m ?? 0) >= 4 && revHeat >= 5)
+            ? 'Accelerating'
+            : 'Emerging';
+        }
+
+        return {
+          ...t,
+          lifecycle,
+          heatDelta7d: mom.heatDelta7d,
+          heatDelta14d: mom.heatDelta14d,
+          heat7dAgo: mom.heat7dAgo,
+          heat14dAgo: mom.heat14dAgo,
+          b50Delta7d: mom.b50Delta7d,
+          b50Delta14d: mom.b50Delta14d,
+          b50Min14d: mom.b50Min14d,
+          b50Min14dDate: mom.b50Min14dDate,
+          heatHistory: mom.history,
+          breadthThrust: mom.breadthThrust,
+          crowdingRisk,
+        };
+      });
+    } catch (histErr: any) {
+      console.info('[Theme Radar Overview] Heat history skipped:', histErr?.message || histErr);
+      crowdedAlertCount = enrichedThemes.filter(t => t.crowdingRisk?.level !== 'none').length;
+    }
+
+    const emergingThemesCount = enrichedThemes.filter(t => t.lifecycle === 'Emerging').length;
+    return res.json({
+      success: true,
+      ...overview,
+      kpis: {
+        ...overview.kpis,
+        emergingThemes: emergingThemesCount,
+        breadthThrustCount,
+        heatSurgeCount,
+        crowdedAlertCount,
+        snapshotDays,
+      },
+      themes: enrichedThemes,
+    });
+  } catch (err: any) {
+    console.error('[Theme Radar Overview] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load Theme Radar overview' });
+  }
+});
+
+app.get(['/api/theme-radar/history/:themeId', '/api/v1/theme-radar/history/:themeId'], async (req, res) => {
+  try {
+    const themeId = String(req.params.themeId || '').trim();
+    if (!themeId) return res.status(400).json({ success: false, error: 'themeId is required' });
+    const history = await getThemeHistoryById(themeId);
+    return res.json({ success: true, themeId, history });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to fetch theme heat history' });
+  }
+});
+
+app.post(['/api/theme-radar/snapshots/backfill', '/api/v1/theme-radar/snapshots/backfill'], async (req, res) => {
+  try {
+    const days = Math.max(5, Math.min(35, parseInt(String(req.body?.days || '22'), 10) || 22));
+    const universe = await getUniverseCached();
+    const result = await backfillThemeHeatSnapshotsFromDailyBar(universe, days);
+    // Refresh today's live snapshot too so live + history are immediately current
+    const overview = getThemeRadarOverview(universe, { capTier: 'all', minGroupSize: 3, windowDays: 30, force: true });
+    await saveLiveThemeHeatSnapshot(overview.themes, true);
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('[Theme Radar Snapshots] Backfill error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to backfill Theme Heat snapshots' });
+  }
+});
+
+async function buildThemeAlertEvalContext(universe: any[]) {
+  const overview = getThemeRadarOverview(universe, { capTier: 'all', minGroupSize: 3, windowDays: 30, force: false });
+  const nameMap = new Map<string, string>();
+  let store: { days: string[]; byTheme: Map<string, any[]> } = { days: [], byTheme: new Map() };
+  try {
+    store = await getThemeHeatHistoryStore(false);
+  } catch { /* ignore */ }
+  const todayDate = getIstDateStr();
+  const themes = overview.themes.map(t => {
+    nameMap.set(t.id, t.name);
+    const mom = computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || []);
+    return {
+      id: t.id,
+      name: t.name,
+      heatScore: t.heatScore,
+      breadth50Pct: t.breadth50Pct,
+      breadthThrust: mom.breadthThrust,
+    };
+  });
+  let earlyFlipIds = new Set<string>();
+  try {
+    const rrg = await getSubThemeRrgAndFlips(universe, { benchmark: 'market', minGroupSize: 3, tailWeeks: 8, lookbackDays: 20, force: false });
+    earlyFlipIds = new Set<string>((rrg.items || []).filter((x: any) => x.flipStatus === 'Early Flip').map((x: any) => x.id));
+  } catch { /* optional if RRG not ready */ }
+  return { themes, nameMap, earlyFlipIds };
+}
+
+app.get(['/api/theme-radar/alerts', '/api/v1/theme-radar/alerts'], async (req, res) => {
+  try {
+    const scope = await resolveRequestUserScope(req);
+    const universe = await getUniverseCached().catch(() => []);
+    const nameMap = new Map<string, string>();
+    if (universe.length) {
+      const ov = getThemeRadarOverview(universe, { capTier: 'all', minGroupSize: 3, windowDays: 30, force: false });
+      for (const t of ov.themes) nameMap.set(t.id, t.name);
+    }
+    const alerts = await listThemeAlerts(scope.userIdHash, nameMap);
+    return res.json({ success: true, alerts });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load theme alerts' });
+  }
+});
+
+app.post(['/api/theme-radar/alerts', '/api/v1/theme-radar/alerts'], async (req, res) => {
+  try {
+    const scope = await resolveRequestUserScope(req);
+    const body = req.body || {};
+    const universe = await getUniverseCached().catch(() => []);
+    const nameMap = new Map<string, string>();
+    if (universe.length) {
+      const ov = getThemeRadarOverview(universe, { capTier: 'all', minGroupSize: 3, windowDays: 30, force: false });
+      for (const t of ov.themes) nameMap.set(t.id, t.name);
+    }
+    const alert = await createThemeAlert(scope.userIdHash, {
+      themeId: typeof body.themeId === 'string' ? body.themeId : '*',
+      conditionType: typeof body.conditionType === 'string' ? body.conditionType : 'THEME_HEAT_ABOVE',
+      threshold: body.threshold !== undefined ? Number(body.threshold) : 60,
+    }, nameMap);
+    const alerts = await listThemeAlerts(scope.userIdHash, nameMap);
+    return res.json({ success: true, alert, alerts });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err?.message || 'Failed to create theme alert' });
+  }
+});
+
+app.post(['/api/theme-radar/alerts/evaluate', '/api/v1/theme-radar/alerts/evaluate'], async (req, res) => {
+  try {
+    const scope = await resolveRequestUserScope(req);
+    const universe = await getUniverseCached();
+    const { themes, nameMap, earlyFlipIds } = await buildThemeAlertEvalContext(universe);
+    const { triggered, checkedCount } = await evaluateThemeAlerts({
+      userIdHash: scope.userIdHash,
+      themes,
+      earlyFlipIds,
+    });
+    const alerts = await listThemeAlerts(scope.userIdHash, nameMap);
+    return res.json({ success: true, triggered, checkedCount, alerts });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to evaluate theme alerts' });
+  }
+});
+
+app.post(['/api/theme-radar/alerts/:id/rearm', '/api/v1/theme-radar/alerts/:id/rearm'], async (req, res) => {
+  try {
+    const scope = await resolveRequestUserScope(req);
+    const id = parseInt(String(req.params.id || ''), 10);
+    if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ success: false, error: 'Invalid alert id' });
+    const updated = await rearmThemeAlert(scope.userIdHash, id);
+    if (!updated) return res.status(404).json({ success: false, error: 'Theme alert not found' });
+    const alerts = await listThemeAlerts(scope.userIdHash);
+    return res.json({ success: true, alert: updated, alerts });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to re-arm theme alert' });
+  }
+});
+
+app.delete(['/api/theme-radar/alerts/:id', '/api/v1/theme-radar/alerts/:id'], async (req, res) => {
+  try {
+    const scope = await resolveRequestUserScope(req);
+    const id = parseInt(String(req.params.id || ''), 10);
+    if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ success: false, error: 'Invalid alert id' });
+    const removed = await deleteThemeAlert(scope.userIdHash, id);
+    if (!removed) return res.status(404).json({ success: false, error: 'Theme alert not found' });
+    const alerts = await listThemeAlerts(scope.userIdHash);
+    return res.json({ success: true, removed: true, alerts });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to delete theme alert' });
+  }
+});
+
+app.get(['/api/theme-radar/search', '/api/v1/theme-radar/search'], async (req, res) => {
+  try {
+    await waitForPersistentCachesHydrated(5000);
+    const q = String(req.query.q || '').trim();
+    const excludeRaw = String(req.query.exclude || '').trim();
+    const excludes = excludeRaw ? excludeRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const negateRaw = String(req.query.negate || '').trim();
+    const excludeTerms = negateRaw ? negateRaw.split(/[,;/|]+/).map(s => s.trim()).filter(Boolean) : [];
+    const extraRaw = String(req.query.extraTerms || req.query.extra || '').trim();
+    const extraTerms = extraRaw ? extraRaw.split(/[,;/|]+/).map(s => s.trim()).filter(Boolean).slice(0, 24) : [];
+    const smartFilter = req.query.smart !== '0' && req.query.smart !== 'false';
+    const universe = await getUniverseCached();
+    const filingCorpus = await getRecentFilingCorpus();
+    const rawResult = searchThemeRadarProducts(universe, q, excludes, filingCorpus, { excludeTerms, smartFilter, extraTerms });
+    const result = await enrichFinderWithTightness(rawResult);
+    return res.json({ success: true, ...result, enrichedProfilesCount: getEnrichedProfileCount() });
+  } catch (err: any) {
+    console.error('[Theme Radar Search] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to search product themes' });
+  }
+});
+
+app.post(['/api/theme-radar/expand-query', '/api/v1/theme-radar/expand-query'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const query = String(body.query || body.q || '').trim();
+    if (query.length < 2) {
+      return res.status(400).json({ success: false, error: 'Query must be at least 2 characters.' });
+    }
+    const force = Boolean(body.force);
+    const expansion = await expandProductQuery(query, force);
+    return res.json({ success: true, expansion });
+  } catch (err: any) {
+    const msg = String(err?.message || 'Failed to expand product query');
+    const status = /429|quota|rate limit/i.test(msg) ? 429 : /not configured/i.test(msg) ? 503 : 500;
+    console.error('[Theme Radar Expand] Error:', msg);
+    return res.status(status).json({ success: false, error: msg });
+  }
+});
+
+app.post(['/api/theme-radar/enrich-missing', '/api/v1/theme-radar/enrich-missing'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const queryContext = String(body.query || '').trim().slice(0, 140);
+    const force = Boolean(body.force);
+    const rawItems: Array<{ symbol: string; name?: string; industry?: string; sector?: string }> = [];
+    if (Array.isArray(body.candidates)) {
+      for (const c of body.candidates) {
+        const sym = String(c?.symbol || c || '').trim();
+        if (sym) rawItems.push({ symbol: sym, name: c?.name, industry: c?.industry, sector: c?.sector });
+      }
+    } else if (Array.isArray(body.symbols)) {
+      for (const s of body.symbols) {
+        const sym = String(s || '').trim();
+        if (sym) rawItems.push({ symbol: sym });
+      }
+    }
+    if (!rawItems.length) {
+      return res.status(400).json({ success: false, error: 'Provide at least one symbol to enrich.' });
+    }
+
+    const universe = await getUniverseCached();
+    const uMap = new Map<string, any>();
+    for (const u of universe || []) {
+      const sym = String(u?.symbol || u?.ticker || '').toUpperCase().replace(/^NSE:/i, '').replace(/\.NS$/i, '').trim();
+      if (sym) uMap.set(sym, u);
+    }
+
+    const batch = rawItems.slice(0, 8).map(item => {
+      const norm = item.symbol.toUpperCase().replace(/^NSE:/i, '').replace(/\.NS$/i, '').trim();
+      const row = uMap.get(norm);
+      return {
+        symbol: norm,
+        name: item.name || row?.name || row?.companyName || norm,
+        industry: item.industry || row?.industry || '',
+        sector: item.sector || row?.sector || '',
+      };
+    });
+
+    const enrichedRes = await enrichMissingProfiles(batch, { queryContext, force });
+    reloadThemeRadarCachesFromDisk();
+    return res.json({ success: true, ...enrichedRes });
+  } catch (err: any) {
+    const msg = String(err?.message || 'Failed to enrich company profiles');
+    const status = /429|quota|rate limit/i.test(msg) ? 429 : /not configured/i.test(msg) ? 503 : 500;
+    console.error('[Theme Radar Enrich] Error:', msg);
+    return res.status(status).json({ success: false, error: msg });
+  }
+});
+
+app.get(['/api/theme-radar/custom-themes', '/api/v1/theme-radar/custom-themes'], (_req, res) => {
+  return res.json({ success: true, themes: getCustomThemes() });
+});
+
+app.post(['/api/theme-radar/custom-themes', '/api/v1/theme-radar/custom-themes'], (req, res) => {
+  try {
+    const body = req.body || {};
+    const chip = saveCustomTheme({
+      label: typeof body.label === 'string' ? body.label : '',
+      query: typeof body.query === 'string' ? body.query : '',
+      excludeTerms: Array.isArray(body.excludeTerms) || typeof body.excludeTerms === 'string' ? body.excludeTerms : [],
+      sourceType: body.sourceType === 'cluster' ? 'cluster' : 'search',
+    });
+    return res.json({ success: true, theme: chip, themes: getCustomThemes() });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err?.message || 'Failed to save custom theme' });
+  }
+});
+
+app.delete(['/api/theme-radar/custom-themes/:id', '/api/v1/theme-radar/custom-themes/:id'], (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const removed = deleteCustomTheme(id);
+  if (!removed) {
+    return res.status(404).json({ success: false, error: 'Custom theme not found' });
+  }
+  return res.json({ success: true, removed: true, themes: getCustomThemes() });
+});
+
+app.get(['/api/theme-radar/warmup/status', '/api/v1/theme-radar/warmup/status'], (_req, res) => {
+  return res.json({ success: true, ...getWarmupStatus() });
+});
+
+app.post(['/api/theme-radar/warmup/start', '/api/v1/theme-radar/warmup/start'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const limit = Math.max(5, Math.min(1000, parseInt(String(body.limit || '800'), 10) || 800));
+    const force = Boolean(body.force);
+    const universe = await getUniverseCached();
+    const result = startProductProfileWarmup(universe, {
+      limit,
+      force,
+      onBatchFlushed: () => reloadThemeRadarCachesFromDisk()
+    });
+    return res.json({ success: true, started: result.started, ...result.status });
+  } catch (err: any) {
+    console.error('[Theme Radar Warmup] Start error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to start product profile warmup' });
+  }
+});
+
+app.post(['/api/theme-radar/warmup/stop', '/api/v1/theme-radar/warmup/stop'], (_req, res) => {
+  return res.json({ success: true, ...stopProductProfileWarmup() });
+});
+
+app.post(['/api/theme-radar/ai-name', '/api/v1/theme-radar/ai-name'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const groupId = String(body.groupId || '').trim();
+    const groupName = String(body.groupName || '').trim();
+    if (!groupName) {
+      return res.status(400).json({ success: false, error: 'Sub-theme groupName is required' });
+    }
+    const forceRefresh = Boolean(body.force);
+    const universe = await getUniverseCached();
+    const overview = getThemeRadarOverview(universe, {
+      capTier: String(body.cap || 'all'),
+      minGroupSize: Number(body.minSize || 3) || 3,
+      windowDays: Number(body.days || 30) || 30,
+    });
+    const group = overview.themes.find(t => t.id === groupId || t.name.toLowerCase() === groupName.toLowerCase());
+    if (!group) {
+      return res.status(404).json({ success: false, error: 'Sub-theme group not found in active universe' });
+    }
+    const metricsSummary = `Heat ${group.heatScore}/100 | Lifecycle: ${group.lifecycle} | Breadth >50DMA: ${group.breadth50Pct}% | Median 1M: ${group.medianRet1m ?? 'N/A'}% | Median 3M: ${group.medianRet3m ?? 'N/A'}% | Triggers: ${group.epCount} EP, ${group.mybCount} MYB, ${group.bsCount} Bull Snort | ${group.stockCount} stocks`;
+    const constituents = group.stocks.slice(0, 12).map(s => ({
+      symbol: s.symbol,
+      name: s.name,
+      ret1m: s.ret1m,
+      triggers: [
+        ...(s.triggers.ep ? ['EP'] : []),
+        ...(s.triggers.myb ? ['MYB'] : []),
+        ...(s.triggers.bs ? ['BS'] : []),
+      ],
+      snippet: s.productsSnippet || s.subTheme || '',
+    }));
+
+    const result = await runAiThemeName({
+      groupId: group.id,
+      groupName: group.name,
+      parentSector: group.parentSector,
+      metricsSummary,
+      constituents,
+      forceRefresh,
+    });
+    return res.json({ success: true, theme: result });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : 500);
+    console.info(`[Theme Radar AI Name] (${status}):`, err?.message || err);
+    return res.status(status).json({ success: false, error: err?.message || 'Failed to name theme' });
+  }
+});
+
+app.post(['/api/theme-radar/supply-chain', '/api/v1/theme-radar/supply-chain'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const symbol = String(body.symbol || '').trim().toUpperCase().replace(/^NSE:/i, '').replace(/\.NS$/i, '');
+    if (!symbol || !/^[A-Z0-9&._-]{1,24}$/.test(symbol)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const forceRefresh = Boolean(body.force);
+    const universe = await getUniverseCached();
+    const result = await runAiSupplyChainMap({ symbol, universe, forceRefresh });
+    return res.json({ success: true, result });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : 500);
+    console.info(`[Theme Radar Supply Chain] (${status}):`, err?.message || err);
+    return res.status(status).json({ success: false, error: err?.message || 'Failed to map 2nd-order beneficiaries' });
+  }
+});
+
+// Price-First Correlation Clustering endpoints ("Let the Tape Reveal the Theme")
+app.get(['/api/theme-radar/clusters', '/api/v1/theme-radar/clusters'], async (req, res) => {
+  try {
+    const rawWin = String(req.query.window || 'blend').toLowerCase();
+    const windowMode: CorrelationWindowMode = rawWin === '20d' || rawWin === '60d' ? rawWin : 'blend';
+    const poolSize = Math.max(40, Math.min(160, parseInt(String(req.query.pool || '120'), 10) || 120));
+    const thresholdRaw = req.query.threshold !== undefined ? parseFloat(String(req.query.threshold)) : undefined;
+    const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+
+    const universe = await getUniverseCached();
+    const result = await getPriceCorrelationClusters(universe, {
+      windowMode,
+      poolSize,
+      threshold: thresholdRaw !== undefined && Number.isFinite(thresholdRaw) ? thresholdRaw : undefined,
+      force,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('[Theme Radar Clusters] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to compute price correlation clusters' });
+  }
+});
+
+app.post(['/api/theme-radar/clusters/ai-decode', '/api/v1/theme-radar/clusters/ai-decode'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const signature = String(body.signature || '').trim();
+    const members = Array.isArray(body.members) ? body.members : [];
+    if (!signature || !members.length) {
+      return res.status(400).json({ success: false, error: 'Cluster signature and members are required' });
+    }
+    const result = await decodePriceClusterTheme({
+      signature,
+      avgCorr: Number(body.avgCorr || 0),
+      avgCorr20: body.avgCorr20 != null ? Number(body.avgCorr20) : null,
+      avgCorr60: body.avgCorr60 != null ? Number(body.avgCorr60) : null,
+      isCrossSector: Boolean(body.isCrossSector),
+      members: members.slice(0, 10).map((m: any) => ({
+        symbol: String(m?.symbol || '').toUpperCase().trim(),
+        name: String(m?.name || '').trim(),
+        sector: String(m?.sector || 'General').trim(),
+        industry: String(m?.industry || 'Other').trim(),
+        ret1m: m?.ret1m != null ? Number(m.ret1m) : null,
+        triggers: Array.isArray(m?.triggers) ? m.triggers.map(String) : [],
+      })),
+      forceRefresh: Boolean(body.force),
+    });
+    return res.json({ success: true, aiCluster: result });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : 500);
+    console.info(`[Theme Radar Cluster AI] (${status}):`, err?.message || err);
+    return res.status(status).json({ success: false, error: err?.message || 'Failed to decode cluster theme' });
+  }
+});
+
+// Theme Phrase Spike Detector endpoints (Filings + Newsdesk + Concall Audits + EP Briefs vs Price)
+app.get(['/api/theme-radar/phrase-spikes', '/api/v1/theme-radar/phrase-spikes'], async (req, res) => {
+  try {
+    const rawDays = parseInt(String(req.query.days || '30'), 10);
+    const windowDays = rawDays === 60 ? 60 : 30;
+    const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+
+    const universe = await getUniverseCached();
+    const result = await getThemePhraseSpikes(universe, { windowDays, force });
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('[Theme Radar Phrase Spikes] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to compute theme phrase spikes' });
+  }
+});
+
+app.post(['/api/theme-radar/phrase-spikes/ai-brief', '/api/v1/theme-radar/phrase-spikes/ai-brief'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const phraseId = String(body.phraseId || '').trim();
+    const windowDays = Number(body.days) === 60 ? 60 : 30;
+    if (!phraseId) {
+      return res.status(400).json({ success: false, error: 'phraseId is required' });
+    }
+    const universe = await getUniverseCached();
+    const data = await getThemePhraseSpikes(universe, { windowDays });
+    const phrase = data.spikes.find(s => s.id === phraseId);
+    if (!phrase) {
+      return res.status(404).json({ success: false, error: 'Phrase not found in active scan' });
+    }
+    const aiBrief = await generatePhraseSpikeAiBrief({ phrase, forceRefresh: Boolean(body.force) });
+    return res.json({ success: true, aiBrief });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : 500);
+    console.info(`[Theme Radar Phrase AI] (${status}):`, err?.message || err);
+    return res.status(status).json({ success: false, error: err?.message || 'Failed to synthesize phrase brief' });
+  }
+});
+
+// Sub-Theme RRG & Breadth-Flip Tracker endpoint
+app.get(['/api/theme-radar/rrg', '/api/v1/theme-radar/rrg'], async (req, res) => {
+  try {
+    const rawBench = String(req.query.benchmark || 'market').toLowerCase();
+    const benchmark: SubThemeBenchMode = rawBench === 'parent_sector' ? 'parent_sector' : 'market';
+    const minGroupSize = Math.max(3, Math.min(12, parseInt(String(req.query.minSize || '3'), 10) || 3));
+    const tailWeeks = Math.max(4, Math.min(12, parseInt(String(req.query.weeks || '8'), 10) || 8));
+    const lookbackDays = Math.max(10, Math.min(30, parseInt(String(req.query.lookback || '20'), 10) || 20));
+    const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+
+    const universe = await getUniverseCached();
+    const result = await getSubThemeRrgAndFlips(universe, { benchmark, minGroupSize, tailWeeks, lookbackDays, force });
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('[Theme Radar RRG] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to compute sub-theme RRG' });
+  }
+});
+
+// Cross-Tab Confluence Engine endpoint (2+ Theme Radar engines)
+app.get(['/api/theme-radar/confluence', '/api/v1/theme-radar/confluence'], async (req, res) => {
+  try {
+    const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+    const universe = await getUniverseCached();
+    const result = await getThemeConfluence(universe, { force });
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('[Theme Radar Confluence] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to compute cross-tab confluence' });
+  }
+});
+
+async function resolveThemeBriefData(req: express.Request): Promise<{ brief?: ThemeBriefData; status?: number; error?: string }> {
+  const type = String(req.query.type || 'subtheme').toLowerCase();
+  const id = String(req.query.id || '').trim();
+  if (!id) return { status: 400, error: 'Query parameter "id" is required' };
+
+  const universe = await getUniverseCached();
+  const conf = await getThemeConfluence(universe, { force: false }).catch(() => null);
+  const confluenceBySymbol = conf?.bySymbol || {};
+
+  if (type === 'cluster') {
+    const rawWin = String(req.query.window || 'blend').toLowerCase();
+    const windowMode: CorrelationWindowMode = rawWin === '20d' || rawWin === '60d' ? rawWin : 'blend';
+    const poolSize = Math.max(40, Math.min(160, parseInt(String(req.query.pool || '120'), 10) || 120));
+    const cl = await getPriceCorrelationClusters(universe, { windowMode, poolSize, force: false });
+    const cluster = (cl.clusters || []).find(c => c.id === id);
+    if (!cluster) return { status: 404, error: 'Cluster not found in active scan' };
+    return { brief: buildClusterBrief({ cluster, confluenceBySymbol }) };
+  }
+
+  if (type === 'phrase') {
+    const windowDays = parseInt(String(req.query.days || '30'), 10) === 60 ? 60 : 30;
+    const sp = await getThemePhraseSpikes(universe, { windowDays, force: false });
+    const phrase = (sp.spikes || []).find(s => s.id === id);
+    if (!phrase) return { status: 404, error: 'Phrase spike not found in active scan' };
+    return { brief: buildPhraseBrief({ phrase, windowDays, confluenceBySymbol }) };
+  }
+
+  // Default: subtheme
+  const capTier = String(req.query.cap || 'all').toLowerCase();
+  const minGroupSize = Math.max(2, Math.min(15, parseInt(String(req.query.minSize || '3'), 10) || 3));
+  const windowDays = Math.max(7, Math.min(120, parseInt(String(req.query.days || '30'), 10) || 30));
+  let narrativeMap: Map<string, any> | undefined;
+  try {
+    narrativeMap = await getNarrativeSignalsBySymbol(universe, windowDays >= 45 ? 60 : 30);
+  } catch { /* optional */ }
+  let surveillanceMap: Record<string, any> | undefined;
+  try {
+    const snap = await Promise.race([
+      nseSurveillanceService.getSnapshot(false).catch(() => null),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 900)),
+    ]);
+    surveillanceMap = snap?.items;
+  } catch { /* optional */ }
+  const overview = getThemeRadarOverview(universe, { capTier, minGroupSize, windowDays, force: false, narrativeMap, surveillanceMap });
+  const rawTheme = overview.themes.find(t => t.id === id);
+  if (!rawTheme) return { status: 404, error: 'Sub-theme not found' };
+
+  let enriched: any = rawTheme;
+  try {
+    const store = await getThemeHeatHistoryStore(false);
+    const todayDate = getIstDateStr();
+    const mom = computeThemeHeatMomentum(rawTheme.heatScore, rawTheme.breadth50Pct, todayDate, store.byTheme.get(rawTheme.id) || []);
+    enriched = {
+      ...rawTheme,
+      heatDelta7d: mom.heatDelta7d,
+      heatDelta14d: mom.heatDelta14d,
+      heatHistory: mom.history,
+      breadthThrust: mom.breadthThrust,
+    };
+  } catch { /* optional */ }
+
+  let rrgItem: any = undefined;
+  try {
+    const rrg = await getSubThemeRrgAndFlips(universe, { benchmark: 'market', minGroupSize: 3, tailWeeks: 8, lookbackDays: 20, force: false });
+    rrgItem = rrg.items.find(it => it.id === id);
+  } catch { /* optional */ }
+
+  return { brief: buildSubThemeBrief({ theme: enriched, rrgItem, confluenceBySymbol }) };
+}
+
+// Theme Brief JSON/Markdown summary endpoint
+app.get(['/api/theme-radar/brief', '/api/v1/theme-radar/brief'], async (req, res) => {
+  try {
+    const { brief, status, error } = await resolveThemeBriefData(req);
+    if (!brief) return res.status(status || 404).json({ success: false, error: error || 'Brief not found' });
+    return res.json({ success: true, brief });
+  } catch (err: any) {
+    console.error('[Theme Radar Brief] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to build theme brief' });
+  }
+});
+
+// Theme Brief PDF download endpoint
+app.get(['/api/theme-radar/brief.pdf', '/api/v1/theme-radar/brief.pdf'], async (req, res) => {
+  try {
+    const { brief, status, error } = await resolveThemeBriefData(req);
+    if (!brief) return res.status(status || 404).json({ success: false, error: error || 'Brief not found' });
+    const pdfBuf = await renderThemeBriefPdf(brief);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${brief.filenameSlug}.pdf"`);
+    res.setHeader('Content-Length', String(pdfBuf.length));
+    return res.send(pdfBuf);
+  } catch (err: any) {
+    console.error('[Theme Radar Brief PDF] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to export theme brief PDF' });
   }
 });
 
@@ -31697,6 +32720,13 @@ app.listen(PORT, '0.0.0.0', () => {
     .then(() => {
       hydrateBullSnortStoreFromDb(prisma).catch(err => console.warn('[BullSnort Tracker] DB hydrate notice:', err?.message || err));
       hydrateStrongStartStoreFromDb(prisma).catch(err => console.warn('[StrongStartTracker] DB hydrate notice:', err?.message || err));
+      hydrateAllPersistentJsonCaches(prisma, () => {
+        reloadChartProCachesFromDisk();
+        reloadEpEventBriefCacheFromDisk();
+        reloadThemeRadarCachesFromDisk();
+        reloadPriceClusterAiCacheFromDisk();
+        reloadPhraseSpikeAiCacheFromDisk();
+      }).catch(err => console.warn('[PersistentJsonCache] Startup hydrate notice:', err?.message || err));
       getVolBenchmarks().catch(err => console.warn('[LowestVol] Background initialization notice:', err?.message || err));
       nseMcpClient.sync().catch(err => console.warn('[NSE MCP] Startup sync notice:', err?.message || err));
       ensureNifty500Cache().catch(err => console.warn('[Nifty500] Background warm-up notice:', err?.message || err));

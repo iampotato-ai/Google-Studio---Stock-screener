@@ -64,7 +64,6 @@ npm run run-all-jobs
   - Never call `prisma.$disconnect()` during error recovery — it kills in-flight queries for concurrent requests. Use `withPrismaRetry()`.
   - **Never use `prisma.dailyBar.findMany({ distinct: ['tradeDate'] })`** on `DailyBar` (~8.7M+ rows); it streams millions of rows and exhausts the 12-connection pool. Always use `prisma.dailyBar.groupBy({ by: ['tradeDate'] })` or bounded `tradeDate` filters.
 - **Background Jobs (`node-cron` in `server.ts`)**:
-  - Mon–Fri `15 9-15 * * 1-5`: Hourly WhatsApp market report (gated by env vars).
   - Mon–Fri `30 16 * * 1-5`: Bull Snort EOD forward performance update.
   - Mon–Fri `40 16 * * 1-5` (`Asia/Kolkata`): Strong Start 10D performance roll.
   - Guard long-running refreshes and backfills with single-flight locks so overlapping requests cannot race on DB writes.

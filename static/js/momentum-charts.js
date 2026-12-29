@@ -8542,7 +8542,24 @@
         if (urlParams.get('view') === 'charts' || (view && view.classList.contains('active'))) {
             const urlTicker = getTickerFromURL();
             if (urlTicker) state.ticker = urlTicker;
-            setTimeout(() => initWorkspace(), 40);
+            const queueRaw = urlParams.get('queue') || '';
+            const queueSyms = queueRaw
+                ? queueRaw.split(',').map(s => cleanSym(s)).filter(Boolean).slice(0, 40)
+                : [];
+            const wantRv = urlParams.get('rv') === '1';
+            setTimeout(() => {
+                if (queueSyms.length >= 2 && typeof window.loadMomentumChartQueue === 'function') {
+                    window.loadMomentumChartQueue(queueSyms, urlTicker || queueSyms[0]);
+                } else {
+                    initWorkspace();
+                }
+                if (wantRv && typeof window.openChartRvComp === 'function') {
+                    const rvTarget = urlTicker || state.ticker;
+                    setTimeout(() => {
+                        try { window.openChartRvComp('rv', rvTarget); } catch (_) { /* ignore */ }
+                    }, 320);
+                }
+            }, 40);
         }
     });
 })();

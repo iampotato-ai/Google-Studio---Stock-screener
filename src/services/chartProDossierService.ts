@@ -25,6 +25,7 @@ import {
   createGeminiClient,
   FALLBACK_GEMINI_MODELS,
 } from './geminiClient.js';
+import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
 
 export interface DossierQuarterRow {
   period: string;         // e.g. "Sep-26"
@@ -283,6 +284,7 @@ function scheduleAiAuditDiskFlush(): void {
       const out: Record<string, { ts: number; data: AiConcallAuditResult }> = {};
       for (const [k, v] of entries) out[k] = { ts: v.ts, data: v.data };
       fs.writeFileSync(getAiAuditDiskCachePath(), JSON.stringify(out), 'utf8');
+      schedulePgCachePersist('ai_concall_audit_cache', out);
     } catch {
       // ignore disk write issues
     }
@@ -331,14 +333,22 @@ function scheduleDiskCacheFlush(): void {
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       const entries = Array.from(dossierCache.entries())
         .sort((a, b) => b[1].ts - a[1].ts)
-        .slice(0, 300);
+        .slice(0, 1200);
       const out: Record<string, { ts: number; ver: number; data: ChartFundamentalDossier }> = {};
       for (const [k, v] of entries) out[k] = { ts: v.ts, ver: DOSSIER_CACHE_VERSION, data: v.data };
       fs.writeFileSync(getDiskCachePath(), JSON.stringify(out), 'utf8');
+      schedulePgCachePersist('chart_pro_dossier_cache', out);
     } catch {
       // ignore disk write issues
     }
   }, 1000);
+}
+
+export function reloadChartProCachesFromDisk(): void {
+  diskCacheLoaded = false;
+  aiAuditDiskLoaded = false;
+  ensureDiskCacheLoaded();
+  ensureAiAuditDiskCacheLoaded();
 }
 
 function reanchorCircuitHint(dossier: ChartFundamentalDossier, hint: StockContextHint = {}): ChartFundamentalDossier {

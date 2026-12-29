@@ -560,6 +560,9 @@ export function seedTaxonomyCacheFromRows(
   writeDiskCache(built);
 }
 
+const TAXONOMY_403_COOLDOWN_MS = 5 * 60 * 1000;
+let taxonomyBlockedUntil = 0;
+
 async function fetchLiveTaxonomy(): Promise<InternalTaxonomyCache> {
   const payload = {
     filter: [
@@ -577,17 +580,23 @@ async function fetchLiveTaxonomy(): Promise<InternalTaxonomyCache> {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       'Origin': 'https://www.tradingview.com',
-      'Referer': 'https://www.tradingview.com/'
+      'Referer': 'https://www.tradingview.com/',
+      'Accept': 'application/json, text/plain, */*',
+      'Accept-Language': 'en-US,en;q=0.9'
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(15000)
   });
 
   if (!res.ok) {
+    if (res.status === 403) {
+      taxonomyBlockedUntil = Date.now() + TAXONOMY_403_COOLDOWN_MS;
+    }
     throw new Error(`TradingView taxonomy scanner HTTP ${res.status}`);
   }
+  taxonomyBlockedUntil = 0;
 
   const json: any = await res.json();
   const rawRows: any[] = Array.isArray(json?.data) ? json.data : [];
@@ -647,6 +656,24 @@ export async function getStockTaxonomySnapshot(force = false): Promise<{
     }
   }
 
+  // If TradingView CloudFront recently returned 403, serve cached snapshot quietly until cooldown expires
+  if (!force && Date.now() < taxonomyBlockedUntil) {
+    if (memoryCache) {
+      return {
+        etag: memoryCache.etag,
+        snapshot: { ...memoryCache.snapshot, source: 'cache', stale: true }
+      };
+    }
+    const disk = readDiskCache();
+    if (disk) {
+      memoryCache = disk;
+      return {
+        etag: disk.etag,
+        snapshot: { ...disk.snapshot, source: 'cache', stale: true }
+      };
+    }
+  }
+
   if (inFlight) {
     const result = await inFlight;
     return { etag: result.etag, snapshot: result.snapshot };
@@ -659,8 +686,12 @@ export async function getStockTaxonomySnapshot(force = false): Promise<{
       return fresh;
     })
     .catch((err) => {
+      const msg = String(err?.message || err);
+      const is403 = msg.includes('403');
       if (memoryCache) {
-        console.warn('[Taxonomy] Live fetch failed, serving cached snapshot:', err?.message || err);
+        if (!is403) {
+          console.warn('[Taxonomy] Live fetch failed, serving cached snapshot:', msg);
+        }
         return {
           ...memoryCache,
           snapshot: { ...memoryCache.snapshot, source: 'cache' as const, stale: true }

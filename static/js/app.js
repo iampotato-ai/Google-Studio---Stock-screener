@@ -1405,6 +1405,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof window.initMarketMapWorkspace === 'function') window.initMarketMapWorkspace();
         } else if (viewName === 'stage-analysis') {
             if (typeof window.initStageAnalysisWorkspace === 'function') window.initStageAnalysisWorkspace();
+        } else if (viewName === 'theme-radar') {
+            if (typeof window.initThemeRadarWorkspace === 'function') window.initThemeRadarWorkspace();
         } else if (viewName === 'rrg') {
             const rc = document.getElementById('rrg-container');
             if (rc) rc.style.display = 'flex';
@@ -23109,33 +23111,242 @@ function openEPDetailModal(symbol) {
     const salesSummaryEl = document.getElementById('ep-fund-sales-summary');
     if (salesSummaryEl) salesSummaryEl.textContent = '';
     
-    const aiSummaryTextEl = document.getElementById('ep-detail-ai-summary-text');
-    if (aiSummaryTextEl) {
-        aiSummaryTextEl.textContent = 'Analyzing EP score drivers...';
+    const epBriefBodyEl = document.getElementById('ep-event-brief-body');
+    const epBriefMetaEl = document.getElementById('ep-event-brief-meta');
+    const epBriefBtnEl = document.getElementById('ep-event-brief-btn');
+    const epBriefBtnLabelEl = document.getElementById('ep-event-brief-btn-label');
+
+    const escBriefHtml = (s) => String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeHttpUrl = (u) => {
+        const s = String(u || '').trim();
+        return /^https?:\/\//i.test(s) ? escBriefHtml(s) : '';
+    };
+
+    const setBriefButtonState = (mode) => {
+        if (!epBriefBtnEl || !epBriefBtnLabelEl) return;
+        if (mode === 'loading') {
+            epBriefBtnEl.disabled = true;
+            epBriefBtnLabelEl.textContent = 'Analyzing PDFs...';
+        } else if (mode === 'refresh') {
+            epBriefBtnEl.disabled = false;
+            epBriefBtnLabelEl.textContent = 'Refresh Brief';
+        } else {
+            epBriefBtnEl.disabled = false;
+            epBriefBtnLabelEl.textContent = 'Analyze Event PDFs';
+        }
+    };
+
+    const formatBriefTimestamp = (iso) => {
+        if (!iso) return '';
+        try {
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '';
+            return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) + ' ' +
+                   d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+        } catch {
+            return '';
+        }
+    };
+
+    const shortModelName = (m) => {
+        const s = String(m || '').trim();
+        if (!s) return '';
+        return s.includes('/') ? s.split('/').pop() : s;
+    };
+
+    const renderEpEventBrief = (brief, isCached = false) => {
+        if (!epBriefBodyEl) return;
+        if (!brief) {
+            if (epBriefMetaEl) epBriefMetaEl.textContent = '';
+            setBriefButtonState('analyze');
+            epBriefBodyEl.innerHTML = `
+                <div class="ep-brief-empty">
+                    Click <strong>Analyze Event PDFs</strong> to download and read the latest 1–3 corporate announcement or filing PDFs near the EP trigger date.
+                </div>
+            `;
+            return;
+        }
+
+        setBriefButtonState('refresh');
+        const tsLabel = formatBriefTimestamp(brief.generated_at);
+        const srcCount = Array.isArray(brief.sources_analyzed) ? brief.sources_analyzed.length : 0;
+        const metaParts = [];
+        if (isCached) metaParts.push('Cached (7d)');
+        if (srcCount > 0) metaParts.push(`${srcCount} PDF${srcCount > 1 ? 's' : ''} · ${brief.total_pages_read || 0}p`);
+        else metaParts.push('Headlines & Results');
+        if (brief.model_used) metaParts.push(shortModelName(brief.model_used));
+        if (tsLabel) metaParts.push(tsLabel);
+        if (epBriefMetaEl) epBriefMetaEl.textContent = metaParts.join(' · ');
+
+        const toneRaw = String(brief.event_tone || 'Neutral').toLowerCase();
+        const toneCls = (toneRaw.includes('bull') || toneRaw.includes('construct')) ? 'tone-bull'
+            : (toneRaw.includes('neg') || toneRaw.includes('bear')) ? 'tone-bear'
+            : (toneRaw.includes('mix') || toneRaw.includes('cauti')) ? 'tone-warn' : 'tone-neutral';
+
+        const factsHtml = Array.isArray(brief.key_facts) && brief.key_facts.length
+            ? `<div class="ep-brief-subblock">
+                 <div class="ep-brief-subhead">Key Facts &amp; Numbers</div>
+                 <ul class="ep-brief-list">
+                   ${brief.key_facts.map(f => `<li>${escBriefHtml(f)}</li>`).join('')}
+                 </ul>
+               </div>`
+            : '';
+
+        const quotesHtml = Array.isArray(brief.evidence_quotes) && brief.evidence_quotes.length
+            ? `<div class="ep-brief-subblock">
+                 <div class="ep-brief-subhead">Direct PDF Evidence</div>
+                 <div class="ep-brief-quotes">
+                   ${brief.evidence_quotes.map(q => `
+                     <blockquote class="ep-brief-quote">
+                       <p>“${escBriefHtml(q.quote)}”</p>
+                       <footer>${escBriefHtml(q.source)}${q.page ? ` · <span>${escBriefHtml(q.page)}</span>` : ''}</footer>
+                     </blockquote>
+                   `).join('')}
+                 </div>
+               </div>`
+            : '';
+
+        const drivers = Array.isArray(brief.durability_drivers) ? brief.durability_drivers : [];
+        const risks = Array.isArray(brief.key_risks) ? brief.key_risks : [];
+        const splitHtml = (drivers.length || risks.length)
+            ? `<div class="ep-brief-split">
+                 <div class="ep-brief-col is-drivers">
+                   <div class="ep-brief-subhead">Follow-Through Drivers</div>
+                   ${drivers.length ? `<ul class="ep-brief-list">${drivers.map(d => `<li>${escBriefHtml(d)}</li>`).join('')}</ul>` : `<div class="ep-brief-muted">No drivers specified.</div>`}
+                 </div>
+                 <div class="ep-brief-col is-risks">
+                   <div class="ep-brief-subhead">Key Risks &amp; Watchpoints</div>
+                   ${risks.length ? `<ul class="ep-brief-list">${risks.map(r => `<li>${escBriefHtml(r)}</li>`).join('')}</ul>` : `<div class="ep-brief-muted">No specific risks flagged.</div>`}
+                 </div>
+               </div>`
+            : '';
+
+        const sourcesHtml = Array.isArray(brief.sources_analyzed) && brief.sources_analyzed.length
+            ? `<div class="ep-brief-sources">
+                 <span class="ep-brief-sources-lbl">Sources:</span>
+                 ${brief.sources_analyzed.map(src => {
+                     const safeUrl = safeHttpUrl(src.url);
+                     const chipLabel = `${escBriefHtml(src.label)}${src.date ? ` (${escBriefHtml(src.date)})` : ''} · ${src.pagesSelected}/${src.pageCount}p`;
+                     return safeUrl
+                         ? `<a class="ep-brief-source-chip" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${chipLabel}</a>`
+                         : `<span class="ep-brief-source-chip">${chipLabel}</span>`;
+                 }).join('')}
+               </div>`
+            : '';
+
+        epBriefBodyEl.innerHTML = `
+            <div class="ep-brief-headline-row">
+                <div class="ep-brief-event-title">${escBriefHtml(brief.event_title || `${symbol} Catalyst Brief`)}</div>
+                <div class="ep-brief-tags">
+                    <span class="ep-brief-tag">${escBriefHtml(brief.catalyst_type || 'Catalyst')}</span>
+                    <span class="ep-brief-tag ${toneCls}">${escBriefHtml(brief.event_tone || 'Neutral')}</span>
+                    <span class="ep-brief-tag">Impact: ${escBriefHtml(brief.materiality || 'Medium')}</span>
+                    <span class="ep-brief-tag">${escBriefHtml(brief.durability || 'Unclear')}</span>
+                </div>
+            </div>
+            <p class="ep-brief-summary">${escBriefHtml(brief.event_summary || '')}</p>
+            ${brief.market_reaction_link ? `<div class="ep-brief-reaction"><strong>Market reaction link:</strong> ${escBriefHtml(brief.market_reaction_link)}</div>` : ''}
+            ${factsHtml}
+            ${quotesHtml}
+            ${splitHtml}
+            <div class="ep-brief-footer">
+                ${sourcesHtml}
+                <div class="ep-brief-note">${escBriefHtml(brief.pdf_note || '')}</div>
+            </div>
+        `;
+        if (window.initIcons) window.initIcons(epBriefBodyEl);
+    };
+
+    const setStripText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+    setStripText('ep-strip-cat', '—');
+    setStripText('ep-strip-rep', '—');
+    setStripText('ep-strip-neg', '—');
+    setStripText('ep-strip-move', '—');
+    setStripText('ep-strip-rvol', '—');
+    setStripText('ep-strip-date', '—');
+
+    if (epBriefMetaEl) epBriefMetaEl.textContent = '';
+    if (epBriefBodyEl) {
+        epBriefBodyEl.innerHTML = `<div class="ep-brief-empty">Loading EP details &amp; checking saved event brief...</div>`;
     }
-    
+    setBriefButtonState('analyze');
+
     const epMultiAgentContainer = document.getElementById('ep-detail-multi-agent-container');
     const epAgentOpinionsList = document.getElementById('ep-detail-agent-opinions-list');
     if (epMultiAgentContainer) {
         epMultiAgentContainer.style.display = 'none';
+        epMultiAgentContainer.removeAttribute('open');
     }
     if (epAgentOpinionsList) {
         epAgentOpinionsList.innerHTML = '';
     }
-    
+
     const chartContainer = document.getElementById('ep-detail-chart');
     if (chartContainer) {
         chartContainer.innerHTML = '<div style="display:flex; align-items:center; justify-content:center; height:100%; color:var(--color-text-secondary); font-size:0.8rem;">Loading chart...</div>';
     }
-    
+
     const fundTbody = document.getElementById('ep-detail-fundamentals-body');
     fundTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 1.5rem; color:var(--color-text-secondary);">Loading financials...</td></tr>`;
-    
+
     const eventsContainer = document.getElementById('ep-detail-events-container');
     eventsContainer.innerHTML = `<div style="text-align:center; padding: 1.5rem; color:var(--color-text-secondary);">Loading events...</div>`;
-    
+
     modal.classList.remove('hidden');
-    
+
+    // Bind on-demand Analyze / Refresh button (race-safe via reqSeq)
+    let currentBriefState = null;
+    let currentFeatureDate = '';
+    const triggerEventBriefAnalysis = async (forceRefresh) => {
+        if (!epBriefBodyEl || reqSeq !== epDetailModalReqSeq) return;
+        setBriefButtonState('loading');
+        if (epBriefMetaEl) epBriefMetaEl.textContent = 'Downloading & reading filing PDFs...';
+        epBriefBodyEl.innerHTML = `
+            <div class="ep-brief-loading">
+                <div class="ep-brief-spinner"></div>
+                <div>Fetching up to 3 exchange filing PDFs near ${escBriefHtml(currentFeatureDate || 'the EP date')} and running catalyst analysis...</div>
+            </div>
+        `;
+        try {
+            const resp = await fetch(`/api/ep/${encodeURIComponent(symbol)}/event-brief`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ force: Boolean(forceRefresh), feature_date: currentFeatureDate || undefined })
+            });
+            const json = await resp.json().catch(() => ({}));
+            if (reqSeq !== epDetailModalReqSeq || modal.classList.contains('hidden')) return;
+            if (!resp.ok || !json?.success || !json?.brief) {
+                throw new Error(json?.error || `Request failed (${resp.status})`);
+            }
+            currentBriefState = json.brief;
+            renderEpEventBrief(json.brief, Boolean(json.cached));
+        } catch (err) {
+            if (reqSeq !== epDetailModalReqSeq || modal.classList.contains('hidden')) return;
+            const msg = String(err?.message || 'Unable to analyze EP event PDFs right now.');
+            if (currentBriefState) {
+                renderEpEventBrief(currentBriefState, true);
+                if (typeof showToast === 'function') showToast(`Refresh failed: ${msg}`, 'error');
+            } else {
+                setBriefButtonState('analyze');
+                if (epBriefMetaEl) epBriefMetaEl.textContent = 'Analysis unavailable';
+                epBriefBodyEl.innerHTML = `<div class="ep-brief-error">${escBriefHtml(msg)}</div>`;
+            }
+        }
+    };
+
+    if (epBriefBtnEl) {
+        epBriefBtnEl.onclick = () => triggerEventBriefAnalysis(Boolean(currentBriefState));
+    }
+
     // Fire EP-aware Multi-Agent Consensus in parallel with EP detail fetch
     const aiSummaryPromise = EP_API.get(`/api/v1/score/${encodeURIComponent(symbol)}/ai_summary?exchange=NSE&context=ep`).catch(err => {
         console.warn(`[EP Detail Multi-Agent] Async fetch error for ${symbol}:`, err);
@@ -23150,7 +23361,8 @@ function openEPDetailModal(symbol) {
                 modal.classList.add('hidden');
                 return;
             }
-            
+
+            currentFeatureDate = data.feature_date || '';
             document.getElementById('ep-detail-title-ticker').textContent = data.symbol;
             const epModalSmeBadge = document.getElementById('ep-detail-sme-badge');
             if (epModalSmeBadge) {
@@ -23165,31 +23377,36 @@ function openEPDetailModal(symbol) {
             } else {
                 document.getElementById('ep-detail-score').textContent = '-';
             }
-            
-            const aiSummaryTextEl = document.getElementById('ep-detail-ai-summary-text');
-            if (aiSummaryTextEl) {
-                aiSummaryTextEl.textContent = data.score_explanation || 'No score explanation available.';
-            }
 
-            const aiReasoningContainer = document.getElementById('ep-detail-ai-reasoning-container');
-            const aiReasoningText = document.getElementById('ep-detail-ai-reasoning-text');
-            if (aiReasoningContainer && aiReasoningText) {
-                if (data.score_explanation_reasoning) {
-                    aiReasoningText.textContent = data.score_explanation_reasoning;
-                    aiReasoningContainer.style.display = 'block';
-                    aiReasoningContainer.removeAttribute('open');
-                } else {
-                    aiReasoningText.textContent = '';
-                    aiReasoningContainer.style.display = 'none';
-                }
-            }
-            
+            // Populate retained quantitative score strip
+            const fmtScore100 = (v) => {
+                if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+                const n = Number(v);
+                return `${n > 0 && n <= 1.0 ? Math.round(n * 100) : Math.round(n)}/100`;
+            };
+            const dayNum = data.price_change_pct ?? data.priceChangePct;
+            const gapNum = data.gap_pct ?? data.gapPct;
+            const rvolStrip = Number(data.rvol ?? data.rel_volume);
+            const moveParts = [];
+            if (dayNum != null && !Number.isNaN(Number(dayNum))) moveParts.push(`${Number(dayNum) >= 0 ? '+' : ''}${Number(dayNum).toFixed(1)}%`);
+            if (gapNum != null && !Number.isNaN(Number(gapNum))) moveParts.push(`gap ${Number(gapNum) >= 0 ? '+' : ''}${Number(gapNum).toFixed(1)}%`);
+            setStripText('ep-strip-cat', fmtScore100(data.catalyst_score));
+            setStripText('ep-strip-rep', fmtScore100(data.repricing_score));
+            setStripText('ep-strip-neg', fmtScore100(data.neglect_score));
+            setStripText('ep-strip-move', moveParts.length ? moveParts.join(' · ') : '—');
+            setStripText('ep-strip-rvol', Number.isFinite(rvolStrip) && rvolStrip > 0 ? `${rvolStrip.toFixed(1)}x` : '—');
+            setStripText('ep-strip-date', currentFeatureDate ? String(currentFeatureDate).slice(0, 10) : '—');
+
+            // Render cached 7-day EP Event Brief immediately if present, otherwise clean CTA
+            currentBriefState = data.event_brief || null;
+            renderEpEventBrief(currentBriefState, Boolean(currentBriefState));
+
             const confEl = document.getElementById('ep-detail-confidence');
             confEl.textContent = data.confidence || 'LOW';
             confEl.style.color = data.confidence === 'HIGH' ? '#10b981' : data.confidence === 'MEDIUM' ? '#3b82f6' : '#9ca3af';
-            
+
             document.getElementById('ep-detail-mktcap').textContent = data.market_cap_cr ? `| Mkt Cap: ₹${data.market_cap_cr.toLocaleString('en-IN', {maximumFractionDigits:1})} Cr` : '';
-            
+
             // Render Multi-Agent Consensus when parallel promise resolves (guarded by reqSeq)
             aiSummaryPromise.then(aiRes => {
                 if (reqSeq !== epDetailModalReqSeq || modal.classList.contains('hidden')) return;
@@ -23197,7 +23414,7 @@ function openEPDetailModal(symbol) {
                     const techOpinion = aiRes.agent_opinions.Technical_Analyst || aiRes.agent_opinions.technical_agent || '';
                     const fundOpinion = aiRes.agent_opinions.Fundamental_Analyst || aiRes.agent_opinions.fundamental_agent || '';
                     const riskOpinion = aiRes.agent_opinions.Risk_Manager || aiRes.agent_opinions.risk_agent || '';
-                    
+
                     const listEl = document.getElementById('ep-detail-agent-opinions-list');
                     const containerEl = document.getElementById('ep-detail-multi-agent-container');
                     if (listEl && containerEl) {
