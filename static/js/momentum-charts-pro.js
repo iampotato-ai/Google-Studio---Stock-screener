@@ -109,7 +109,7 @@
         aiAuditLoading: false,
         aiAuditError: null,
         aiPdfDownloading: false,
-        activeReportTab: 'concall', // 'concall' | 'catalysts' | 'guidance'
+        activeReportTab: 'concall', // 'concall' | 'catalysts' | 'guidance' | 'storyline'
         catalystsCache: new Map(), // sym -> report
         catalystsLoading: false,
         catalystsError: null,
@@ -118,6 +118,12 @@
         guidanceLoading: false,
         guidanceError: null,
         guidancePdfDownloading: false,
+        storylineCache: new Map(), // sym -> { report, svgLight, svgDark }
+        storylineLoading: false,
+        storylineError: null,
+        storylineTheme: 'light', // 'light' | 'dark'
+        storylineSelectedPin: null,
+        storylinePdfDownloading: false,
 
         // Benchmark Mini-Chart state
         benchChart: null,
@@ -1453,6 +1459,7 @@
         if (rawCachedAudit && !cachedAudit) proState.aiAuditCache.delete(sym);
         const cachedCatalysts = proState.catalystsCache.get(sym);
         const cachedGuidance = proState.guidanceCache.get(sym);
+        const cachedStoryline = proState.storylineCache.get(sym);
         const activeTab = proState.activeReportTab || 'concall';
 
         if (aiBtn) {
@@ -1468,12 +1475,15 @@
             btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
             const hasData = (tab === 'concall' && Boolean(cachedAudit))
                 || (tab === 'catalysts' && Boolean(cachedCatalysts))
-                || (tab === 'guidance' && Boolean(cachedGuidance));
+                || (tab === 'guidance' && Boolean(cachedGuidance))
+                || (tab === 'storyline' && Boolean(cachedStoryline));
             btn.classList.toggle('has-data', hasData);
         });
 
         if (aiBox) {
-            if (activeTab === 'catalysts') {
+            if (activeTab === 'storyline') {
+                renderStorylinePanel(aiBox, sym, cachedStoryline);
+            } else if (activeTab === 'catalysts') {
                 renderCatalystsPanel(aiBox, sym, cachedCatalysts);
             } else if (activeTab === 'guidance') {
                 renderGuidancePanel(aiBox, sym, cachedGuidance);
@@ -2269,6 +2279,369 @@
             'guidancePdfDownloading',
             'guidanceError',
         );
+    }
+
+    // ==================== 6B. PRICE-ACTION STORYLINE (`STORY`) ====================
+    function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function downloadStorylineSvg(sym, theme, svgStr, asOfDate) {
+        const safeDate = asOfDate || new Date().toISOString().slice(0, 10);
+        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        triggerBlobDownload(blob, `${sym}_STORYLINE_${theme.toUpperCase()}_${safeDate}.svg`);
+    }
+
+    async function exportStorylineClientPng(sym, theme, svgStr, asOfDate) {
+        const safeDate = asOfDate || new Date().toISOString().slice(0, 10);
+        const filename = `${sym}_STORYLINE_${theme.toUpperCase()}_${safeDate}.png`;
+        try {
+            if (document.fonts && document.fonts.ready) {
+                await document.fonts.ready;
+            }
+            const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const objUrl = URL.createObjectURL(svgBlob);
+            try {
+                const img = new Image();
+                img.decoding = 'sync';
+                await new Promise((resolve, reject) => {
+                    img.onload = resolve;
+                    img.onerror = reject;
+                    img.src = objUrl;
+                });
+                const canvas = document.createElement('canvas');
+                canvas.width = 3200;
+                canvas.height = 2240;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) throw new Error('Canvas unavailable');
+                ctx.drawImage(img, 0, 0, 3200, 2240);
+                const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+                if (!pngBlob) throw new Error('PNG conversion returned empty blob');
+                triggerBlobDownload(pngBlob, filename);
+                return;
+            } finally {
+                URL.revokeObjectURL(objUrl);
+            }
+        } catch (_err) {
+            // Fallback to server-side @resvg/resvg-js 2x PNG with bundled Noto Sans TTFs
+            const res = await fetch(`/api/v1/chart-pro/${encodeURIComponent(sym)}/storyline.png?theme=${encodeURIComponent(theme)}&download=1`);
+            if (!res.ok) throw new Error(`PNG export failed (HTTP ${res.status})`);
+            const blob = await res.blob();
+            triggerBlobDownload(blob, filename);
+        }
+    }
+
+    async function downloadStorylinePdf(sym, theme, asOfDate) {
+        if (!sym || proState.storylinePdfDownloading) return;
+        proState.storylinePdfDownloading = true;
+        renderTriggersDrawer();
+        try {
+            const res = await fetch(`/api/v1/chart-pro/${encodeURIComponent(sym)}/storyline.pdf?theme=${encodeURIComponent(theme)}`);
+            if (!res.ok) {
+                const errJson = await res.json().catch(() => ({}));
+                throw new Error(errJson?.error || `Storyline PDF failed (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            const safeDate = asOfDate || new Date().toISOString().slice(0, 10);
+            triggerBlobDownload(blob, `${sym}_STORYLINE_${theme.toUpperCase()}_${safeDate}.pdf`);
+        } catch (err) {
+            proState.storylineError = err?.message || 'Unable to download Storyline PDF.';
+        } finally {
+            proState.storylinePdfDownloading = false;
+            renderTriggersDrawer();
+        }
+    }
+
+    function openStorylineFullscreenModal(sym, bundle) {
+        if (!bundle?.report) return;
+        document.getElementById('mc-story-modal-backdrop')?.remove();
+
+        let modalTheme = proState.storylineTheme || 'light';
+        let zoomPct = 100;
+        let selectedPin = proState.storylineSelectedPin || null;
+        const report = bundle.report;
+        const milestones = Array.isArray(report.milestones) ? report.milestones : [];
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'mc-story-modal-backdrop';
+        backdrop.className = 'mc-story-modal-backdrop';
+
+        const renderModal = () => {
+            const svgStr = modalTheme === 'dark' ? bundle.svgDark : bundle.svgLight;
+            const ms = milestones.find((m) => m.pinCode === selectedPin) || milestones.find((m) => m.isInflection) || milestones[0] || null;
+            backdrop.innerHTML = `
+                <div class="mc-story-modal-bar">
+                    <div class="mc-story-modal-title">${escapeHtml(`${report.companyName} (${sym}) — Price-Action Storyline`)}</div>
+                    <div class="mc-story-modal-tools">
+                        <div class="mc-story-theme-seg">
+                            <button type="button" class="mc-story-theme-btn ${modalTheme === 'light' ? 'active' : ''}" data-mtheme="light">Light</button>
+                            <button type="button" class="mc-story-theme-btn ${modalTheme === 'dark' ? 'active' : ''}" data-mtheme="dark">Dark</button>
+                        </div>
+                        <button type="button" class="mc-story-exp-btn" data-mzoom="-25">−</button>
+                        <button type="button" class="mc-story-exp-btn" data-mzoom="reset">${zoomPct}%</button>
+                        <button type="button" class="mc-story-exp-btn" data-mzoom="25">+</button>
+                        <button type="button" class="mc-story-exp-btn" data-mexp="png">PNG 2×</button>
+                        <button type="button" class="mc-story-exp-btn" data-mexp="svg">SVG</button>
+                        <button type="button" class="mc-story-exp-btn" data-mexp="pdf">PDF</button>
+                        <button type="button" class="mc-story-exp-btn" data-mclose="1">Close ✕</button>
+                    </div>
+                </div>
+                <div class="mc-story-modal-viewport ${modalTheme === 'light' ? 'is-light' : ''}">
+                    <div class="mc-story-modal-canvas" style="width:${zoomPct}%;max-width:${Math.round(1600 * (zoomPct / 100))}px;">
+                        ${svgStr}
+                    </div>
+                </div>
+                ${ms ? `<div class="mc-story-modal-src"><strong>#${escapeHtml(ms.pinCode)} · ${escapeHtml(ms.displayMonth)} (₹${Math.round(ms.closePrice || 0).toLocaleString('en-IN')})</strong> — ${escapeHtml(ms.quarterOrEventLabel)}: ${escapeHtml(ms.phaseTitle)} · <em>Source: ${escapeHtml(ms.sourceRef || 'Exchange Filing')}</em></div>` : ''}
+            `;
+
+            backdrop.querySelectorAll('[data-mtheme]').forEach((b) => {
+                b.addEventListener('click', () => {
+                    modalTheme = b.getAttribute('data-mtheme') || 'light';
+                    proState.storylineTheme = modalTheme;
+                    renderModal();
+                    renderTriggersDrawer();
+                });
+            });
+            backdrop.querySelectorAll('[data-mzoom]').forEach((b) => {
+                b.addEventListener('click', () => {
+                    const act = b.getAttribute('data-mzoom');
+                    if (act === 'reset') zoomPct = 100;
+                    else zoomPct = Math.max(60, Math.min(225, zoomPct + Number(act)));
+                    renderModal();
+                });
+            });
+            backdrop.querySelector('[data-mexp="png"]')?.addEventListener('click', () => {
+                exportStorylineClientPng(sym, modalTheme, modalTheme === 'dark' ? bundle.svgDark : bundle.svgLight, report.spine?.asOfDate);
+            });
+            backdrop.querySelector('[data-mexp="svg"]')?.addEventListener('click', () => {
+                downloadStorylineSvg(sym, modalTheme, modalTheme === 'dark' ? bundle.svgDark : bundle.svgLight, report.spine?.asOfDate);
+            });
+            backdrop.querySelector('[data-mexp="pdf"]')?.addEventListener('click', () => {
+                downloadStorylinePdf(sym, modalTheme, report.spine?.asOfDate);
+            });
+            backdrop.querySelector('[data-mclose="1"]')?.addEventListener('click', closeModal);
+            backdrop.querySelectorAll('[data-pin]').forEach((el) => {
+                el.addEventListener('click', () => {
+                    selectedPin = el.getAttribute('data-pin');
+                    proState.storylineSelectedPin = selectedPin;
+                    renderModal();
+                });
+            });
+        };
+
+        const onKey = (ev) => {
+            if (ev.key === 'Escape') closeModal();
+        };
+        const closeModal = () => {
+            document.removeEventListener('keydown', onKey);
+            backdrop.remove();
+        };
+        backdrop.addEventListener('click', (ev) => {
+            if (ev.target === backdrop) closeModal();
+        });
+        document.addEventListener('keydown', onKey);
+        document.body.appendChild(backdrop);
+        renderModal();
+    }
+
+    function renderStorylinePanel(aiBox, sym, rawBundle) {
+        const bundle = rawBundle && rawBundle.report && Number(rawBundle.report.schema_version || 0) >= 1 ? rawBundle : null;
+        if (rawBundle && !bundle) proState.storylineCache.delete(sym);
+        aiBox.classList.remove('hidden');
+
+        if (proState.storylineLoading) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-ai-loading">
+                    <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
+                    <span>Building 24-month NSE price curve &amp; synthesizing fundamental milestones...</span>
+                </div>
+            `;
+            return;
+        }
+        if (proState.storylineError && !bundle) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-ai-err">
+                    <strong>Price-Action Storyline Unavailable</strong>
+                    <p>${escapeHtml(proState.storylineError)}</p>
+                    <button type="button" class="mc-trig-rp-cta" id="mc-trig-story-run-btn" style="margin-top:8px;">Retry Generation</button>
+                </div>
+            `;
+            aiBox.querySelector('#mc-trig-story-run-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerStoryline(true);
+            });
+            return;
+        }
+        if (!bundle) {
+            aiBox.innerHTML = `
+                <div class="mc-trig-rp-empty">
+                    <div class="mc-trig-rp-empty-hdr">
+                        <strong>Price-Action Storyline Infographic</strong>
+                        <span class="mc-trig-rtab-code">STORY</span>
+                    </div>
+                    <p>Deterministic 24-month monthly NSE closing price chart overlaid with 6–8 verified fundamental milestones, call-day % reactions, and 1-click SVG / 2× PNG / Landscape PDF export.</p>
+                    <button type="button" class="mc-trig-rp-cta" id="mc-trig-story-run-btn">Generate Storyline Infographic</button>
+                </div>
+            `;
+            aiBox.querySelector('#mc-trig-story-run-btn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerStoryline(false);
+            });
+            return;
+        }
+
+        const report = bundle.report;
+        const theme = proState.storylineTheme === 'dark' ? 'dark' : 'light';
+        const svgStr = theme === 'dark' ? bundle.svgDark : bundle.svgLight;
+        const milestones = Array.isArray(report.milestones) ? report.milestones : [];
+        const activePin = proState.storylineSelectedPin || (milestones.find((m) => m.isInflection) || milestones[0])?.pinCode || null;
+        const activeMs = milestones.find((m) => m.pinCode === activePin) || null;
+        const errBanner = proState.storylineError
+            ? `<div class="mc-trig-ai-err" style="margin-bottom:6px;"><strong>Notice</strong><p>${escapeHtml(proState.storylineError)}</p></div>`
+            : '';
+
+        const chipsHtml = milestones.map((m) => {
+            const cls = [
+                'mc-story-pin-chip',
+                m.isInflection ? 'is-inf' : '',
+                m.pinCode === activePin ? 'active' : '',
+            ].filter(Boolean).join(' ');
+            return `<button type="button" class="${cls}" data-story-chip="${escapeHtml(m.pinCode)}" title="${escapeHtml(`${m.displayMonth} · ${m.phaseTitle}`)}">${escapeHtml(`${m.pinCode} ${m.quarterOrEventLabel}`)}</button>`;
+        }).join('');
+
+        aiBox.innerHTML = `
+            ${errBanner}
+            <div class="mc-trig-ai-hdr">
+                <span class="mc-trig-ai-title">Storyline · ${escapeHtml(report.spine?.stageLabel || '24M')}</span>
+                <span class="mc-trig-ai-hdr-right">
+                    <button type="button" class="mc-trig-rp-ref-btn" id="mc-trig-story-ref-btn" title="Regenerate Storyline">↻</button>
+                </span>
+            </div>
+            <div class="mc-trig-ai-meta">${escapeHtml(report.spine?.windowLabel || '')} · ${milestones.length} milestones · ${escapeHtml(report.sourceSummary || '')}</div>
+            <div class="mc-story-toolbar">
+                <div class="mc-story-theme-seg">
+                    <button type="button" class="mc-story-theme-btn ${theme === 'light' ? 'active' : ''}" data-story-theme="light">Light</button>
+                    <button type="button" class="mc-story-theme-btn ${theme === 'dark' ? 'active' : ''}" data-story-theme="dark">Dark</button>
+                </div>
+                <div class="mc-story-export-row">
+                    <button type="button" class="mc-story-exp-btn" id="mc-story-btn-png">PNG 2×</button>
+                    <button type="button" class="mc-story-exp-btn" id="mc-story-btn-svg">SVG</button>
+                    <button type="button" class="mc-story-exp-btn" id="mc-story-btn-pdf" ${proState.storylinePdfDownloading ? 'disabled' : ''}>${proState.storylinePdfDownloading ? 'PDF…' : 'PDF'}</button>
+                    <button type="button" class="mc-story-exp-btn" id="mc-story-btn-zoom">⤢ Zoom</button>
+                </div>
+            </div>
+            <div class="mc-story-stage-wrap ${theme === 'light' ? 'is-light' : ''}" id="mc-story-stage-wrap" title="Click to inspect fullscreen">
+                ${svgStr}
+                <span class="mc-story-zoom-hint">Click to Zoom ⤢</span>
+            </div>
+            <div class="mc-story-pin-chips">${chipsHtml}</div>
+            ${activeMs ? `
+                <div class="mc-story-source-bar">
+                    <strong>#${escapeHtml(activeMs.pinCode)} · ${escapeHtml(activeMs.displayMonth)} (₹${Math.round(activeMs.closePrice || 0).toLocaleString('en-IN')})</strong>
+                    — ${escapeHtml(activeMs.phaseTitle)}
+                    ${activeMs.callDayRetPct !== null && activeMs.callDayRetPct !== undefined ? ` <span class="mc-mono">(${activeMs.callDayRetPct > 0 ? '+' : ''}${Number(activeMs.callDayRetPct).toFixed(1)}% call day)</span>` : ''}
+                    <div style="margin-top:2px;opacity:0.86;">Source: ${escapeHtml(activeMs.sourceRef || 'Exchange Filing')}</div>
+                </div>
+            ` : ''}
+        `;
+
+        aiBox.querySelector('#mc-trig-story-ref-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            triggerStoryline(true);
+        });
+        aiBox.querySelectorAll('[data-story-theme]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                proState.storylineTheme = btn.getAttribute('data-story-theme') === 'dark' ? 'dark' : 'light';
+                renderTriggersDrawer();
+            });
+        });
+        aiBox.querySelector('#mc-story-btn-png')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            exportStorylineClientPng(sym, theme, svgStr, report.spine?.asOfDate);
+        });
+        aiBox.querySelector('#mc-story-btn-svg')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadStorylineSvg(sym, theme, svgStr, report.spine?.asOfDate);
+        });
+        aiBox.querySelector('#mc-story-btn-pdf')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadStorylinePdf(sym, theme, report.spine?.asOfDate);
+        });
+        aiBox.querySelector('#mc-story-btn-zoom')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openStorylineFullscreenModal(sym, bundle);
+        });
+        aiBox.querySelector('#mc-story-stage-wrap')?.addEventListener('click', (e) => {
+            const pinNode = e.target.closest?.('[data-pin]');
+            if (pinNode) {
+                e.stopPropagation();
+                proState.storylineSelectedPin = pinNode.getAttribute('data-pin');
+                renderTriggersDrawer();
+                return;
+            }
+            openStorylineFullscreenModal(sym, bundle);
+        });
+        aiBox.querySelectorAll('[data-story-chip]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                proState.storylineSelectedPin = btn.getAttribute('data-story-chip');
+                renderTriggersDrawer();
+            });
+        });
+    }
+
+    async function triggerStoryline(force = false) {
+        const sym = proState.activeSymbol;
+        if (!sym || proState.storylineLoading) return;
+        const cached = proState.storylineCache.get(sym);
+        if (!force && cached && cached.report && Number(cached.report.schema_version || 0) >= 1) {
+            renderTriggersDrawer();
+            return;
+        }
+        proState.activeReportTab = 'storyline';
+        proState.storylineLoading = true;
+        proState.storylineError = null;
+        renderTriggersDrawer();
+
+        try {
+            const ac = typeof AbortController === 'function' ? new AbortController() : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 240000) : null;
+            let res;
+            try {
+                const url = `/api/v1/chart-pro/${encodeURIComponent(sym)}/storyline${force ? '?force=1' : ''}`;
+                res = await fetch(url, { ...(ac ? { signal: ac.signal } : {}) });
+            } finally {
+                if (timeoutId) clearTimeout(timeoutId);
+            }
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json?.success || !json?.report) {
+                throw new Error(json?.error || `Generation failed (HTTP ${res.status})`);
+            }
+            if (proState.activeSymbol === sym) {
+                proState.storylineCache.set(sym, {
+                    report: json.report,
+                    svgLight: json.svgLight,
+                    svgDark: json.svgDark,
+                });
+                const inf = (json.report.milestones || []).find((m) => m.isInflection);
+                proState.storylineSelectedPin = inf ? inf.pinCode : (json.report.milestones?.[0]?.pinCode || null);
+            }
+        } catch (err) {
+            proState.storylineError = err?.name === 'AbortError'
+                ? 'Request timed out after 4 minutes. Please retry.'
+                : (err?.message || 'Unable to generate Storyline infographic right now.');
+        } finally {
+            proState.storylineLoading = false;
+            renderTriggersDrawer();
+        }
     }
 
     function renderAllProSurfaces() {

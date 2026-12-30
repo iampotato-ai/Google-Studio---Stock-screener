@@ -28,7 +28,8 @@ export type PersistentCacheId =
   | 'growth_catalysts_cache'
   | 'guidance_tracker_cache'
   | 'theme_radar_materialized_v2'
-  | 'theme_radar_materialized_v3';
+  | 'theme_radar_materialized_v3'
+  | 'stock_storyline_cache';
 
 const TABLE_NAME = 'PersistentJsonCache';
 
@@ -339,6 +340,7 @@ export async function hydrateAllPersistentJsonCaches(
     { id: 'growth_catalysts_cache', max: 200 },
     { id: 'guidance_tracker_cache', max: 200 },
     { id: 'theme_radar_materialized_v3', max: 5 },
+    { id: 'stock_storyline_cache', max: 150 },
   ];
   const runPromise = Promise.allSettled(
     specs.map(s => hydrateJsonCacheFromDb(boundPrisma, s.id, s.max))

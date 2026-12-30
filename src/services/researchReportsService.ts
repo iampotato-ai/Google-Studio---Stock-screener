@@ -413,7 +413,7 @@ function normalizeGuidanceVerdict(raw: unknown): GuidanceVerdict {
  * 1. Auto-repairs impossible mixed strings like `$50 Cr` / `$120 crore` / `$5 lakh` -> `INR 50 Cr`.
  * 2. Detects `$X billion` / `$XB` / `USD X billion` claims not backed by `"billion"` near that number in raw source text.
  */
-function repairCurrencyString(raw: string): string {
+export function repairCurrencyString(raw: string): string {
   return String(raw || '')
     .replace(/\$\s*([\d,]+(?:\.\d+)?)\s*(Cr|crores?|lakh|lac)\b/gi, 'INR $1 $2')
     .replace(/\bUSD\s*([\d,]+(?:\.\d+)?)\s*(Cr|crores?|lakh|lac)\b/gi, 'INR $1 $2');

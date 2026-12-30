@@ -50,6 +50,16 @@ import {
   generateGuidanceTrackerPdfBuffer,
 } from './src/services/researchReportsPdfService.js';
 import {
+  runStockStorylineReport,
+  getCachedStockStoryline,
+} from './src/services/stockStorylineService.js';
+import {
+  renderStorylineSvg,
+  renderStorylinePngBuffer,
+  renderStorylinePdfBuffer,
+  type StorylineTheme,
+} from './src/services/stockStorylineSvgService.js';
+import {
   getCachedEpEventBrief,
   runEpEventBrief,
   reloadEpEventBriefCacheFromDisk
@@ -1434,6 +1444,12 @@ app.use('/static', express.static(path.join(process.cwd(), 'static')));
 app.use('/static', (_req, res) => {
   return res.status(404).type('text/plain').send('Not found');
 });
+
+// Serve bundled fonts (e.g. Noto Sans TTFs with ₹ U+20B9 glyph) for browser SVG & Storyline parity
+app.use('/assets/fonts', express.static(path.join(process.cwd(), 'assets', 'fonts'), {
+  maxAge: '30d',
+  immutable: true,
+}));
 
 // Serve uploaded/public assets (e.g., app icon)
 app.use('/assets', express.static(path.join(process.cwd(), 'public', 'assets')));
@@ -11593,6 +11609,144 @@ async function handleGuidanceTrackerPdfRequest(req: any, res: any) {
 
 app.post(['/api/chart/guidance-tracker/pdf', '/api/v1/chart/guidance-tracker/pdf'], handleGuidanceTrackerPdfRequest);
 app.get(['/api/chart/guidance-tracker/pdf/:ticker', '/api/v1/chart/guidance-tracker/pdf/:ticker'], handleGuidanceTrackerPdfRequest);
+
+// Price-Action Storyline Infographic (`STORY`): JSON + SVG + 2x PNG + Landscape PDF
+function parseStorylineSymbol(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\.NS$/i, '')
+    .replace(/\.BO$/i, '')
+    .replace(/^NSE:/i, '')
+    .replace(/^BSE:/i, '');
+}
+
+function parseStorylineTheme(raw: unknown): StorylineTheme {
+  return String(raw || '').trim().toLowerCase() === 'dark' ? 'dark' : 'light';
+}
+
+async function resolveStorylineForSymbol(cleanTicker: string, force: boolean) {
+  if (!force) {
+    const cached = getCachedStockStoryline(cleanTicker);
+    if (cached) return cached;
+  }
+  const stock = await findOrFetchStock(cleanTicker).catch(() => null);
+  const liveClose = Number(stock?.close || stock?.ltp || 0) || null;
+  const rawDate = stock?.last_date || stock?.trade_date || stock?.asOfDate || null;
+  const liveDate = rawDate ? String(rawDate).slice(0, 10) : null;
+  const dossier = await getChartFundamentalDossier(cleanTicker, {
+    name: stock?.name || null,
+    sector: stock?.sector || null,
+    industry: stock?.industry || null,
+    close: liveClose,
+    marketCapCr: Number(stock?.mkt_cap_cr || stock?.market_cap_cr || 0) || null,
+  }, false);
+  return runStockStorylineReport(cleanTicker, dossier, { force, liveClose, liveDate });
+}
+
+app.get(['/api/chart-pro/:symbol/storyline', '/api/v1/chart-pro/:symbol/storyline'], async (req, res) => {
+  try {
+    const cleanTicker = parseStorylineSymbol(req.params?.symbol);
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const report = await resolveStorylineForSymbol(cleanTicker, force);
+    const svgLight = renderStorylineSvg(report, 'light');
+    const svgDark = renderStorylineSvg(report, 'dark');
+    return res.json({
+      success: true,
+      symbol: cleanTicker,
+      report,
+      svgLight,
+      svgDark,
+    });
+  } catch (err: any) {
+    const status = err?.statusCode || (err?.status === 429 ? 429 : (err?.status === 401 || err?.status === 403 ? 403 : 500));
+    if (status === 429 || status === 503 || status === 504) {
+      console.info(`[Chart Storyline] Upstream unavailable (${status}):`, err?.message || err);
+    } else {
+      console.error('[Chart Storyline] Error:', err?.message || err);
+    }
+    return res.status(status).json({
+      success: false,
+      code: status === 429 ? 'RATE_LIMIT' : (status === 504 ? 'TIMEOUT' : (status === 503 ? 'UNAVAILABLE' : 'ERROR')),
+      error: err?.message || 'Storyline report failed. Please try again.',
+    });
+  }
+});
+
+app.get(['/api/chart-pro/:symbol/storyline.svg', '/api/v1/chart-pro/:symbol/storyline.svg'], async (req, res) => {
+  try {
+    const cleanTicker = parseStorylineSymbol(req.params?.symbol);
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const theme = parseStorylineTheme(req.query.theme);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const report = await resolveStorylineForSymbol(cleanTicker, force);
+    const svg = renderStorylineSvg(report, theme);
+    const filename = `${cleanTicker}_STORYLINE_${theme.toUpperCase()}_${report.spine.asOfDate}.svg`;
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    if (req.query.download === '1') {
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(svg);
+  } catch (err: any) {
+    console.error('[Chart Storyline SVG] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to render Storyline SVG' });
+  }
+});
+
+app.get(['/api/chart-pro/:symbol/storyline.png', '/api/v1/chart-pro/:symbol/storyline.png'], async (req, res) => {
+  try {
+    const cleanTicker = parseStorylineSymbol(req.params?.symbol);
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const theme = parseStorylineTheme(req.query.theme);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const report = await resolveStorylineForSymbol(cleanTicker, force);
+    const svg = renderStorylineSvg(report, theme);
+    const png = renderStorylinePngBuffer(svg, 3200);
+    const filename = `${cleanTicker}_STORYLINE_${theme.toUpperCase()}_${report.spine.asOfDate}.png`;
+    res.setHeader('Content-Type', 'image/png');
+    if (req.query.download === '1') {
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    }
+    res.setHeader('Content-Length', String(png.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(png);
+  } catch (err: any) {
+    console.error('[Chart Storyline PNG] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to render Storyline PNG' });
+  }
+});
+
+app.get(['/api/chart-pro/:symbol/storyline.pdf', '/api/v1/chart-pro/:symbol/storyline.pdf'], async (req, res) => {
+  try {
+    const cleanTicker = parseStorylineSymbol(req.params?.symbol);
+    if (!cleanTicker || !/^[A-Z0-9&._-]{1,24}$/.test(cleanTicker)) {
+      return res.status(400).json({ success: false, error: 'Valid symbol is required' });
+    }
+    const theme = parseStorylineTheme(req.query.theme);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const report = await resolveStorylineForSymbol(cleanTicker, force);
+    const { buffer, filename } = await renderStorylinePdfBuffer(report, theme);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(buffer);
+  } catch (err: any) {
+    console.error('[Chart Storyline PDF] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to render Storyline PDF' });
+  }
+});
 
 // Watchlist endpoints & Multiple Watchlists Manager
 async function getWatchlistTotalSymbols(watchlistId: string): Promise<number> {
