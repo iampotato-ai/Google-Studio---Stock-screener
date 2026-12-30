@@ -199,7 +199,7 @@ export function renderMorningTable({ onJumpToSearch, onPinToggle } = {}) {
   syncResetButton();
 
   const metaEl = document.getElementById('tr-meta-line');
-  if (metaEl && state.overview) {
+  if (metaEl && state.overview && state.activeTab === 'morning') {
     const k = state.overview.kpis || {};
     const b = state.overview.universeBench;
     metaEl.textContent = `${k.totalThemes || 0} sub-themes · ${k.hotThemes || 0} hot ≥60 · ${k.emergingThemes || 0} emerging · 45/30/15/10 Heat${b?.ret1m != null ? ` · NSE EqWt 1M ${b.ret1m > 0 ? '+' : ''}${b.ret1m.toFixed(1)}%` : ''}`;

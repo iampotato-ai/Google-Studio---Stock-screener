@@ -22,6 +22,9 @@
     stocks: [],
     universe: 'nifty500',      // 'nifty500' | 'nifty50' | 'all'
     stageFilter: 'all',        // 'all' | 'breakout' | '1' | '2' | '3' | '4'
+    matrixLevel: 'sector',     // 'theme' | 'industry' | 'sector'
+    tcsStageCache: {},         // level -> groups[]
+    tcsGroupFilter: null,      // null | { level, slug, name, statsText }
     sectorFilter: null,        // null | sectorName
     confluenceFilter: 'all',   // 'all' | 'any' | 'bs' | 'myb' | 'mcs' | 'ep'
     excludeRisky: false,
@@ -341,9 +344,80 @@
     }).join('');
   }
 
-  // ── Sector Stage-2 Leadership Matrix ─────────────────────────────────────
+  // ── Sector / Industry / Theme Stage-2 Leadership Matrix ─────────────────
+  async function loadTcsStageGroups(level) {
+    if (level === 'sector') return;
+    if (Array.isArray(state.tcsStageCache[level])) {
+      renderSectorMatrix(getUniversePool().list);
+      return;
+    }
+    try {
+      const resp = await fetch(`/api/v1/tcs/stage-analysis?level=${encodeURIComponent(level)}`, { credentials: 'same-origin' });
+      if (!resp.ok) return;
+      const json = await resp.json();
+      if (json && json.success && Array.isArray(json.groups)) {
+        state.tcsStageCache[level] = json.groups;
+        if (state.matrixLevel === level) renderSectorMatrix(getUniversePool().list);
+      }
+    } catch (_) { /* ignore */ }
+  }
+
   function renderSectorMatrix(pool) {
     if (!els.sectorMatrix) return;
+
+    const titleEl = document.getElementById('sa-matrix-title');
+    if (titleEl) {
+      titleEl.textContent = state.matrixLevel === 'theme'
+        ? 'Theme Stage-2 Leadership'
+        : state.matrixLevel === 'industry'
+          ? 'Industry Stage-2 Leadership'
+          : 'Sector Stage-2 Leadership';
+    }
+    if (els.ctrlLevel) {
+      els.ctrlLevel.querySelectorAll('.sa-seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.val === state.matrixLevel);
+      });
+    }
+
+    if (state.matrixLevel !== 'sector') {
+      const tcsRows = state.tcsStageCache[state.matrixLevel];
+      if (!Array.isArray(tcsRows)) {
+        els.sectorMatrix.innerHTML = `<div style="padding:14px;font-size:11.5px;color:var(--sa-text-muted,#94a3b8);">Loading ${state.matrixLevel} stage leadership from India-TCS…</div>`;
+        return;
+      }
+      if (els.activeSectorBar) {
+        const gf = state.tcsGroupFilter && state.tcsGroupFilter.level === state.matrixLevel ? state.tcsGroupFilter : null;
+        if (gf) {
+          els.activeSectorBar.style.display = 'flex';
+          if (els.activeSectorName) els.activeSectorName.textContent = gf.name;
+          if (els.activeSectorStats) els.activeSectorStats.textContent = gf.statsText || '';
+        } else {
+          els.activeSectorBar.style.display = 'none';
+        }
+      }
+      if (els.clearSectorBtn) {
+        els.clearSectorBtn.style.display = (state.tcsGroupFilter || state.sectorFilter) ? 'inline-flex' : 'none';
+      }
+      els.sectorMatrix.innerHTML = tcsRows.slice(0, 60).map(r => {
+        const activeCls = state.tcsGroupFilter && state.tcsGroupFilter.level === state.matrixLevel && state.tcsGroupFilter.slug === r.slug ? ' is-active' : '';
+        const hCol = r.health === 'Strong' ? 'sa-pos' : (r.health === 'Weak' ? 'sa-neg' : '');
+        return `
+          <button type="button" class="sa-sec-row${activeCls}" data-tcs-level="${escHtml(state.matrixLevel)}" data-tcs-slug="${escHtml(r.slug)}" data-tcs-name="${escHtml(r.name)}" data-tcs-stats="${escHtml(`${r.stockCount} stocks · ${r.s2Pct}% S2 · ${r.s4Pct}% S4 · ${r.health}`)}" title="${escHtml(r.name)}: ${r.s2Count}/${r.stockCount} in Stage 2 (${r.health})">
+            <span class="sa-sec-name">${escHtml(r.name)}</span>
+            <span class="sa-sec-s2pct sa-mono">${Math.round(r.s2Pct)}%</span>
+            <span class="sa-sec-bar" aria-hidden="true">
+              <span class="sa-sec-bar-seg" style="width:${Number(r.s2Pct).toFixed(1)}%;background:var(--sa-s2)"></span>
+              <span class="sa-sec-bar-seg" style="width:${Number(r.s1Pct).toFixed(1)}%;background:var(--sa-s1)"></span>
+              <span class="sa-sec-bar-seg" style="width:${Number(r.s3Pct).toFixed(1)}%;background:var(--sa-s3)"></span>
+              <span class="sa-sec-bar-seg" style="width:${Number(r.s4Pct).toFixed(1)}%;background:var(--sa-s4)"></span>
+            </span>
+            <span class="sa-sec-bo sa-mono">${r.stockCount}</span>
+            <span class="sa-sec-ret sa-mono ${hCol}">${escHtml(r.health)}</span>
+          </button>
+        `;
+      }).join('');
+      return;
+    }
 
     const bySec = new Map();
     for (const st of pool) {
@@ -453,6 +527,16 @@
       const taxMeta = window.StockTaxonomy ? window.StockTaxonomy.getMeta(st.s) : null;
       const effSec = (taxMeta && taxMeta.r) || st.sec;
       if (state.sectorFilter && effSec !== state.sectorFilter) return false;
+      if (state.tcsGroupFilter) {
+        if (state.tcsGroupFilter.level === 'theme' && window.TcsStore) {
+          const info = window.TcsStore.getStockThemes(st.s);
+          if (!info || !info.slugs.includes(state.tcsGroupFilter.slug)) return false;
+        } else if (state.tcsGroupFilter.level === 'industry') {
+          const indName = (taxMeta && taxMeta.i) || st.ind || '';
+          const indSlug = indName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+          if (indSlug !== state.tcsGroupFilter.slug) return false;
+        }
+      }
       if (industryFilter !== 'ALL' && (!taxMeta || taxMeta.i !== industryFilter)) return false;
       if (state.stageFilter === 'breakout' && !st.bo) return false;
       if (['1', '2', '3', '4'].includes(state.stageFilter) && String(st.st) !== state.stageFilter) return false;
@@ -652,6 +736,7 @@
   // ── DOM Caching & Events ─────────────────────────────────────────────────
   function cacheDom() {
     els.view = document.getElementById('view-stage-analysis');
+    els.ctrlLevel = document.getElementById('sa-ctrl-level');
     els.regimeLabel = document.getElementById('sa-regime-label');
     els.subtitleMeta = document.getElementById('sa-subtitle-meta');
     els.ctrlUniverse = document.getElementById('sa-ctrl-universe');
@@ -798,12 +883,45 @@
       });
     }
 
+    wireSeg(els.ctrlLevel, (val) => {
+      if (state.matrixLevel === val) return;
+      state.matrixLevel = val;
+      state.sectorFilter = null;
+      state.tcsGroupFilter = null;
+      state.visibleLimit = PAGE_SIZE;
+      if (val === 'sector') renderAll();
+      else {
+        renderAll();
+        loadTcsStageGroups(val);
+      }
+    });
+
     if (els.sectorMatrix) {
       els.sectorMatrix.addEventListener('click', (e) => {
         const row = e.target.closest('.sa-sec-row');
-        if (!row || !row.dataset.sector) return;
+        if (!row) return;
+        if (row.dataset.tcsSlug) {
+          const lvl = row.dataset.tcsLevel || 'theme';
+          const sl = row.dataset.tcsSlug;
+          if (state.tcsGroupFilter && state.tcsGroupFilter.level === lvl && state.tcsGroupFilter.slug === sl) {
+            state.tcsGroupFilter = null;
+          } else {
+            state.tcsGroupFilter = {
+              level: lvl,
+              slug: sl,
+              name: row.dataset.tcsName || sl,
+              statsText: row.dataset.tcsStats || '',
+            };
+          }
+          state.sectorFilter = null;
+          state.visibleLimit = PAGE_SIZE;
+          renderAll();
+          return;
+        }
+        if (!row.dataset.sector) return;
         const sec = row.dataset.sector;
         state.sectorFilter = state.sectorFilter === sec ? null : sec;
+        state.tcsGroupFilter = null;
         state.visibleLimit = PAGE_SIZE;
         renderAll();
       });
@@ -811,6 +929,7 @@
 
     const clearSector = () => {
       state.sectorFilter = null;
+      state.tcsGroupFilter = null;
       state.visibleLimit = PAGE_SIZE;
       renderAll();
     };

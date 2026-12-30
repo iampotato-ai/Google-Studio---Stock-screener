@@ -120,8 +120,30 @@
     let idpPreset = 'all';
     let idpSignalFilter = 'all';
     let idpSectorFilter = 'all';
+    const idpTcsInclude = new Set();
+    const idpTcsExclude = new Set();
     let idpSearch = '';
     let idpSort = { field: 'score', dir: 'desc' };
+
+    function syncIdpTcsFilterUI() {
+        const btn = document.getElementById('idp-tcs-filter-btn');
+        const badge = document.getElementById('idp-tcs-filter-badge');
+        const total = idpTcsInclude.size + idpTcsExclude.size;
+        if (btn) btn.classList.toggle('has-active', total > 0);
+        if (badge) {
+            badge.textContent = String(total);
+            badge.style.display = total > 0 ? 'inline-flex' : 'none';
+        }
+        const chips = document.getElementById('idp-tcs-active-chips');
+        if (chips && window.TcsStore && typeof window.TcsStore.renderActiveFilterChips === 'function') {
+            window.TcsStore.renderActiveFilterChips(chips, {
+                include: idpTcsInclude,
+                exclude: idpTcsExclude,
+                onChange: () => { syncIdpTcsFilterUI(); applyFiltersAndRender(); },
+                onClear: () => { syncIdpTcsFilterUI(); applyFiltersAndRender(); }
+            });
+        }
+    }
 
     let idpTapeFilter = 'ALL'; // 'ALL' | 'SS' | 'HOD' | 'LOD' | 'VWAP' | 'RVOL' | 'GAP'
     let idpTapePaused = false;
@@ -621,7 +643,7 @@
         const tbody = document.getElementById('idp-table-body');
         if (tbody && !idpUniverse.length) {
             tbody.innerHTML = Array.from({ length: 10 }).map(() =>
-                `<tr>${Array.from({ length: 9 }).map(() => `<td><div class="idp-skeleton-cell"></div></td>`).join('')}</tr>`
+                `<tr>${Array.from({ length: 10 }).map(() => `<td><div class="idp-skeleton-cell"></div></td>`).join('')}</tr>`
             ).join('');
         }
 
@@ -971,6 +993,7 @@
                 if (idpDirection === 'SHORT' && item.change > 0.5) return false;
             }
             if (idpSectorFilter !== 'all' && String(item.sector || '').toUpperCase() !== idpSectorFilter.toUpperCase()) return false;
+            if ((idpTcsInclude.size > 0 || idpTcsExclude.size > 0) && window.TcsStore && !window.TcsStore.matchesFilter(item.clean_ticker, idpTcsInclude, idpTcsExclude)) return false;
             if (idpSignalFilter !== 'all') {
                 if (idpSignalFilter === 'strong_start' && (idpDirection === 'SHORT' || !item.is_strong_start)) return false;
                 if (idpSignalFilter === 'converged' && (item.convergence_count || 0) < 2) return false;
@@ -1025,6 +1048,15 @@
         idpFiltered.sort((a, b) => {
             const f = idpSort.field;
             if (f === 'ticker') return dirMul * a.clean_ticker.localeCompare(b.clean_ticker);
+            if (f === 'themeRank') {
+                const ra = window.TcsStore ? window.TcsStore.getPrimaryRank1m(a.clean_ticker) : null;
+                const rb = window.TcsStore ? window.TcsStore.getPrimaryRank1m(b.clean_ticker) : null;
+                if (ra === null && rb === null) return a.clean_ticker.localeCompare(b.clean_ticker);
+                if (ra === null) return 1;
+                if (rb === null) return -1;
+                if (ra === rb) return getActiveScore(b) - getActiveScore(a);
+                return dirMul * (ra - rb);
+            }
             if (f === 'score') return dirMul * (getActiveScore(a) - getActiveScore(b)) || (b.rvol - a.rvol);
             if (f === 'close') return dirMul * (a.close - b.close);
             if (f === 'change') return dirMul * (a.change - b.change);
@@ -1432,7 +1464,7 @@
         if (!tbody) return;
 
         if (!idpFiltered.length) {
-            tbody.innerHTML = `<tr><td colspan="9" style="padding:2.5rem; text-align:center; color:var(--idp-text-muted);">
+            tbody.innerHTML = `<tr><td colspan="10" style="padding:2.5rem; text-align:center; color:var(--idp-text-muted);">
                 No liquid intraday setups match the current filters (Price &gt; ₹${idpGate.minPrice}, MCap &ge; ₹${idpGate.minMcapB}B, Turnover &gt; ₹${idpGate.minTurnoverM}M).
                 <div style="margin-top:8px;"><button type="button" class="idp-btn" onclick="window.resetAllIntradayFilters()">Reset Filters</button></div>
             </td></tr>`;
@@ -1479,6 +1511,7 @@
                             <span class="idp-sym-sub">${window.StockTaxonomy ? window.StockTaxonomy.renderInline(s.symbol, { fallbackSector: s.sector || 'NSE Equity' }) : escHtml(s.sector || 'NSE Equity')}</span>
                         </div>
                     </td>
+                    <td class="idp-tcs-td" onclick="event.stopPropagation();">${window.TcsStore ? window.TcsStore.renderTableCell(sym, { view: 'intraday', label: 'Intraday Pro' }) : '—'}</td>
                     <td style="font-family:var(--idp-mono); font-weight:700;">${fmtInr(s.close)}</td>
                     <td style="font-family:var(--idp-mono);">
                         <div style="font-weight:700; color:${chgCol};">${s.change >= 0 ? '+' : ''}${s.change.toFixed(2)}%</div>
@@ -1516,7 +1549,7 @@
                 </tr>
             `;
         }).join('') + (idpFiltered.length > 150
-            ? `<tr><td colspan="9" style="padding:10px 12px; text-align:center; font-size:0.7rem; color:var(--idp-text-muted); background:var(--surface-soft, rgba(15,23,42,0.35));">Showing top 150 of ${idpFiltered.length} matching setups (sorted by ${escHtml(idpSort.field)}) — refine filters or search to narrow further.</td></tr>`
+            ? `<tr><td colspan="10" style="padding:10px 12px; text-align:center; font-size:0.7rem; color:var(--idp-text-muted); background:var(--surface-soft, rgba(15,23,42,0.35));">Showing top 150 of ${idpFiltered.length} matching setups (sorted by ${escHtml(idpSort.field)}) — refine filters or search to narrow further.</td></tr>`
             : '');
     }
 
@@ -2697,7 +2730,7 @@
             idpSort.dir = idpSort.dir === 'desc' ? 'asc' : 'desc';
         } else {
             idpSort.field = field;
-            idpSort.dir = field === 'ticker' ? 'asc' : 'desc';
+            idpSort.dir = (field === 'ticker' || field === 'themeRank') ? 'asc' : 'desc';
         }
         applyFiltersAndRender();
     };
@@ -2706,6 +2739,9 @@
         idpPreset = 'all';
         idpSignalFilter = 'all';
         idpSectorFilter = 'all';
+        idpTcsInclude.clear();
+        idpTcsExclude.clear();
+        syncIdpTcsFilterUI();
         idpSearch = '';
         idpPreopenMode = false;
         idpActionableOnly = false;
@@ -2889,6 +2925,29 @@
             }
             applyFiltersAndRender();
         });
+
+        const tcsBtn = document.getElementById('idp-tcs-filter-btn');
+        if (tcsBtn && !tcsBtn.dataset.tcsBound) {
+            tcsBtn.dataset.tcsBound = '1';
+            tcsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!window.TcsStore || typeof window.TcsStore.openFilterPopover !== 'function') return;
+                window.TcsStore.openFilterPopover(tcsBtn, {
+                    include: idpTcsInclude,
+                    exclude: idpTcsExclude,
+                    title: 'Filter Intraday Pro by TCS Themes',
+                    onChange: () => { syncIdpTcsFilterUI(); applyFiltersAndRender(); },
+                    onClear: () => { syncIdpTcsFilterUI(); applyFiltersAndRender(); }
+                });
+            });
+        }
+        if (!window.__idpTcsListenerBound) {
+            window.__idpTcsListenerBound = true;
+            window.addEventListener('tcs:updated', () => {
+                syncIdpTcsFilterUI();
+                if (idpUniverse.length && isIntradayViewActive()) applyFiltersAndRender(true);
+            });
+        }
 
         const bindGate = (id, key, defVal) => {
             const el = document.getElementById(id);

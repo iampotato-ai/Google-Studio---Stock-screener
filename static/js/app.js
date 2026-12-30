@@ -1013,6 +1013,53 @@ const autoRefreshCountdownEl = document.getElementById('auto-refresh-countdown')
 
 let selectedSector = 'all';
 let selectedIndustry = 'ALL';
+const tcsIncludeThemes = new Set();
+const tcsExcludeThemes = new Set();
+function syncScreenerTcsFilterUI() {
+    const btn = document.getElementById('sp-tcs-filter-btn');
+    const badge = document.getElementById('sp-tcs-filter-badge');
+    const total = tcsIncludeThemes.size + tcsExcludeThemes.size;
+    if (btn) btn.classList.toggle('has-active', total > 0);
+    if (badge) {
+        badge.textContent = String(total);
+        badge.style.display = total > 0 ? 'inline-flex' : 'none';
+    }
+    const chips = document.getElementById('sp-tcs-active-chips');
+    if (chips && window.TcsStore && typeof window.TcsStore.renderActiveFilterChips === 'function') {
+        window.TcsStore.renderActiveFilterChips(chips, {
+            include: tcsIncludeThemes,
+            exclude: tcsExcludeThemes,
+            onChange: () => { syncScreenerTcsFilterUI(); filterAndRender(); },
+            onClear: () => { syncScreenerTcsFilterUI(); filterAndRender(); }
+        });
+    }
+}
+function bindScreenerTcsControls() {
+    const btn = document.getElementById('sp-tcs-filter-btn');
+    if (btn && !btn.dataset.tcsBound) {
+        btn.dataset.tcsBound = '1';
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!window.TcsStore || typeof window.TcsStore.openFilterPopover !== 'function') return;
+            window.TcsStore.openFilterPopover(btn, {
+                include: tcsIncludeThemes,
+                exclude: tcsExcludeThemes,
+                title: 'Filter Screener by TCS Themes',
+                onChange: () => { syncScreenerTcsFilterUI(); filterAndRender(); },
+                onClear: () => { syncScreenerTcsFilterUI(); filterAndRender(); }
+            });
+        });
+    }
+    if (!window.__spTcsListenerBound) {
+        window.__spTcsListenerBound = true;
+        window.addEventListener('tcs:updated', () => {
+            syncScreenerTcsFilterUI();
+            if (typeof filterAndRender === 'function' && Array.isArray(stocksData) && stocksData.length) {
+                filterAndRender();
+            }
+        });
+    }
+}
 let currentSetupFilter = 'all';
 let currentMtfFilter = 'all';
 
@@ -1024,6 +1071,8 @@ const masterColumnsConfig = {
     overview: [
         { id: 'ticker', name: 'Ticker', sortField: 'clean_ticker', isVisible: true, align: 'left', canToggle: false, tooltip: 'Stock symbol trading on the National Stock Exchange (NSE).' },
         { id: 'sector', name: 'Sector', sortField: 'sector', isVisible: true, align: 'left', canToggle: true, tooltip: 'Industry sector classification for the stock.' },
+        { id: 'theme', name: 'Theme', sortField: null, isVisible: true, align: 'left', canToggle: true, tooltip: 'India-TCS Primary Theme (+N secondary count). Click any pill to inspect constituents in Theme Radar.' },
+        { id: 'theme_rank_1m', name: 'Theme 1M', sortField: 'theme_rank_1m', isVisible: true, align: 'center', canToggle: true, tooltip: 'Primary India-TCS Theme 1M rank across 100 themes (#1 = strongest 1M theme). Missing ranks always sort last.' },
         { id: 'close', name: 'Price (₹)', sortField: 'close', isVisible: true, align: 'right', canToggle: true, tooltip: 'Latest closing price or current live execution price in Indian Rupees (₹).' },
         { id: 'change', name: 'Chg (%)', sortField: 'change', isVisible: true, align: 'right', canToggle: true, tooltip: 'Daily percentage price change relative to previous trading session close.' },
         { id: 'dist_52w', name: '52W High', sortField: 'dist_52w', isVisible: true, align: 'right', canToggle: true, tooltip: 'Distance below 52-week high (0.0% = at 52W breakout high).' },
@@ -3341,6 +3390,7 @@ function populateSectors(stocks) {
 
 function populateScreenerIndustryDropdown(sourceStocks) {
     const indSel = document.getElementById('screener-industry-filter');
+    bindScreenerTcsControls();
     if (!indSel || !window.StockTaxonomy) return;
     if (!indSel.dataset.taxBound) {
         indSel.dataset.taxBound = '1';
@@ -3386,6 +3436,7 @@ function selectSector(sector) {
 
     selectedIndustry = 'ALL';
     populateScreenerIndustryDropdown();
+    bindScreenerTcsControls();
     filterAndRender();
 }
 
@@ -5531,6 +5582,7 @@ function updateActiveFiltersCount() {
     if (typeof currentSetupFilter !== 'undefined' && currentSetupFilter !== 'all') count++;
     if (typeof currentMtfFilter !== 'undefined' && currentMtfFilter !== 'all') count++;
     if (typeof selectedIndustry !== 'undefined' && selectedIndustry && selectedIndustry.toUpperCase() !== 'ALL') count++;
+    count += tcsIncludeThemes.size + tcsExcludeThemes.size;
     if (typeof activeStatFilter !== 'undefined' && activeStatFilter && activeStatFilter !== 'total') count++;
     if (window.activeQuickFilters && window.activeQuickFilters.size > 0) {
         count += window.activeQuickFilters.size;
@@ -5827,8 +5879,11 @@ function filterAndRender() {
         const matchesPro = (!window.ScreenerPro || typeof window.ScreenerPro.matchesExtraFilters !== 'function')
             ? true
             : window.ScreenerPro.matchesExtraFilters(stock);
+        const matchesTcs = (tcsIncludeThemes.size === 0 && tcsExcludeThemes.size === 0)
+            ? true
+            : (!window.TcsStore || window.TcsStore.matchesFilter(stock.clean_ticker || stock.ticker, tcsIncludeThemes, tcsExcludeThemes));
         
-        const matchesBase = matchesSearch && matchesSector && matchesRvol && matchesRs && matchesChange && matchesPe && matchesRoe && matchesRevGrowth && matchesMktCap && matchesDots && matchesIms && matchesSwing && matchesCandle && matchesVolume && matchesSetup && matchesStatCard && matchesMtf && matchesPro;
+        const matchesBase = matchesSearch && matchesSector && matchesTcs && matchesRvol && matchesRs && matchesChange && matchesPe && matchesRoe && matchesRevGrowth && matchesMktCap && matchesDots && matchesIms && matchesSwing && matchesCandle && matchesVolume && matchesSetup && matchesStatCard && matchesMtf && matchesPro;
         if (!matchesBase) return false;
         if (window.NseRisk && window.NseRisk.getExcludeRisky('screener') && window.NseRisk.isRisky(stock.clean_ticker || stock.ticker)) {
             window._spRiskyHiddenCount = (window._spRiskyHiddenCount || 0) + 1;
@@ -5878,7 +5933,8 @@ function handleSort(field, clickedHeader) {
         currentSortOrder = currentSortOrder === 'desc' ? 'asc' : 'desc';
     } else {
         currentSortField = field;
-        currentSortOrder = 'desc'; // Default to high-to-low on change
+        // Default theme_rank_1m to ascending (#1 first)
+        currentSortOrder = field === 'theme_rank_1m' ? 'asc' : 'desc';
     }
     
     currentPage = 1;
@@ -5940,6 +5996,9 @@ function sortStocks() {
                 valA = eA && eA.wv50 != null ? eA.wv50 : null;
                 valB = eB && eB.wv50 != null ? eB.wv50 : null;
             }
+        } else if (currentSortField === 'theme_rank_1m') {
+            valA = window.TcsStore ? window.TcsStore.getPrimaryRank1m(a.clean_ticker || a.ticker) : null;
+            valB = window.TcsStore ? window.TcsStore.getPrimaryRank1m(b.clean_ticker || b.ticker) : null;
         }
         
         // Handle undefined or null values
@@ -6174,6 +6233,16 @@ function renderTable() {
                 html += `
                     <td data-column="sector" class="sp-sector-td">${sectorContent}</td>
                 `;
+            } else if (col.id === 'theme') {
+                const tcsHtml = window.TcsStore
+                    ? window.TcsStore.renderTableCell(stock.clean_ticker || stock.ticker, { view: 'screener', label: 'Screener' })
+                    : '—';
+                html += `<td data-column="theme" class="sp-theme-td">${tcsHtml}</td>`;
+            } else if (col.id === 'theme_rank_1m') {
+                const rkHtml = window.TcsStore
+                    ? window.TcsStore.renderRankBadge(stock.clean_ticker || stock.ticker)
+                    : '—';
+                html += `<td data-column="theme_rank_1m" class="text-center tabular-nums">${rkHtml}</td>`;
             } else if (col.id === 'dist_52w') {
                 const high52w = parseFloat(stock.price_52_week_high);
                 const closePrice = parseFloat(stock.close);
@@ -7087,13 +7156,22 @@ function initColumns() {
                 
                 const parsedIds = validParsed.map(c => c.id);
                 
-                // Add any missing default columns (inserting rs_rating right after dist_52w on Overview)
+                // Add any missing default columns (inserting rs_rating right after dist_52w, and TCS theme/rank right after sector on Overview)
                 masterColumnsConfig[currentTab].forEach(defaultCol => {
                     if (!parsedIds.includes(defaultCol.id)) {
                         if (currentTab === 'overview' && defaultCol.id === 'rs_rating') {
                             const distIdx = validParsed.findIndex(c => c.id === 'dist_52w');
                             if (distIdx >= 0) {
                                 validParsed.splice(distIdx + 1, 0, { ...defaultCol, isVisible: true });
+                            } else {
+                                validParsed.push({ ...defaultCol, isVisible: true });
+                            }
+                            safeStorage.setItem(storageKey, JSON.stringify(validParsed));
+                        } else if (currentTab === 'overview' && (defaultCol.id === 'theme' || defaultCol.id === 'theme_rank_1m')) {
+                            const anchorId = defaultCol.id === 'theme' ? 'sector' : 'theme';
+                            const anchorIdx = validParsed.findIndex(c => c.id === anchorId);
+                            if (anchorIdx >= 0) {
+                                validParsed.splice(anchorIdx + 1, 0, { ...defaultCol, isVisible: true });
                             } else {
                                 validParsed.push({ ...defaultCol, isVisible: true });
                             }
@@ -28537,6 +28615,9 @@ function clearAllFilters() {
     if (searchInput) searchInput.value = '';
     selectedSector = 'all';
     selectedIndustry = 'ALL';
+    tcsIncludeThemes.clear();
+    tcsExcludeThemes.clear();
+    syncScreenerTcsFilterUI();
     const indFilterEl = document.getElementById('screener-industry-filter');
     if (indFilterEl) {
         indFilterEl.value = 'ALL';

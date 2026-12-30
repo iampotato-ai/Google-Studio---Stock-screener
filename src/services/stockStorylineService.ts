@@ -129,6 +129,7 @@ export function clampStr(raw: unknown, maxLen: number): string {
     .replace(/\bRs\.?\s+(?=\d)/gi, '₹')
     .replace(/\bINR\s+(?=\d)/gi, '₹')
     .replace(/\+\/-\s*/g, '±')
+    .replace(/[→➔➜]/g, 'to')
     .replace(/\s+/g, ' ')
     .trim();
   if (s.length <= maxLen) return s;
@@ -216,6 +217,115 @@ export function ensureBreakoutInflection<
     }
   });
   milestones[bestIdx].isInflection = true;
+}
+
+/**
+ * Detects probable 10x `INR Million -> ₹ Cr` unit errors (e.g., quarterly segment revenue
+ * exceeding consolidated quarterly revenue) and ambiguous `₹10K Revenue` shorthand labels.
+ */
+export function detectUnitScaleAnomalies(
+  parsed: {
+    headline?: string;
+    subtitle?: string;
+    pillars?: Array<{ title?: string; body?: string }>;
+    milestones?: Array<{
+      quarterOrEventLabel?: string;
+      phaseTitle?: string;
+      bullets?: string[];
+    }>;
+  },
+  quarters: Array<{ rawPeriod?: string; period?: string; salesCr?: number | null }>
+): string[] {
+  const anomalies: string[] = [];
+  const salesByQ = new Map<string, number>();
+  let latestSalesCr = 0;
+  let maxSalesCr = 0;
+  for (const q of quarters || []) {
+    const s = Number(q?.salesCr);
+    if (!Number.isFinite(s) || s <= 0) continue;
+    if (!latestSalesCr) latestSalesCr = s;
+    if (s > maxSalesCr) maxSalesCr = s;
+    const fq = parseIndianFiscalQuarter(String(q.rawPeriod || q.period || ''));
+    if (fq && !salesByQ.has(fq.label)) salesByQ.set(fq.label, s);
+  }
+
+  const segRe =
+    /\b(segment|vertical|ads|non-auto|auto|export|domestic|business|division|aerospace|defen[cs]e|semicon(?:ductor)?|ev|battery|chemical|fluoropolymer|fluorochemical|generics?|cdmo|api)\s+(?:revenue|sales|rev)\b[^₹\n]{0,24}₹\s*([\d,]+(?:\.\d+)?)\s*Cr/gi;
+  const revKRe =
+    /(?:₹\s*\d+(?:\.\d+)?\s*K\s*(?:Cr\s*)?(?:revenue|sales|rev|milestone|backlog|order\s*book|capex|pat|ebitda)\b|\b(?:revenue|sales|rev|backlog|capex|pat|ebitda)\b[^₹\n]{0,16}₹\s*\d+(?:\.\d+)?\s*K\b)/gi;
+  const rupeeBnRe = /₹\s*([\d,]+(?:\.\d+)?)\s*(?:Bn|Billion)\b/gi;
+  const backlogCrRe = /\b(?:order\s*book|backlog)\b[^₹\n]{0,28}₹\s*([\d,]+(?:\.\d+)?)\s*Cr/gi;
+  const annualOrBacklogCtx = /\b(fy\s*['’]?\s*\d{2,4}|annual|full[- ]year|ytd|h[12]\s*fy|ttm|order\s*book|backlog|pipeline|capex|run[- ]?rate|cumulative|total\s+order)\b/i;
+
+  const backlogValues: Array<{ label: string; raw: string; val: number }> = [];
+
+  const scanText = (label: string, text: string, refConsolCr: number) => {
+    if (!text) return;
+    // Split on sentence boundaries (period+space, semicolon, newline) without breaking decimals like ₹164.3 / ₹586.97
+    for (const clause of text.split(/(?:\.\s+|\.$|[;\n]+)/)) {
+      // Strip single-quarter tokens (e.g. "Q2 FY27") before checking annual/FY context so quarterly segment errors aren't masked
+      const hasAnnualCtx = annualOrBacklogCtx.test(clause.replace(/\bQ[1-4]\s*FY\s*['’]?\s*\d{2,4}\b/gi, ''));
+      if (refConsolCr > 0 && !hasAnnualCtx) {
+        segRe.lastIndex = 0;
+        let m: RegExpExecArray | null;
+        while ((m = segRe.exec(clause)) !== null) {
+          const val = Number(m[2].replace(/,/g, ''));
+          if (Number.isFinite(val) && val > refConsolCr * 1.02 && val / 10 <= refConsolCr * 1.02) {
+            anomalies.push(
+              `${label}: "${m[0].trim()}" exceeds quarterly consolidated revenue ₹${Math.round(refConsolCr).toLocaleString('en-IN')} Cr — likely INR Million (should be ₹${(val / 10).toFixed(1)} Cr)`
+            );
+          }
+        }
+      }
+      revKRe.lastIndex = 0;
+      let mk: RegExpExecArray | null;
+      while ((mk = revKRe.exec(clause)) !== null) {
+        anomalies.push(
+          `${label}: ambiguous shorthand "${mk[0].trim()}" — express exact value in ₹ Cr (e.g. ₹1,000 Cr instead of ₹10K)`
+        );
+      }
+      rupeeBnRe.lastIndex = 0;
+      let mb: RegExpExecArray | null;
+      while ((mb = rupeeBnRe.exec(clause)) !== null) {
+        anomalies.push(
+          `${label}: mixed unit "${mb[0].trim()}" — convert INR Billion to ₹ Cr (1 Bn = 100 Cr; never mix ₹ Bn and ₹ Cr)`
+        );
+      }
+      backlogCrRe.lastIndex = 0;
+      let mbl: RegExpExecArray | null;
+      while ((mbl = backlogCrRe.exec(clause)) !== null) {
+        const val = Number(mbl[1].replace(/,/g, ''));
+        if (Number.isFinite(val) && val > 0) backlogValues.push({ label, raw: mbl[0].trim(), val });
+      }
+    }
+  };
+
+  scanText('headline', String(parsed?.headline || ''), maxSalesCr);
+  scanText('subtitle', String(parsed?.subtitle || ''), maxSalesCr);
+  for (const [i, p] of (parsed?.pillars || []).entries()) {
+    scanText(`pillar ${i + 1}`, `${p?.title || ''}. ${p?.body || ''}`, maxSalesCr);
+  }
+  for (const [i, ms] of (parsed?.milestones || []).entries()) {
+    const fq = parseIndianFiscalQuarter(String(ms?.quarterOrEventLabel || ''));
+    const refCr = (fq && salesByQ.get(fq.label)) || latestSalesCr || maxSalesCr;
+    const msLbl = `milestone ${i + 1} (${ms?.quarterOrEventLabel || ''})`;
+    scanText(msLbl, `${ms?.quarterOrEventLabel || ''}. ${ms?.phaseTitle || ''}`, refCr);
+    for (const b of ms?.bullets || []) {
+      scanText(msLbl, String(b || ''), refCr);
+    }
+  }
+  // Cross-card 10x backlog inconsistency guard (catches dividing INR Million by 100 instead of 10!)
+  if (backlogValues.length >= 2) {
+    const maxBl = Math.max(...backlogValues.map(b => b.val));
+    for (const b of backlogValues) {
+      if (maxBl / b.val >= 6.5 && maxBl / b.val <= 15) {
+        anomalies.push(
+          `${b.label}: "${b.raw}" appears ~10x smaller than backlog ₹${maxBl.toLocaleString('en-IN')} Cr — remember 10 INR Mn = 1 Cr (divide by 10, NOT 100!)`
+        );
+      }
+    }
+  }
+  return anomalies;
 }
 
 /**
@@ -948,8 +1058,16 @@ export async function runStockStorylineReport(
     const suggestedHeadline = defaultHeadlineForReturn(spine.totalReturnPct, spine.oneYearReturnPct);
     const systemPrompt = `You are a senior Indian NSE institutional equity analyst authoring a concise, quantitative 24-month Price-Action Storyline infographic for ${dossier.companyName} (${cleanSym}).
 Rules:
-1. STRICT CURRENCY: Default currency is INR (use "₹" before numbers, e.g. "₹70–75 Cr", "₹3,676 Cr"). NEVER convert crores into USD/$ or write "$50 Cr". Only use USD if the transcript explicitly says USD/dollars.
-2. ANNOUNCEMENT-MONTH ALIGNMENT (ZERO LOOKAHEAD): ALWAYS place quarterly earnings cards on the ANNOUNCEMENT monthKey shown in 8-QUARTER FINANCIALS (e.g. Mar→May, Jun→Aug, Sep→Nov, Dec→Feb) — NEVER pin May 2026 results onto a March 2026 trough month!
+1. STRICT CURRENCY & UNIT CONVERSION (INR Million / Billion → ₹ Cr):
+   - Always output INR values in **₹ Cr** (never convert crores into USD/$ or write "$50 Cr"; only use USD if the transcript explicitly says USD/dollars).
+   - Many Indian companies report concall/PPT numbers in **INR Millions** or **INR Billions**, while 8-QUARTER FINANCIALS uses **₹ Cr**:
+     * Divide ALL **INR Million** figures by **10** (10 Million = 1 Cr, NEVER divide by 100! Examples: INR 1,643 Mn = **₹164.3 Cr**, INR 1,454 Mn = **₹145.4 Cr**, INR 10,000 Mn = **₹1,000 Cr**, INR 44,400 Mn = **₹4,440 Cr**, INR 58,697 Mn = **₹5,869.7 Cr**).
+     * Multiply ALL **INR Billion** figures by **100** (1 Billion = 100 Cr! Example: INR 58.7 Bn = **₹5,870 Cr**). NEVER write "₹... Bn" — output ONLY **₹ Cr** everywhere!
+     * Sanity check: a single quarterly segment/vertical revenue (ADS, Auto, Non-Auto, etc.) can NEVER exceed that quarter's consolidated revenue in 8-QUARTER FINANCIALS!
+     * NEVER write ambiguous shorthand like "₹10K Revenue" — always write "₹1,000 Cr".
+2. ANNOUNCEMENT-MONTH ALIGNMENT & STRICT POINT-IN-TIME ISOLATION (ZERO LOOKAHEAD):
+   - ALWAYS place quarterly earnings cards on the ANNOUNCEMENT monthKey shown in 8-QUARTER FINANCIALS (e.g. Mar→May, Jun→Aug, Sep→Nov, Dec→Feb) — NEVER pin May 2026 results onto a March 2026 trough month!
+   - Each milestone card may ONLY state facts, order backlogs, troughs, or events known **ON OR BEFORE that card's monthKey**. NEVER copy a later quarter's order backlog (e.g. an Aug 2026 backlog onto a Feb 2026 card) or mention a future month's price trough (e.g. an Apr 2025 trough inside a Feb 2025 card).
 3. NO DUPLICATE OR FUTURE QUARTERS: The latest reported quarter is "${latestQuarterHint}". NEVER emit two milestones for the same fiscal quarter (e.g. never two "Q4 FY26" cards). NEVER stamp an unreported future quarter (e.g. "Q3 FY27") onto a non-earnings event — use concrete event labels like "Jolva Plant Visit" or "Cyclical Trough".
 4. BAN "Exit" JARGON & FILLER: NEVER use the word "Exit" in titles/labels (no "FY26 Exit", "Plant Visit & Exit"). Prioritize substantive earnings beats, capex commissioning, plant launches, product/regulatory approvals, and margin inflections over routine credit-rating reaffirmations (at most 1 rating update).
 5. EXACTLY 3 top thesis pillar cards (title <= 38 chars, body <= 215 chars each) packed with hard numbers (revenue mix %, margins, capex, capacity, balance sheet).
@@ -959,7 +1077,7 @@ Rules:
    - Bullet 2 & Bullet 3: MUST explain concrete operational/catalyst drivers from transcripts, PPTs, or filings (product mix, R-32/R-134A/LiPF6 ramp, capacity commissioning, capex/approvals, WC days, ROCE, or pricing headwinds). Keep each bullet concise (<= 2 wrapped lines) and NEVER waste a separate bullet on standalone "OPM 27%" or "PAT ₹X Cr".
 8. Set isInflection=true on EXACTLY ONE milestone representing the primary positive earnings/price BREAKOUT acceleration (positive YoY rev/PAT + rising price, e.g. Q1/Q2 FY27), NEVER on an earlier negative-PAT trough quarter (like -48% PAT).
 9. Do NOT invent stock prices or call-day % returns — code overwrites closePrice and callDayRetPct directly from NSE DailyBar. Provide exact eventDate (YYYY-MM-DD) ONLY for real earnings/transcript/analyst-meet dates (set null for price anchors and rating updates).
-10. Tailor headline dynamically to actual price action (e.g. "${suggestedHeadline}", <= 68 chars). Subtitle MUST be ONE complete sentence of 90–140 chars with NO trailing fragments or ellipsis.`;
+10. Tailor headline dynamically to actual price action (e.g. "${suggestedHeadline}", concise <= 48 chars). Subtitle MUST be ONE complete sentence of 90–140 chars with NO trailing fragments or ellipsis.`;
 
     const prompt = `COMPANY: ${dossier.companyName} (${cleanSym}) | Sector: ${dossier.sector} / ${dossier.industry} | Basis: ${dossier.entityBasis || 'Consolidated'}
 PRICE WINDOW: ${spine.windowLabel} | Start: INR ${spine.windowStartClose} | Latest: INR ${spine.latestClose} (${spine.totalReturnPct > 0 ? '+' : ''}${spine.totalReturnPct}%) | 1Y: ${spine.oneYearReturnPct != null ? `${spine.oneYearReturnPct > 0 ? '+' : ''}${spine.oneYearReturnPct}%` : 'n/a'} | Stage: ${spine.stageLabel} | Trough: INR ${spine.trough.close} (${spine.trough.label}) | 52W High: INR ${spine.high52w.price}
@@ -1010,24 +1128,47 @@ ${corpusBlock.slice(0, 120_000)}`;
       label: `stock-storyline-${cleanSym}`,
     });
 
-    // Retry once if the model stopped at 1 bullet on any milestone card
+    // Retry once if any card is thin (<2 bullets) OR trips the 10x INR Million->Cr / ₹10K unit detector
     const firstMs = Array.isArray(res.parsed?.milestones) ? res.parsed!.milestones! : [];
     const hasThinCard = firstMs.some(m => !Array.isArray(m?.bullets) || m.bullets.filter(Boolean).length < 2);
-    if (hasThinCard && firstMs.length > 0) {
+    const firstUnitAnomalies = detectUnitScaleAnomalies(res.parsed || {}, qRows);
+    if ((hasThinCard || firstUnitAnomalies.length > 0) && firstMs.length > 0) {
+      const retryReasons: string[] = [];
+      if (hasThinCard) {
+        retryReasons.push(
+          'Every milestone MUST contain 2 to 3 bullets (never 1 bullet). Bullet 1 = compact Rev/PAT/OPM summary; Bullet 2 & 3 = concrete operational catalysts from transcripts/PPT/filings. Omit "Results" from quarterOrEventLabel (use "Q2 FY27", not "Q2 FY27 Results").'
+        );
+      }
+      if (firstUnitAnomalies.length > 0) {
+        retryReasons.push(
+          `CRITICAL UNIT ERROR DETECTED — convert INR Million by dividing by 10 (e.g. 1,643 Mn = ₹164.3 Cr, 10,000 Mn = ₹1,000 Cr), multiply INR Billion by 100, and replace ambiguous "₹10K" with exact "₹ Cr". Fix these items:\n- ${firstUnitAnomalies.slice(0, 8).join('\n- ')}`
+        );
+      }
+      retryReasons.push(
+        'STRICT POINT-IN-TIME ISOLATION: each milestone card may ONLY cite facts, backlogs, troughs, or events known ON OR BEFORE that card monthKey.'
+      );
       const retryRes = await callStructuredJson<RawStorylineResp>({
         systemInstruction: systemPrompt,
-        prompt: `${prompt}\n\nIMPORTANT RETRY INSTRUCTION: Every milestone MUST contain 2 to 3 bullets (never 1 bullet). Bullet 1 = compact Rev/PAT/OPM summary; Bullet 2 & 3 = concrete operational catalysts from transcripts/PPT/filings. Omit "Results" from quarterOrEventLabel (use "Q2 FY27", not "Q2 FY27 Results").`,
+        prompt: `${prompt}\n\nIMPORTANT CORRECTION RETRY:\n${retryReasons.join('\n')}`,
         jsonSchema: STORYLINE_JSON_SCHEMA,
         maxTokens: 4096,
-        temperature: 0.15,
+        temperature: 0.12,
         timeoutMs: 110_000,
         idleTimeoutMs: 45_000,
         label: `stock-storyline-${cleanSym}-retry`,
       }).catch(() => null);
       if (retryRes?.parsed?.milestones?.length) {
+        const retryUnitAnomalies = detectUnitScaleAnomalies(retryRes.parsed, qRows);
         const retryThin = retryRes.parsed.milestones.filter(m => !Array.isArray(m?.bullets) || m.bullets.filter(Boolean).length < 2).length;
         const firstThin = firstMs.filter(m => !Array.isArray(m?.bullets) || m.bullets.filter(Boolean).length < 2).length;
-        if (retryThin <= firstThin) res = retryRes;
+        if (retryUnitAnomalies.length < firstUnitAnomalies.length || (retryUnitAnomalies.length === firstUnitAnomalies.length && retryThin <= firstThin)) {
+          res = retryRes;
+        }
+        if (retryUnitAnomalies.length > 0) {
+          console.warn(`[Storyline] Unit check warning for ${cleanSym} (${retryUnitAnomalies.length}):`, retryUnitAnomalies.slice(0, 4).join(' | '));
+        }
+      } else if (firstUnitAnomalies.length > 0) {
+        console.warn(`[Storyline] Unit check warning for ${cleanSym} (${firstUnitAnomalies.length}):`, firstUnitAnomalies.slice(0, 4).join(' | '));
       }
     }
 

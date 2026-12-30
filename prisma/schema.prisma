@@ -497,3 +497,38 @@ model MultiYearBreakout {
   calculatedAt       DateTime @default(now())
 }
 
+// Mirror models for India-TCS tables created idempotently via raw SQL in tcsClassificationService.ts
+model TcsTheme {
+  slug           String              @id
+  name           String
+  category       String
+  description    String
+  keywords       String[]            @default([])
+  embedding      Bytes?
+  embeddingModel String?             @map("embedding_model")
+  isActive       Boolean             @default(true) @map("is_active")
+  updatedAt      DateTime            @default(now()) @map("updated_at")
+  mappings       StockThemeMapping[]
+
+  @@map("tcs_themes")
+}
+
+model StockThemeMapping {
+  symbol          String
+  themeSlug       String   @map("theme_slug")
+  isPrimary       Boolean  @default(false) @map("is_primary")
+  rankOrder       Int      @default(1) @map("rank_order")
+  confidence      Float    @default(0.7)
+  source          String   @default("profile")
+  filingCount     Int      @default(0) @map("filing_count")
+  evidenceSummary String?  @map("evidence_summary")
+  evidenceUrl     String?  @map("evidence_url")
+  manualOverride  Boolean  @default(false) @map("manual_override")
+  updatedAt       DateTime @default(now()) @map("updated_at")
+  theme           TcsTheme @relation(fields: [themeSlug], references: [slug], onDelete: Cascade)
+
+  @@id([symbol, themeSlug])
+  @@index([themeSlug], map: "idx_stm_theme_slug")
+  @@map("stock_theme_mappings")
+}
+

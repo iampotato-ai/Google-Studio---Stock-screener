@@ -159,6 +159,7 @@ export interface PackedCallout {
 
 function escXml(v: unknown): string {
   return String(v ?? '')
+    .replace(/[→➔➜]/g, 'to')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -704,7 +705,7 @@ export function renderStorylineSvg(report: StockStorylineReport, theme: Storylin
     bounds: { x: PLOT_L + 6, y: dynPlotT + 6, w: PLOT_W - 12, h: dynPlotH - 36 },
   });
 
-  const STORY_FONT = "'Noto Sans', Arial, Helvetica, sans-serif";
+  const STORY_FONT = 'Noto Sans, Arial, Helvetica, sans-serif';
   // Build SVG pieces (explicit font-family & fill on every <text> for standalone SVG 1.1 viewers)
   const gridSvg = ticks
     .map(t => {
@@ -868,7 +869,11 @@ export function renderStorylineSvg(report: StockStorylineReport, theme: Storylin
   <rect x="0" y="0" width="${CANVAS_W}" height="${CANVAS_H}" fill="${p.bg}"/>
 
   <!-- Header -->
-  <text x="80" y="52" font-family="${STORY_FONT}" font-size="30" font-weight="700" fill="${p.titleText}">${escXml(`${report.companyName} (${report.symbol}): `)}<tspan fill="${p.accent}">${escXml(report.headline)}</tspan></text>
+  <text x="80" y="52" font-family="${STORY_FONT}" font-size="${(() => {
+    const cleanHl = report.headline.replace(new RegExp(`^${report.companyName.split(/\s+/)[0]}[^:]{0,28}:\\s*`, 'i'), '');
+    const tLen = `${report.companyName} (${report.symbol}): ${cleanHl}`.length;
+    return tLen > 92 ? 21.5 : tLen > 80 ? 24 : tLen > 68 ? 26.5 : 29;
+  })()}" font-weight="700" fill="${p.titleText}">${escXml(`${report.companyName} (${report.symbol}): `)}<tspan fill="${p.accent}">${escXml(report.headline.replace(new RegExp(`^${report.companyName.split(/\s+/)[0]}[^:]{0,28}:\\s*`, 'i'), ''))}</tspan></text>
   <text x="80" y="81" font-family="${STORY_FONT}" font-size="14.5" font-weight="400" fill="${p.subText}">${escXml(report.subtitle)}</text>
 
   <!-- 3 Thesis Pillar Cards -->

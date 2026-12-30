@@ -76,6 +76,8 @@ export interface HybridSearchResponse {
 export interface ProfileRepoStats {
   totalCount: number;
   staleCount: number;
+  legacyVersionCount?: number;
+  filingStaleCount?: number;
   vectorCount: number;
   embedModels: Record<string, number>;
   staleSymbols: string[];
@@ -415,10 +417,32 @@ export async function upsertCompanyThemeProfile(
 }
 
 /**
+ * SQL-equivalent predicates for routine compliance/LODR/rating noise vs material
+ * business pivots (aligned with `NOISE_FILING_PATTERN` / `HIGH_SIGNAL_PATTERN` in
+ * `tcsClassificationService.ts`). Exported for unit tests.
+ */
+export const PROFILE_STALE_NOISE_REGEX =
+  '(trading\\s+window|postal\\s+ballot|board\\s+meeting\\s+(intimation|notice|outcome)|scrutinizer|sast|reg(ulation)?\\s*30|reg(ulation)?\\s*74|reg(ulation)?\\s*39|loss\\s+of\\s+share|duplicate\\s+share|newspaper|record\\s+date|book\\s+closure|dividend|esop|agm\\s+notice|egm\\s+notice|voting\\s+results|shareholder\\s+meeting|intimation\\s+of\\s+schedule|audio\\s+recording|transcript|crisil|icra|care\\s+rating|fitch|india\\s+ratings|change\\s+in\\s+director|resignation\\s+of\\s+company\\s+secretary|appointment\\s+of\\s+auditor|certificate\\s+under|compliance\\s+certificate|reconciliation\\s+of\\s+share|investor\\s+presentation|analyst\\s*/\\s*investor\\s+meet)';
+
+export const PROFILE_STALE_MATERIAL_REGEX =
+  '(order\\s+win|award|contract|capex|expansion|commission|greenfield|brownfield|capacity|plant|facility|\\bjv\\b|joint\\s+venture|\\bmou\\b|acqui|merger|amalgam|usfda|new\\s+product|patent|licen[cs]e|subsidiar|\\bqip\\b|preferential|demerger|bess|hvdc|kavach|solar|defen[cs]e|aerospace|semicon|data\\s+center|battery|electrolyzer|hydrogen|smart\\s+meter|cdmo|peptide)';
+
+export function isMaterialFilingForStaleness(headline?: string | null, summary?: string | null, nlpCategory?: string | null): boolean {
+  const cat = String(nlpCategory || '').toLowerCase();
+  if (cat === 'order win' || cat === 'expansion' || cat === 'acquisition') return true;
+  const txt = `${headline || ''} ${summary || ''}`;
+  const noiseRe = new RegExp(PROFILE_STALE_NOISE_REGEX, 'i');
+  const matRe = new RegExp(PROFILE_STALE_MATERIAL_REGEX, 'i');
+  if (matRe.test(txt)) return true;
+  if (noiseRe.test(txt)) return false;
+  return true;
+}
+
+/**
  * Returns total/stale profile metrics.
- * IMPORTANT: Compares filings_synced_at ONLY against CorporateEvent rows with
- * eventDate <= today (IST) so future-dated filings (e.g. 2026-12-31) never cause
- * an infinite stale-profile refresh loop.
+ * IMPORTANT: Compares filings_synced_at ONLY against material CorporateEvent rows with
+ * eventDate <= today (IST), excluding routine compliance/LODR/rating noise so the
+ * topbar pill does not permanently flag the entire universe stale every day.
  */
 export async function getThemeProfileStats(): Promise<ProfileRepoStats> {
   await ensureThemeProfilesTable();
@@ -428,21 +452,31 @@ export async function getThemeProfileStats(): Promise<ProfileRepoStats> {
     prisma.$queryRawUnsafe<Array<{ total: number; with_vec: number }>>(
       `SELECT COUNT(*)::int AS total, COUNT(embedding)::int AS with_vec FROM company_theme_profiles`
     ),
-    prisma.$queryRawUnsafe<Array<{ symbol: string }>>(
+    prisma.$queryRawUnsafe<Array<{ symbol: string; is_filing_stale: boolean; is_legacy_ver: boolean }>>(
       `WITH latest_ev AS (
          SELECT symbol, MAX("eventDate") AS max_ev_date
          FROM "CorporateEvent"
          WHERE "eventDate" <= $1
+           AND (
+             LOWER(COALESCE("nlpCategory", '')) IN ('order win', 'expansion', 'acquisition')
+             OR (COALESCE(headline, '') || ' ' || COALESCE(summary, '')) ~* $2
+             OR NOT ((COALESCE(headline, '') || ' ' || COALESCE(summary, '')) ~* $3)
+           )
          GROUP BY symbol
        )
-       SELECT p.symbol
+       SELECT
+         p.symbol,
+         (p.filings_synced_at IS NULL OR (e.max_ev_date IS NOT NULL AND e.max_ev_date > to_char(p.filings_synced_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'))) AS is_filing_stale,
+         (p.profile_version < 2) AS is_legacy_ver
        FROM company_theme_profiles p
        LEFT JOIN latest_ev e ON e.symbol = p.symbol
        WHERE p.profile_version < 2
           OR p.filings_synced_at IS NULL
           OR (e.max_ev_date IS NOT NULL AND e.max_ev_date > to_char(p.filings_synced_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'))
-       ORDER BY p.filings_synced_at ASC NULLS FIRST, p.symbol ASC`,
-      todayIst
+       ORDER BY is_filing_stale DESC, p.filings_synced_at ASC NULLS FIRST, p.symbol ASC`,
+      todayIst,
+      PROFILE_STALE_MATERIAL_REGEX,
+      PROFILE_STALE_NOISE_REGEX
     ),
     prisma.$queryRawUnsafe<Array<{ embedding_model: string | null; cnt: number }>>(
       `SELECT COALESCE(embedding_model, 'none') AS embedding_model, COUNT(*)::int AS cnt
@@ -453,11 +487,15 @@ export async function getThemeProfileStats(): Promise<ProfileRepoStats> {
 
   const embedModels: Record<string, number> = {};
   for (const r of modelRows) embedModels[r.embedding_model || 'none'] = Number(r.cnt || 0);
+  const filingStaleCount = staleRows.filter(r => Boolean(r.is_filing_stale)).length;
+  const legacyVersionCount = staleRows.filter(r => Boolean(r.is_legacy_ver)).length;
 
   return {
     totalCount: Number(totals?.[0]?.total || 0),
     vectorCount: Number(totals?.[0]?.with_vec || 0),
-    staleCount: staleRows.length,
+    staleCount: filingStaleCount,
+    filingStaleCount,
+    legacyVersionCount,
     staleSymbols: staleRows.map(r => r.symbol),
     embedModels,
   };

@@ -242,6 +242,18 @@ import {
   reloadMaterializedThemeCacheFromDisk,
   invalidateAllThemeRadarCaches,
 } from './src/services/themeMaterializerService.js';
+import {
+  getOrBuildTcsAnalytics,
+  buildTcsAnalyticsSnapshot,
+  buildTcsMapPayload,
+  getMarketHighLowOverview,
+  patchTcsSnapshotOverride,
+  type TcsLevel,
+} from './src/services/tcsAnalyticsService.js';
+import {
+  upsertManualStockThemes,
+  getActiveTcsThemes,
+} from './src/services/tcsClassificationService.js';
 import { loadThemeCorpusMatrix } from './src/services/themeCorpusLoader.js';
 import {
   getStockTaxonomySnapshot,
@@ -1256,6 +1268,7 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
     'motion-scroll-linked.js',
     'silk-background.js',
     'stock-taxonomy.js',
+    'tcs-shared.js',
     'hover-intelligence.js',
     'pinui-theme-switch.js',
     'orbit-loader.js',
@@ -27353,6 +27366,168 @@ app.delete(['/api/theme-radar/alerts/:id', '/api/v1/theme-radar/alerts/:id'], as
     return res.json({ success: true, removed: true, alerts });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || 'Failed to delete theme alert' });
+  }
+});
+
+// ── India-TCS (Theme Classification System) API Endpoints (Sprint 1) ────────
+function parseTcsLevel(raw: unknown): TcsLevel {
+  const s = String(raw || 'theme').trim().toLowerCase();
+  if (s === 'industry' || s === 'sector') return s;
+  return 'theme';
+}
+
+app.get(['/api/tcs/themes', '/api/v1/tcs/themes'], async (_req, res) => {
+  try {
+    const themes = await getActiveTcsThemes();
+    return res.json({ success: true, count: themes.length, themes });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load TCS themes' });
+  }
+});
+
+app.get(['/api/tcs/ranks', '/api/v1/tcs/ranks'], async (req, res) => {
+  try {
+    const level = parseTcsLevel(req.query.level);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const snap = await getOrBuildTcsAnalytics(() => getUniverseCached(), { force });
+    return res.json({
+      success: true,
+      level,
+      asOfDate: snap.asOfDate,
+      generatedAt: snap.generatedAt,
+      universeCount: snap.universeCount,
+      mappedCount: snap.mappedCount,
+      fallbackCount: snap.fallbackCount,
+      counts: {
+        theme: snap.levels.theme.ranks.length,
+        industry: snap.levels.industry.ranks.length,
+        sector: snap.levels.sector.ranks.length,
+      },
+      ranks: snap.levels[level].ranks,
+    });
+  } catch (err: any) {
+    console.error('[TCS Ranks] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load TCS ranks' });
+  }
+});
+
+app.get(['/api/tcs/stage-analysis', '/api/v1/tcs/stage-analysis'], async (req, res) => {
+  try {
+    const level = parseTcsLevel(req.query.level);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const snap = await getOrBuildTcsAnalytics(() => getUniverseCached(), { force });
+    return res.json({
+      success: true,
+      level,
+      asOfDate: snap.asOfDate,
+      generatedAt: snap.generatedAt,
+      marketOverview: snap.marketStageOverview,
+      counts: {
+        theme: snap.levels.theme.stages.length,
+        industry: snap.levels.industry.stages.length,
+        sector: snap.levels.sector.stages.length,
+      },
+      groups: snap.levels[level].stages,
+    });
+  } catch (err: any) {
+    console.error('[TCS Stage Analysis] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load TCS stage analysis' });
+  }
+});
+
+app.get(['/api/tcs/new-highs-lows', '/api/v1/tcs/new-highs-lows'], async (req, res) => {
+  try {
+    const level = parseTcsLevel(req.query.level);
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const snap = await getOrBuildTcsAnalytics(() => getUniverseCached(), { force });
+    return res.json({
+      success: true,
+      level,
+      asOfDate: snap.asOfDate,
+      generatedAt: snap.generatedAt,
+      marketOverview: getMarketHighLowOverview(snap),
+      groups: snap.levels[level].highsLows,
+    });
+  } catch (err: any) {
+    console.error('[TCS Highs/Lows] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load TCS highs/lows' });
+  }
+});
+
+app.get(['/api/tcs/group/:level/:slug/stocks', '/api/v1/tcs/group/:level/:slug/stocks'], async (req, res) => {
+  try {
+    const level = parseTcsLevel(req.params.level);
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!slug) return res.status(400).json({ success: false, error: 'slug is required' });
+    const snap = await getOrBuildTcsAnalytics(() => getUniverseCached(), { force: false });
+    const stocks = snap.groupMembers[level]?.[slug] || [];
+    const rankMeta = snap.levels[level].ranks.find(r => r.slug === slug) || null;
+    const stageMeta = snap.levels[level].stages.find(s => s.slug === slug) || null;
+    const hlMeta = snap.levels[level].highsLows.find(h => h.slug === slug) || null;
+    const advancingCount = stocks.filter(s => (s.ret1d ?? 0) > 0).length;
+    const advancingPct = stocks.length > 0 ? Math.round((advancingCount / stocks.length) * 1000) / 10 : 0;
+    return res.json({
+      success: true,
+      level,
+      slug,
+      name: rankMeta?.name || stageMeta?.name || hlMeta?.name || slug,
+      category: rankMeta?.category || stageMeta?.category || '',
+      asOfDate: snap.asOfDate,
+      stockCount: stocks.length,
+      advancingCount,
+      advancingPct,
+      rankMeta,
+      stageMeta,
+      hlMeta,
+      stocks,
+    });
+  } catch (err: any) {
+    console.error('[TCS Group Stocks] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load TCS group stocks' });
+  }
+});
+
+app.get(['/api/tcs/map', '/api/v1/tcs/map'], async (req, res) => {
+  try {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const snap = await getOrBuildTcsAnalytics(() => getUniverseCached(), { force });
+    const { themesMeta, stocks } = buildTcsMapPayload(snap);
+    return res.json({
+      success: true,
+      asOfDate: snap.asOfDate,
+      generatedAt: snap.generatedAt,
+      count: Object.keys(stocks).length,
+      themesMeta,
+      stocks,
+      map: snap.symbolMap,
+    });
+  } catch (err: any) {
+    console.error('[TCS Map] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load TCS symbol map' });
+  }
+});
+
+app.put(['/api/tcs/stock/:symbol', '/api/v1/tcs/stock/:symbol'], async (req, res) => {
+  try {
+    const symbol = String(req.params.symbol || '').trim().toUpperCase().replace(/^NSE:/i, '').replace(/\.NS$/i, '');
+    const body = req.body || {};
+    const primarySlug = String(body.primarySlug || body.primary_slug || '').trim();
+    const secondarySlugs = Array.isArray(body.secondarySlugs || body.secondary_slugs)
+      ? (body.secondarySlugs || body.secondary_slugs).map((s: any) => String(s || '').trim())
+      : [];
+    const mappings = await upsertManualStockThemes(symbol, primarySlug, secondarySlugs, body.note);
+    // Patch live RAM snapshot immediately & mark stale (ts=0) so reads stay instant while SWR refreshes
+    patchTcsSnapshotOverride(symbol, mappings);
+    void getUniverseCached().then(u => buildTcsAnalyticsSnapshot(u, { ensureFallbacks: false })).catch(() => {});
+    const ordered = [...mappings].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.rankOrder - b.rankOrder);
+    const symbolEntry = {
+      primary: ordered[0]?.themeSlug || primarySlug,
+      themes: ordered.map(m => m.themeSlug),
+      sources: ordered.map(m => m.source),
+    };
+    return res.json({ success: true, symbol, symbolEntry, mappings });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err?.message || 'Failed to update manual TCS mapping' });
   }
 });
 

@@ -899,6 +899,69 @@
         return true;
     }
 
+    function renderTcsBarAndWatermark(pane) {
+        const sym = String(proState.activeSymbol || pane?.symbol || '').trim().toUpperCase();
+        const store = window.TcsStore;
+        const info = (store && sym) ? store.getStockThemes(sym) : null;
+
+        // 1. Slim Data Bar Strip (`#mc-pro-tcs-bar`) directly below topbar
+        const pillsWrap = document.getElementById('mc-pro-tcs-pills');
+        const editBtn = document.getElementById('mc-pro-tcs-edit-btn');
+        if (editBtn && !editBtn.dataset.tcsBound) {
+            editBtn.dataset.tcsBound = '1';
+            editBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const curSym = String(proState.activeSymbol || '').trim().toUpperCase();
+                if (!curSym || !window.TcsStore || typeof window.TcsStore.openInlineEditor !== 'function') return;
+                window.TcsStore.openInlineEditor(editBtn, curSym, {
+                    note: 'Charts Pro inline override',
+                    onSaved: () => renderTcsBarAndWatermark(proState.activePane)
+                });
+            });
+        }
+        if (pillsWrap) {
+            if (!info || !info.themes.length) {
+                pillsWrap.innerHTML = `<span class="mc-pro-tcs-empty">${store && !store.isReady() ? 'Loading themes…' : 'Unmapped — click Edit to assign'}</span>`;
+            } else {
+                pillsWrap.innerHTML = info.themes.map(t => {
+                    const hCls = store.healthToneClass(t.health);
+                    const pCls = t.isPrimary ? ' is-primary' : ' is-secondary';
+                    const tip = `${t.isPrimary ? 'Primary' : 'Secondary'} · ${t.name}${t.rank1m != null ? ` · #${t.rank1m} 1M` : ''}${t.health ? ` · ${t.health}` : ''}${t.s2Pct != null ? ` (${t.s2Pct}% S2)` : ''}\nClick to view constituents in Theme Radar`;
+                    return `<button type="button" class="tcs-pill mc-pro-tcs-pill ${hCls}${pCls}" data-tcs-jump-slug="${escapeHtml(t.slug)}" data-tcs-origin-view="charts" data-tcs-origin-label="Charts · ${escapeHtml(sym)}" data-tcs-origin-sym="${escapeHtml(sym)}" title="${escapeHtml(tip)}">
+                        ${t.isPrimary ? '<span class="mc-pro-tcs-dot"></span>' : ''}
+                        <span class="tcs-pill-txt">${escapeHtml(t.name)}</span>
+                        ${t.rank1m != null ? `<span class="tcs-pill-rk">#${t.rank1m}</span>` : ''}
+                    </button>`;
+                }).join('') + (info.isManual ? '<span class="mc-pro-tcs-manual" title="Protected manual override">PIN</span>' : '');
+            }
+        }
+
+        // 2. Clickable On-Chart Primary Theme Watermark (top-left, pass-through overlay layer)
+        if (!pane || !pane.mainWrap) return;
+        const layer = ensureOverlayContainers(pane);
+        if (!layer) return;
+        let wm = layer.querySelector('.mc-pro-tcs-watermark');
+        if (!wm) {
+            wm = document.createElement('button');
+            wm.type = 'button';
+            wm.className = 'mc-pro-tcs-watermark hidden';
+            layer.insertBefore(wm, layer.firstChild);
+        }
+        if (!info || !info.themes.length) {
+            wm.classList.add('hidden');
+            return;
+        }
+        const prim = info.themes[0];
+        const rkTxt = prim.rank1m != null ? ` · #${prim.rank1m} 1M` : '';
+        wm.className = `mc-pro-tcs-watermark ${store.healthToneClass(prim.health)}`;
+        wm.setAttribute('data-tcs-jump-slug', prim.slug);
+        wm.setAttribute('data-tcs-origin-view', 'charts');
+        wm.setAttribute('data-tcs-origin-label', `Charts · ${sym}`);
+        wm.setAttribute('data-tcs-origin-sym', sym);
+        wm.title = `Open ${prim.name} constituents in Theme Radar`;
+        wm.innerHTML = `<span class="mc-pro-tcs-wm-dot"></span><span>${escapeHtml(prim.name)}</span>${rkTxt ? `<span class="mc-pro-tcs-wm-rk">${escapeHtml(rkTxt)}</span>` : ''}`;
+    }
+
     function ensureOverlayContainers(pane) {
         if (!pane || !pane.mainWrap) return null;
         let layer = pane.mainWrap.querySelector('.mc-pro-overlay-layer');
@@ -906,6 +969,7 @@
             layer = document.createElement('div');
             layer.className = 'mc-pro-overlay-layer';
             layer.innerHTML = `
+                <button type="button" class="mc-pro-tcs-watermark hidden"></button>
                 <div class="mc-pro-company-card hidden" id="mc-pro-company-card"></div>
                 <div class="mc-pro-fin-card hidden" id="mc-pro-fin-card"></div>
                 <div class="mc-pro-setup-hud hidden" id="mc-pro-setup-hud"></div>
@@ -935,12 +999,15 @@
         // Clean overlays from inactive panes when switching active pane in split layouts
         document.querySelectorAll('#mc-pane-grid .mc-pro-overlay-layer').forEach(otherLayer => {
             if (otherLayer === layer) return;
+            otherLayer.querySelector('.mc-pro-tcs-watermark')?.classList.add('hidden');
             otherLayer.querySelector('.mc-pro-company-card')?.classList.add('hidden');
             otherLayer.querySelector('.mc-pro-fin-card')?.classList.add('hidden');
             otherLayer.querySelector('.mc-pro-setup-hud')?.classList.add('hidden');
             const cLayer = otherLayer.querySelector('.mc-pro-callouts-layer');
             if (cLayer) cLayer.innerHTML = '';
         });
+
+        renderTcsBarAndWatermark(pane);
 
         const companyEl = layer.querySelector('.mc-pro-company-card');
         const finEl = layer.querySelector('.mc-pro-fin-card');
@@ -2992,6 +3059,10 @@
 
         onSymbolRequested(pane) {
             bindProControls();
+            if (!window.__mcProTcsListenerBound) {
+                window.__mcProTcsListenerBound = true;
+                window.addEventListener('tcs:updated', () => renderTcsBarAndWatermark(proState.activePane));
+            }
             if (!pane || !pane.symbol) return;
             const sym = String(pane.symbol).trim().toUpperCase();
             if (!sym) return;
@@ -3000,6 +3071,7 @@
             proState.activeSymbol = sym;
             proState.activeInterval = pane.interval || proState.activeInterval;
             proState.activeRange = pane.range || proState.activeRange;
+            renderTcsBarAndWatermark(pane);
             if (symChanged) {
                 proState.activeCandles = [];
                 closeTrustPopover();
@@ -3025,6 +3097,7 @@
             proState.activeSymbol = sym;
             proState.activeInterval = pane.interval;
             proState.activeRange = pane.range;
+            renderTcsBarAndWatermark(pane);
 
             applyBenchStripVisibility(true);
             syncTriggersButtonActive(window.__mcProBridge?.getState?.()?.activeDrawer);

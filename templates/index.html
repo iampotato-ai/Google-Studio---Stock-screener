@@ -347,9 +347,9 @@
       })();
     </script>
     <!-- Atomic Head UI/Motion JS Bundle (deferred so shell HTML/CSS paints immediately) -->
-    <script defer src="{{ url_for('static', filename='js/head-bundle.js') }}?v=20261220_v13"></script>
+    <script defer src="{{ url_for('static', filename='js/head-bundle.js') }}?v=20261230_tcs2"></script>
     <!-- Atomic Dashboard Stylesheet Bundle (all stylesheets in exact cascade order + auto-retry guard) -->
-    <link id="astryx-app-css-bundle" rel="stylesheet" href="{{ url_for('static', filename='css/app-bundle.css') }}?v=20261224_v37">
+    <link id="astryx-app-css-bundle" rel="stylesheet" href="{{ url_for('static', filename='css/app-bundle.css') }}?v=20261230_tcs3">
     <script>
       (function installCssSelfHealGuard() {
         var retries = 0;
@@ -1665,6 +1665,11 @@
                             <option value="ALL">All Industries</option>
                         </select>
 
+                        <button type="button" class="sp-tool-btn tcs-filter-trigger" id="sp-tcs-filter-btn" title="Filter by India-TCS Themes (Include / Exclude)">
+                            <span>Themes</span>
+                            <span id="sp-tcs-filter-badge" class="tcs-flt-cnt" style="display:none;">0</span>
+                        </button>
+
                         <button type="button" class="nse-exclude-risky-btn" id="sp-exclude-risky-btn" aria-pressed="false" title="Hide NSE ASM, GSM, ESM, Trade-to-Trade (BE/BZ/ST), IRP, and 2%-5% circuit band stocks" onclick="window.toggleScreenerExcludeRisky && window.toggleScreenerExcludeRisky()">
                             <i data-lucide="shield-alert" class="nse-er-icon"></i>
                             <span>Exclude Risky</span>
@@ -1749,6 +1754,7 @@
                 </div>
 
                 <!-- 3. Pro Playbook & Saved Custom Screens Strip -->
+                <div class="tcs-active-chips-bar" id="sp-tcs-active-chips" style="display:none;"></div>
                 <div class="sp-playbook-row" id="sp-playbook-strip">
                     <span class="sp-playbook-label">Playbooks</span>
                     <div class="sp-pb-mode-toggle" id="sp-pb-mode-toggle" role="tablist" aria-label="Playbook timeframe">
@@ -2956,6 +2962,11 @@
                                 <option value="news">NSE News Catalyst (72h)</option>
                             </select>
 
+                            <button type="button" class="idp-btn tcs-filter-trigger" id="idp-tcs-filter-btn" style="padding: 4px 8px; height: 28px;" title="Filter intraday setups by India-TCS Themes (Include / Exclude)">
+                                <span>Themes</span>
+                                <span id="idp-tcs-filter-badge" class="tcs-flt-cnt" style="display:none;">0</span>
+                            </button>
+
                             <div class="idp-gate-pill" title="Institutional Liquidity Gate: Minimum Price, Market Cap, and Session Turnover">
                                 <span>Price &gt; ₹</span>
                                 <input type="number" id="idp-min-price" class="idp-gate-input" value="30" min="0" step="10">
@@ -2977,6 +2988,7 @@
                     </div>
 
                     <!-- Meta Status Strip -->
+                    <div class="tcs-active-chips-bar" id="idp-tcs-active-chips" style="display:none;"></div>
                     <div class="idp-table-meta">
                         <span id="idp-results-meta">Loading live NSE intraday setups...</span>
                         <span style="display: inline-flex; align-items: center; gap: 8px;">
@@ -2992,6 +3004,7 @@
                             <thead>
                                 <tr>
                                     <th data-sort="ticker" onclick="window.sortIntradayTable('ticker')" style="min-width: 145px;">Ticker <span class="idp-sort-arrow"></span></th>
+                                    <th data-sort="themeRank" onclick="window.sortIntradayTable('themeRank')" style="min-width: 145px;" title="Sort by Primary India-TCS Theme 1M Rank">Theme / 1M <span class="idp-sort-arrow"></span></th>
                                     <th data-sort="close" onclick="window.sortIntradayTable('close')">LTP <span class="idp-sort-arrow"></span></th>
                                     <th data-sort="change" onclick="window.sortIntradayTable('change')">Chg % <span class="idp-sort-arrow"></span></th>
                                     <th data-sort="gap" onclick="window.sortIntradayTable('gap')">Gap / Open <span class="idp-sort-arrow"></span></th>
@@ -3565,6 +3578,13 @@
                     <!-- Dockable Floating Favorites Bar -->
                     <div id="mc-drawing-favorites-bar" class="mc-drawing-favorites-bar hidden" role="toolbar" aria-label="Pinned Drawing Favorites"></div>
                     <div id="mc-avwap-bar" class="mc-avwap-bar hidden"></div>
+
+                    <!-- Top Slim India-TCS Theme Pills & Inline Editor Strip -->
+                    <div id="mc-pro-tcs-bar" class="mc-pro-tcs-bar" aria-label="India-TCS Themes">
+                        <span class="mc-pro-tcs-lbl">TCS</span>
+                        <div id="mc-pro-tcs-pills" class="mc-pro-tcs-pills"></div>
+                        <button type="button" id="mc-pro-tcs-edit-btn" class="mc-pro-tcs-edit-btn" title="Edit Primary &amp; Secondary TCS Themes (saves manual override)">✎ Edit</button>
+                    </div>
 
                     <!-- Top Synchronized Benchmark & Research Intelligence Ribbon -->
                     <div id="mc-pro-bench-strip" class="mc-pro-bench-strip" aria-label="Benchmark Index & Research Intelligence Strip">
@@ -4579,11 +4599,16 @@
                 <div class="sa-panel sa-sector-panel">
                     <div class="sa-panel-hdr">
                         <div class="sa-panel-hdr-left">
-                            <h3 class="sa-panel-title">Sector Stage-2 Leadership</h3>
-                            <span class="sa-panel-meta">Click any sector to filter</span>
+                            <h3 class="sa-panel-title" id="sa-matrix-title">Sector Stage-2 Leadership</h3>
+                            <span class="sa-panel-meta">Click row to filter</span>
                         </div>
-                        <div class="sa-panel-hdr-right">
-                            <button type="button" id="sa-clear-sector-btn" class="sa-link-btn" style="display: none;">Clear Sector ×</button>
+                        <div class="sa-panel-hdr-right" style="display:inline-flex;align-items:center;gap:6px;">
+                            <div class="sa-segmented" id="sa-ctrl-level" role="group" aria-label="Stage Leadership Level">
+                                <button type="button" class="sa-seg-btn" data-val="theme">Theme (100)</button>
+                                <button type="button" class="sa-seg-btn" data-val="industry">Industry</button>
+                                <button type="button" class="sa-seg-btn active" data-val="sector">Sector</button>
+                            </div>
+                            <button type="button" id="sa-clear-sector-btn" class="sa-link-btn" style="display: none;">Clear ×</button>
                         </div>
                     </div>
                     <div id="sa-sector-matrix" class="sa-sector-matrix">
@@ -4684,7 +4709,8 @@
                 </div>
                 <div class="tr-header-actions">
                     <div class="tr-tab-group" role="tablist" aria-label="Theme Radar Workflows">
-                        <button type="button" class="tr-tab-btn active" data-tr-tab="morning" id="tr-tab-morning">Morning Radar</button>
+                        <button type="button" class="tr-tab-btn active" data-tr-tab="tcs" id="tr-tab-tcs">TCS Matrix</button>
+                        <button type="button" class="tr-tab-btn" data-tr-tab="morning" id="tr-tab-morning">Morning Radar</button>
                         <button type="button" class="tr-tab-btn" data-tr-tab="lab" id="tr-tab-lab">Rotation &amp; Tape Lab</button>
                         <button type="button" class="tr-tab-btn" data-tr-tab="hunt" id="tr-tab-hunt">Value-Chain &amp; Narrative Hunt</button>
                     </div>
@@ -4799,7 +4825,89 @@
             </div>
 
             <!-- ══ TAB 1: MORNING RADAR (Default 5-Minute Pre-Market Triage) ══ -->
-            <div class="tr-pane active" id="tr-pane-morning">
+            <!-- Default Tab 0: India-TCS Matrix & Weinstein Stage Analysis -->
+            <div class="tr-pane active" id="tr-pane-tcs">
+                <div class="tcs-split-view" id="tcs-split-view">
+                    <!-- Left Pane: Multi-Horizon Rank Matrix -->
+                    <section class="tcs-card">
+                        <div class="tcs-card-hdr">
+                            <div class="tcs-hdr-left">
+                                <span class="tcs-card-title">Rank Matrix</span>
+                                <select class="tr-select tcs-level-sel" aria-label="TCS Grouping Level">
+                                    <option value="theme" selected>Theme (100)</option>
+                                    <option value="industry">Industry</option>
+                                    <option value="sector">Sector</option>
+                                </select>
+                                <select id="tcs-rank-sort" class="tr-select" aria-label="Rank Matrix Sort">
+                                    <option value="rank" selected>Sort: Rank</option>
+                                    <option value="jump">Sort: Rank Jump</option>
+                                </select>
+                            </div>
+                            <input type="text" id="tcs-search-input" class="tr-input tcs-search" placeholder="Filter theme, industry or sector…"/>
+                        </div>
+                        <div class="tcs-col-bar" id="tcs-col-picker">
+                            <span class="tcs-dim">Columns:</span>
+                            <button type="button" class="tcs-col-chip" data-tcs-col="1d">1D</button>
+                            <button type="button" class="tcs-col-chip" data-tcs-col="1w">1W</button>
+                            <button type="button" class="tcs-col-chip active" data-tcs-col="1m">1M</button>
+                            <button type="button" class="tcs-col-chip active" data-tcs-col="3m">3M</button>
+                            <button type="button" class="tcs-col-chip active" data-tcs-col="6m">6M</button>
+                            <button type="button" class="tcs-col-chip active" data-tcs-col="12m">12M</button>
+                            <span class="tcs-dim" style="margin-left:auto;">Δ vs 20D ago</span>
+                        </div>
+                        <div class="tcs-table-wrap" id="tcs-rank-table-wrap">
+                            <div class="tr-empty">Loading India-TCS Rank Matrix…</div>
+                        </div>
+                    </section>
+
+                    <!-- Right Pane: Stage Analysis & New Highs/Lows -->
+                    <section class="tcs-card">
+                        <div class="tcs-card-hdr">
+                            <div class="tcs-hdr-left">
+                                <div class="tcs-seg-ctrl" id="tcs-right-mode">
+                                    <button type="button" class="tcs-seg-btn active" data-tcs-rmode="stage">Stage Analysis</button>
+                                    <button type="button" class="tcs-seg-btn" data-tcs-rmode="hl">New Highs / Lows</button>
+                                </div>
+                                <select class="tr-select tcs-level-sel" aria-label="Stage Grouping Level">
+                                    <option value="theme" selected>Theme (100)</option>
+                                    <option value="industry">Industry</option>
+                                    <option value="sector">Sector</option>
+                                </select>
+                            </div>
+                            <div class="tcs-stage-ctrls" id="tcs-stage-ctrls">
+                                <div class="tcs-seg-ctrl" id="tcs-stage-disp" title="Show percentages, raw stock counts, or both">
+                                    <button type="button" class="tcs-seg-btn active" data-tcs-disp="pct">%</button>
+                                    <button type="button" class="tcs-seg-btn" data-tcs-disp="cnt">#</button>
+                                    <button type="button" class="tcs-seg-btn" data-tcs-disp="both">Both</button>
+                                </div>
+                                <select id="tcs-stage-sort" class="tr-select" aria-label="Stage Analysis Sort">
+                                    <option value="s2Pct" selected>Sort: S2 %</option>
+                                    <option value="s1PlusS2Pct">Sort: S1+S2 %</option>
+                                    <option value="health">Sort: Health</option>
+                                    <option value="stockCount">Sort: Size</option>
+                                </select>
+                            </div>
+                            <div class="tcs-hl-ctrls" id="tcs-hl-ctrls" style="display:none;">
+                                <select id="tcs-hl-sort" class="tr-select" aria-label="New Highs / Lows Sort">
+                                    <option value="netHighLowPct" selected>Sort: Net H/L %</option>
+                                    <option value="new52wHighCount">Sort: 52W Highs</option>
+                                    <option value="within5PctOfHighCount">Sort: ≤5% H</option>
+                                    <option value="pctAbove50Dma">Sort: &gt;50D %</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="tcs-market-overview" id="tcs-market-overview"></div>
+                        <div class="tcs-table-wrap is-right" id="tcs-right-table-wrap">
+                            <div class="tr-empty">Loading Stage Analysis…</div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Constituent Drill-Down View -->
+                <div class="tcs-drill-view" id="tcs-drill-view" style="display: none;"></div>
+            </div>
+
+            <div class="tr-pane" id="tr-pane-morning">
                 <!-- 3-Card Clickable Action Strip -->
                 <div class="tr-action-strip" id="tr-action-strip" aria-label="Daily Triage Signals">
                     <button type="button" class="tr-as-card is-flip" id="tr-as-card-flips" title="Filter Morning Radar to Early Flips &amp; Breadth Thrusts">
@@ -10764,10 +10872,10 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
     <script defer src="https://cdn.jsdelivr.net/npm/lightweight-charts/dist/lightweight-charts.standalone.production.js" crossorigin="anonymous"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/d3@7" crossorigin="anonymous"></script>
     <script defer src="{{ url_for('static', filename='js/pre-app-bundle.js') }}?v=20261212_v3"></script>
-    <script defer src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261223_v35"></script>
-    <script defer src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261224_v37"></script>
+    <script defer src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261230_tcs2"></script>
+    <script defer src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261230_tcs2"></script>
     <script>window.initThemeRadarWorkspace=window.initThemeRadarWorkspace||function(){if(window.__themeRadarReady)window.__themeRadarReady();else window.__themeRadarPendingInit=true;};</script>
-    <script type="module" src="{{ url_for('static', filename='js/theme-radar/index.js') }}?v=20261230_p2b"></script>
+    <script type="module" src="{{ url_for('static', filename='js/theme-radar/index.js') }}?v=20261230_tcs3"></script>
     <script>
     (function () {
         'use strict';

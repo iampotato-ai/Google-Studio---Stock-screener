@@ -9,6 +9,7 @@ import {
   parseIndianFiscalQuarter,
   isRealCallOrEarningsSource,
   ensureBreakoutInflection,
+  detectUnitScaleAnomalies,
   clampSentence,
   stripExitJargon,
   clampStr,
@@ -375,4 +376,64 @@ test('ensureBreakoutInflection moves flag off negative-PAT trough onto breakout 
 
   const sub = clampSentence('GFL delivered 45% YoY revenue growth in Q2 FY27 while battery materials neared full commercial scale', 90);
   assert.ok(!/\b(neared|while|and|as|with)$/i.test(sub), `dangling fragment: "${sub}"`);
+});
+
+test('detectUnitScaleAnomalies catches 10x INR Million->Cr segment errors and ₹10K revenue shorthand', () => {
+  const quarters = [
+    { rawPeriod: 'Jun-26', salesCr: 1021 },
+    { rawPeriod: 'Sep-26', salesCr: 1091 },
+  ];
+  // Buggy SANSERA-like payload (INR Mn mislabeled as ₹ Cr + ambiguous ₹10K Revenue)
+  const badHits = detectUnitScaleAnomalies(
+    {
+      pillars: [{ title: 'ADS Scale', body: 'ADS revenue reached ₹1,643 Cr in Q2 FY27.' }],
+      milestones: [
+        {
+          quarterOrEventLabel: 'Q1 FY27',
+          phaseTitle: '₹10K Revenue Milestone',
+          bullets: ['Rev ₹1,021 Cr (+22%); ADS revenue hit ₹1,454 Cr in Q1.'],
+        },
+        {
+          quarterOrEventLabel: 'Q2 FY27',
+          phaseTitle: 'Strong Growth',
+          bullets: ['Order book backlog stands at ₹5,700 Cr across FY27-FY30.'], // valid multi-year backlog — must NOT flag
+        },
+      ],
+    },
+    quarters
+  );
+  assert.ok(badHits.some(h => h.includes('1,643') && h.includes('164.3')), `missing pillar 10x catch: ${JSON.stringify(badHits)}`);
+  assert.ok(badHits.some(h => h.includes('1,454') && h.includes('145.4')), `missing milestone 10x catch: ${JSON.stringify(badHits)}`);
+  assert.ok(badHits.some(h => h.includes('10K')), `missing ₹10K catch: ${JSON.stringify(badHits)}`);
+  assert.ok(!badHits.some(h => h.includes('5,700')), `multi-year backlog falsely flagged: ${JSON.stringify(badHits)}`);
+
+  // Corrected payload (₹164.3 Cr / ₹145.4 Cr / ₹1,000 Cr) must produce zero anomalies
+  const cleanHits = detectUnitScaleAnomalies(
+    {
+      pillars: [{ title: 'ADS Scale', body: 'ADS revenue reached ₹164.3 Cr in Q2 FY27.' }],
+      milestones: [
+        {
+          quarterOrEventLabel: 'Q1 FY27',
+          phaseTitle: '₹1,000 Cr Milestone',
+          bullets: ['Rev ₹1,021 Cr (+22%); ADS revenue hit ₹145.4 Cr in Q1.'],
+        },
+      ],
+    },
+    quarters
+  );
+  assert.equal(cleanHits.length, 0, `expected 0 anomalies on corrected payload, got ${JSON.stringify(cleanHits)}`);
+
+  // Mixed ₹ Bn and 10x under-scaled backlog (₹5,869.7 Cr vs ₹586.97 Cr / ₹444 Cr) must be caught
+  const blHits = detectUnitScaleAnomalies(
+    {
+      pillars: [{ title: 'Backlog ₹5,869.7 Cr', body: 'Cumulative ADS order backlog ₹586.97 Bn over 5 years.' }],
+      milestones: [
+        { quarterOrEventLabel: 'Q3 FY26', phaseTitle: 'Backlog Build', bullets: ['Order backlog ₹444 Cr as of Q3.'] },
+        { quarterOrEventLabel: 'Q2 FY27', phaseTitle: 'Record Quarter', bullets: ['Order backlog ₹5,869.7 Cr across 5 years.'] },
+      ],
+    },
+    quarters
+  );
+  assert.ok(blHits.some(h => h.includes('Bn')), `missing ₹ Bn catch: ${JSON.stringify(blHits)}`);
+  assert.ok(blHits.some(h => h.includes('444') && h.includes('10')), `missing 10x backlog divide-by-100 catch: ${JSON.stringify(blHits)}`);
 });

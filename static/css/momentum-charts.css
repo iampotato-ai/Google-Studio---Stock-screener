@@ -3002,7 +3002,7 @@ body[data-theme="light"] #view-charts .svpp-hud-strip {
 /* Dockable Floating Favorites Bar */
 .mc-drawing-favorites-bar {
     position: absolute;
-    top: 44px;
+    top: 72px;
     left: 18px;
     z-index: 32;
     display: inline-flex;

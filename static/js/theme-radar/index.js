@@ -8,6 +8,7 @@ import { state, normalizeTabId, legacyFocusTarget, loadPinnedIds, loadViewPrefs 
 import { toast } from './api.js';
 import { bindDrawerHandlers, loadThemeAlerts, loadConfluenceData } from './drawer.js';
 import { bindMorningHandlers, loadOverviewData, renderActionStrip, renderMorningTable, stepSelectedTheme } from './morningTab.js';
+import { bindTcsHandlers, loadTcsData, renderTcsMetaLine, openGroupDrilldown } from './tcsTab.js';
 import { bindLabHandlers, loadRrgData, loadClustersData, selectCluster } from './labTab.js';
 import { bindHuntHandlers, loadCustomChips, loadSpikesData, runProductSearch, refreshWarmupStatus } from './huntTab.js';
 
@@ -24,7 +25,10 @@ function switchTab(rawTab, { focusClusterId = null } = {}) {
     p.classList.toggle('active', p.id === `tr-pane-${tab}`);
   });
 
-  if (tab === 'morning') {
+  if (tab === 'tcs') {
+    if (!state.tcsRanksByLevel[state.tcsLevel]) loadTcsData(false);
+    else renderTcsMetaLine();
+  } else if (tab === 'morning') {
     if (!state.overview) loadOverviewData(false, getSharedCallbacks());
     else {
       renderActionStrip(getSharedCallbacks());
@@ -90,7 +94,7 @@ function bindGlobalShortcuts() {
       if (state.activeTab === 'morning') { e.preventDefault(); stepSelectedTheme(-1, getSharedCallbacks()); }
     } else if (e.key === '/') {
       e.preventDefault();
-      const target = state.activeTab === 'hunt' ? 'tr-product-query' : state.activeTab === 'lab' ? 'tr-rrg-search' : 'tr-filter-search';
+      const target = state.activeTab === 'tcs' ? 'tcs-search-input' : state.activeTab === 'hunt' ? 'tr-product-query' : state.activeTab === 'lab' ? 'tr-rrg-search' : 'tr-filter-search';
       document.getElementById(target)?.focus();
     } else if (e.key === 'r' || e.key === 'R') {
       refreshActiveTab(true);
@@ -107,7 +111,9 @@ function bindGlobalShortcuts() {
 }
 
 function refreshActiveTab(force = true) {
-  if (state.activeTab === 'morning') {
+  if (state.activeTab === 'tcs') {
+    loadTcsData(force);
+  } else if (state.activeTab === 'morning') {
     loadOverviewData(force, getSharedCallbacks());
     loadConfluenceData(force);
   } else if (state.activeTab === 'lab') {
@@ -136,6 +142,7 @@ export function initThemeRadarWorkspace() {
     syncPrefsToControls();
 
     const cbs = getSharedCallbacks();
+    bindTcsHandlers();
     bindMorningHandlers(cbs);
     bindLabHandlers();
     bindHuntHandlers();
@@ -151,6 +158,7 @@ export function initThemeRadarWorkspace() {
   }
 
   const cbs = getSharedCallbacks();
+  if (!state.tcsRanksByLevel[state.tcsLevel]) loadTcsData(false);
   if (!state.overview) loadOverviewData(false, cbs);
   loadConfluenceData(false);
   loadThemeAlerts();
@@ -159,15 +167,47 @@ export function initThemeRadarWorkspace() {
   if (!state.rrgData) loadRrgData(false);
   if (!state.clData) loadClustersData(false);
   if (!state.spData) loadSpikesData(false);
+
+  // Flush any cold-boot TCS drill-down queued before this ES module finished loading
+  if (window.__tcsPendingDrilldown) {
+    const req = window.__tcsPendingDrilldown;
+    window.__tcsPendingDrilldown = null;
+    setTimeout(() => openThemeRadarDrilldown(req.level, req.slug, req.returnContext), 20);
+  }
+}
+
+export function openThemeRadarDrilldown(level = 'theme', slug, returnContext = null) {
+  if (!slug) return;
+  if (typeof window.switchWorkspace === 'function') {
+    window.switchWorkspace('theme-radar');
+  } else {
+    const navBtn = document.querySelector('[data-view="theme-radar"]');
+    if (navBtn) navBtn.click();
+  }
+  if (!state.initialized) {
+    initThemeRadarWorkspace();
+  }
+  switchTab('tcs');
+  state.tcsLevel = level === 'industry' || level === 'sector' ? level : 'theme';
+  state.tcsReturnContext = returnContext || null;
+  if (!state.tcsRanksByLevel[state.tcsLevel]) {
+    loadTcsData(false);
+  }
+  openGroupDrilldown(state.tcsLevel, slug, returnContext);
 }
 
 // Expose legacy global + tab helper for cross-workspace navigation & verification
 window.__themeRadarReady = initThemeRadarWorkspace;
 window.initThemeRadarWorkspace = initThemeRadarWorkspace;
 window.switchThemeRadarTab = switchTab;
+window.openThemeRadarDrilldown = openThemeRadarDrilldown;
 
 // Flush deferred init queue if app.js invoked initThemeRadarWorkspace() before this module loaded
 if (window.__themeRadarPendingInit) {
   window.__themeRadarPendingInit = false;
   initThemeRadarWorkspace();
+} else if (window.__tcsPendingDrilldown) {
+  const req = window.__tcsPendingDrilldown;
+  window.__tcsPendingDrilldown = null;
+  openThemeRadarDrilldown(req.level, req.slug, req.returnContext);
 }

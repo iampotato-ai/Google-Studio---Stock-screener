@@ -49,6 +49,10 @@ import {
   getIstDateStr,
 } from './themeHeatSnapshotService.js';
 import { evaluateThemeAlerts } from './themeAlertService.js';
+import {
+  buildTcsAnalyticsSnapshot,
+  invalidateTcsAnalyticsCache,
+} from './tcsAnalyticsService.js';
 import { nseSurveillanceService } from './nseSurveillanceService.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
 import { prisma } from '../db/prisma.js';
@@ -164,6 +168,7 @@ export function invalidateAllThemeRadarCaches(clearEmergentDisk = false): void {
   invalidatePriceClusterCache();
   invalidatePhraseSpikeCache(clearEmergentDisk);
   invalidateThemeConfluenceCache();
+  invalidateTcsAnalyticsCache();
 }
 
 function enrichOverviewWithHeatHistory(
@@ -381,6 +386,15 @@ export async function runThemeMaterializer(
       console.info('[ThemeMaterializer] Alert eval notice:', err?.message || err);
     }
     stageTimingsMs.alerts = Date.now() - ts;
+
+    // 8. Refresh India-TCS Multi-Horizon Ranks + Stage Analysis + Highs/Lows (sequential, reuses corpus)
+    ts = Date.now();
+    try {
+      await buildTcsAnalyticsSnapshot(universe, { corpus, ensureFallbacks: true });
+    } catch (err: any) {
+      console.info('[ThemeMaterializer] TCS analytics notice:', err?.message || err);
+    }
+    stageTimingsMs.tcs = Date.now() - ts;
 
     const payload: MaterializedThemeRadarPayload = {
       schema_version: THEME_MATERIALIZER_SCHEMA_VERSION,

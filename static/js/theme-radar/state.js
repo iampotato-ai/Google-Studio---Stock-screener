@@ -3,6 +3,8 @@
  */
 
 export const TAB_ALIASES = {
+  tcs: 'tcs',
+  matrix: 'tcs',
   morning: 'morning',
   subthemes: 'morning',
   lab: 'lab',
@@ -14,8 +16,8 @@ export const TAB_ALIASES = {
 };
 
 export function normalizeTabId(raw) {
-  const key = String(raw || 'morning').trim().toLowerCase();
-  return TAB_ALIASES[key] || 'morning';
+  const key = String(raw || 'tcs').trim().toLowerCase();
+  return TAB_ALIASES[key] || 'tcs';
 }
 
 export function legacyFocusTarget(raw) {
@@ -30,7 +32,28 @@ export function legacyFocusTarget(raw) {
 export const state = {
   initialized: false,
   loading: false,
-  activeTab: 'morning',
+  activeTab: 'tcs',
+  // India-TCS Matrix & Stage Analysis
+  tcsLoading: false,
+  tcsLevel: 'theme', // 'theme' | 'industry' | 'sector'
+  tcsCols: ['1m', '3m', '6m', '12m'], // subset of ['1d','1w','1m','3m','6m','12m']
+  tcsRankSort: 'rank', // 'rank' | 'jump'
+  tcsRankHorizon: '1m',
+  tcsSearch: '',
+  tcsRightMode: 'stage', // 'stage' | 'hl'
+  tcsStageDisplay: 'pct', // 'pct' | 'cnt' | 'both'
+  tcsStageSort: 's2Pct', // 's2Pct' | 's1PlusS2Pct' | 'health' | 'stockCount'
+  tcsHlSort: 'netHighLowPct', // 'netHighLowPct' | 'new52wHighCount' | 'within5PctOfHighCount' | 'pctAbove50Dma' | 'new52wLowCount' | 'pctAbove200Dma'
+  tcsHlSortDir: 'desc',
+  tcsRanksByLevel: {},
+  tcsStageByLevel: {},
+  tcsHlByLevel: {},
+  tcsMarketOverview: null,
+  tcsHlOverview: null,
+  tcsDrillGroup: null, // { level, slug, data }
+  tcsReturnContext: null, // { view, label, symbol? }
+  tcsSavedScroll: { left: 0, right: 0 },
+  tcsSeq: 0,
   // Overview / Morning Radar
   overview: null,
   selectedGroupId: null,

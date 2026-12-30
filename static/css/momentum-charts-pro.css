@@ -307,10 +307,10 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     overflow: hidden;
 }
 
-/* --- A. Floating Company Context Card (Top-Left below OHLC legend) --- */
+/* --- A. Floating Company Context Card (Top-Left below OHLC legend + TCS watermark) --- */
 .mc-pro-company-card {
     position: absolute;
-    top: 76px;
+    top: 102px;
     left: 12px;
     width: 226px;
     padding: 9px 10px 8px;
@@ -330,7 +330,7 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
 }
 
 .mc-pro-company-card.is-compact {
-    top: 66px;
+    top: 94px;
     padding: 7px 9px 6px;
 }
 
@@ -2771,4 +2771,154 @@ body[data-astryx-theme="daylight"] .mc-story-pin-chip.active {
     border-color: #059669;
     color: #ffffff;
 }
+
+/* ==================== INDIA-TCS SPRINT 2: DATA BAR & ON-CHART WATERMARK ==================== */
+.mc-pro-tcs-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    min-height: 28px;
+    padding: 3px 10px;
+    background: rgba(11, 15, 22, 0.92);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.mc-pro-tcs-bar::-webkit-scrollbar { display: none; }
+.mc-pro-tcs-lbl {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #34d399;
+    flex-shrink: 0;
+}
+.mc-pro-tcs-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+}
+.mc-pro-tcs-pill { max-width: 240px; }
+.mc-pro-tcs-pill.is-primary { font-weight: 700; }
+.mc-pro-tcs-pill.is-secondary { opacity: 0.88; font-weight: 500; }
+.mc-pro-tcs-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    flex-shrink: 0;
+}
+.mc-pro-tcs-empty {
+    font-size: 10.5px;
+    color: #64748b;
+}
+.mc-pro-tcs-manual {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    flex-shrink: 0;
+}
+.mc-pro-tcs-edit-btn {
+    flex-shrink: 0;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #cbd5e1;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.mc-pro-tcs-edit-btn:hover {
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #34d399;
+}
+
+.mc-pro-tcs-watermark {
+    position: absolute;
+    top: 66px;
+    left: 12px;
+    pointer-events: auto;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(11, 15, 22, 0.74);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: rgba(226, 232, 240, 0.92);
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    max-width: 280px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    z-index: 2;
+    transition: border-color 0.12s ease, background 0.12s ease;
+}
+.mc-pro-tcs-watermark:hover {
+    border-color: rgba(16, 185, 129, 0.6);
+    background: rgba(16, 185, 129, 0.16);
+}
+.mc-pro-tcs-watermark.hidden { display: none !important; }
+.mc-pro-tcs-watermark.is-strong { border-color: rgba(16, 185, 129, 0.42); }
+.mc-pro-tcs-watermark.is-weak { border-color: rgba(236, 72, 153, 0.36); }
+.mc-pro-tcs-wm-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    flex-shrink: 0;
+}
+.mc-pro-tcs-watermark.is-weak .mc-pro-tcs-wm-dot { background: #ec4899; }
+.mc-pro-tcs-watermark.is-neutral .mc-pro-tcs-wm-dot { background: #94a3b8; }
+.mc-pro-tcs-wm-rk {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9.8px;
+    color: #34d399;
+}
+.mc-pro-tcs-watermark.is-weak .mc-pro-tcs-wm-rk { color: #f472b6; }
+.mc-pro-tcs-watermark.is-neutral .mc-pro-tcs-wm-rk { color: #94a3b8; }
+
+/* Light Mode Parity for Charts Pro TCS Bar & Watermark */
+body[data-theme="light"] .mc-pro-tcs-bar,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-bar {
+    background: #f8fafc;
+    border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+body[data-theme="light"] .mc-pro-tcs-lbl,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-lbl { color: #047857; }
+body[data-theme="light"] .mc-pro-tcs-edit-btn,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-edit-btn {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.18);
+    color: #334155;
+}
+body[data-theme="light"] .mc-pro-tcs-edit-btn:hover,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-edit-btn:hover {
+    border-color: rgba(5, 150, 105, 0.5);
+    color: #047857;
+}
+body[data-theme="light"] .mc-pro-tcs-watermark,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-watermark {
+    background: rgba(255, 255, 255, 0.88);
+    border-color: rgba(15, 23, 42, 0.16);
+    color: #0f172a;
+}
+body[data-theme="light"] .mc-pro-tcs-wm-rk,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-wm-rk { color: #047857; }
+body[data-theme="light"] .mc-pro-tcs-watermark.is-weak .mc-pro-tcs-wm-rk,
+body[data-astryx-theme="daylight"] .mc-pro-tcs-watermark.is-weak .mc-pro-tcs-wm-rk { color: #be185d; }
 

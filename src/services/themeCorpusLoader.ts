@@ -24,7 +24,7 @@ import {
   round2,
 } from './themeScoringEngine.js';
 
-export const CORPUS_CALENDAR_LOOKBACK_DAYS = 205; // ~135-140 trading days (covers RRG warmup + 60D corr + SMA50 + 30D flip)
+export const CORPUS_CALENDAR_LOOKBACK_DAYS = 545; // ~375 trading days (12M returns + 200 DMA warmup + 120D Stage S2/S4 history)
 export const CORPUS_TTL_MS = 15 * 60 * 1000;
 const MAX_GLITCH_DAILY_RET = 0.35;
 

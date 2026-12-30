@@ -43,6 +43,7 @@ export interface WarmupStatus {
   failed: number;
   profiledTotal: number;
   staleCount?: number;
+  legacyVersionCount?: number;
   lastSymbol: string | null;
   lastError: string | null;
   recentWarmed: string[];
@@ -84,6 +85,7 @@ const state: WarmupStatus = {
   failed: 0,
   profiledTotal: 0,
   staleCount: 0,
+  legacyVersionCount: 0,
   lastSymbol: null,
   lastError: null,
   recentWarmed: [],
@@ -300,6 +302,7 @@ export async function refreshWarmupDbStats(): Promise<WarmupStatus> {
     const dbStats = await getThemeProfileStats();
     state.profiledTotal = dbStats.totalCount || getEnrichedProfileCount();
     state.staleCount = dbStats.staleCount;
+    state.legacyVersionCount = dbStats.legacyVersionCount ?? 0;
   } catch {
     state.profiledTotal = getEnrichedProfileCount();
   }

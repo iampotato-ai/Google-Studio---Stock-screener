@@ -344,14 +344,16 @@ function renderWarmupUi(st) {
 
   const totalProf = st?.profiledTotal ?? state.overview?.kpis?.indexedProfilesCount ?? 0;
   const stale = st?.staleCount ?? 0;
+  const legacyV1 = st?.legacyVersionCount ?? 0;
   const running = Boolean(st?.running);
 
   if (dot) dot.classList.toggle('is-running', running);
   if (pill) pill.classList.toggle('is-running', running);
   if (pillTxt) {
+    const v1Tag = legacyV1 > 0 ? ` (${Number(legacyV1).toLocaleString('en-IN')} v1)` : '';
     pillTxt.textContent = running
       ? `Warming ${st.processed ?? 0}/${st.totalCandidates ?? 0}…`
-      : `Profiles: ${Number(totalProf).toLocaleString('en-IN')} · ${stale} stale`;
+      : `Profiles: ${Number(totalProf).toLocaleString('en-IN')} · ${stale} stale${v1Tag}`;
   }
   if (bar) {
     const pct = running && st.totalCandidates > 0 ? Math.round(((st.processed || 0) / st.totalCandidates) * 100) : (totalProf > 0 ? 100 : 0);
@@ -360,7 +362,7 @@ function renderWarmupUi(st) {
   if (txt) {
     txt.textContent = running
       ? `Enriching ${st.lastSymbol || '…'} (${st.processed || 0}/${st.totalCandidates || 0}, +${st.succeeded || 0} saved)`
-      : `${Number(totalProf).toLocaleString('en-IN')} indexed in Postgres · ${stale} stale pre-backfill`;
+      : `${Number(totalProf).toLocaleString('en-IN')} indexed in Postgres · ${stale} filing-stale${legacyV1 > 0 ? ` · ${Number(legacyV1).toLocaleString('en-IN')} legacy v1` : ''}`;
   }
   if (btn) {
     btn.textContent = running ? 'Stop Warmup' : 'Start Warmup';

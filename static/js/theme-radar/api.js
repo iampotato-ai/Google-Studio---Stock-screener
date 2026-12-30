@@ -225,3 +225,35 @@ export function postCreateWatchlist(name) {
     body: JSON.stringify({ name }),
   });
 }
+
+// India-TCS API helpers (Sprint 1)
+export function fetchTcsRanks(level = 'theme', force = false) {
+  const qs = new URLSearchParams({ level: String(level), ...(force ? { force: '1' } : {}) });
+  return fetchJson(`/api/v1/tcs/ranks?${qs.toString()}`);
+}
+
+export function fetchTcsStageAnalysis(level = 'theme', force = false) {
+  const qs = new URLSearchParams({ level: String(level), ...(force ? { force: '1' } : {}) });
+  return fetchJson(`/api/v1/tcs/stage-analysis?${qs.toString()}`);
+}
+
+export function fetchTcsNewHighsLows(level = 'theme', force = false) {
+  const qs = new URLSearchParams({ level: String(level), ...(force ? { force: '1' } : {}) });
+  return fetchJson(`/api/v1/tcs/new-highs-lows?${qs.toString()}`);
+}
+
+export function fetchTcsGroupStocks(level, slug) {
+  return fetchJson(`/api/v1/tcs/group/${encodeURIComponent(level)}/${encodeURIComponent(slug)}/stocks`);
+}
+
+export function fetchTcsMap(force = false) {
+  return fetchJson(`/api/v1/tcs/map${force ? '?force=1' : ''}`);
+}
+
+export function putTcsManualOverride(symbol, primarySlug, secondarySlugs = [], note = '') {
+  return fetchJson(`/api/v1/tcs/stock/${encodeURIComponent(symbol)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ primarySlug, secondarySlugs, note }),
+  });
+}
