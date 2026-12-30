@@ -14,8 +14,19 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { prisma } from '../db/prisma.js';
-import { createGeminiClient, FALLBACK_GEMINI_MODELS } from './geminiClient.js';
+import { loadThemeCorpusMatrix } from './themeCorpusLoader.js';
+import {
+  CLUSTER_DEFAULT_HIDDEN_COHERENCE,
+  CLUSTER_DEFAULT_KNN_K,
+  CLUSTER_DEFAULT_LOUVAIN_GAMMA,
+  CLUSTER_DEFAULT_MIN_EDGE_CORR,
+  CLUSTER_EWM_LAMBDA,
+  computeEwmSpearmanCorrelation,
+  computeLedoitWolfCorrelation,
+  computeTwoFactorResiduals,
+  detectLouvainClusters,
+} from './themeScoringEngine.js';
+import { callStructuredJson } from './aiStructuredClient.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
 import { isThemeRadarNonEquity } from './themeRadarService.js';
 
@@ -32,6 +43,7 @@ export interface ClusterStockMember {
   rvol: number;
   marketCapCr: number;
   triggers: string[];
+  role?: 'leader' | 'accumulator';
   avgCorrToCluster: number;
   productsSnippet: string;
   hasProfile: boolean;
@@ -70,6 +82,11 @@ export interface PriceClusterGroup {
   uniqueSectors: number;
   uniqueIndustries: number;
   isCrossSector: boolean;
+  isVerifiedHiddenTheme?: boolean;
+  coherenceScore?: number;
+  meanInterCorr?: number;
+  leaderCount?: number;
+  accumulatorCount?: number;
   sectors: string[];
   industries: string[];
   medianRet1m: number | null;
@@ -87,6 +104,11 @@ export interface PriceClusterResult {
     analyzedWithBars: number;
     clusterCount: number;
     crossSectorClusters: number;
+    verifiedHiddenThemes?: number;
+    leaderCount?: number;
+    accumulatorCount?: number;
+    edgeCount?: number;
+    shrinkageIntensity?: number;
     strongestCorr: number | null;
     tradingDatesLoaded: number;
   };
@@ -117,6 +139,10 @@ const MAX_CLUSTER_SIZE = 10;
 const resultCache = new Map<string, { ts: number; data: PriceClusterResult }>();
 const computeInFlight = new Map<string, Promise<PriceClusterResult>>();
 const aiInFlight = new Map<string, Promise<PriceClusterAiResult>>();
+
+export function invalidatePriceClusterCache(): void {
+  resultCache.clear();
+}
 const nimCooldownUntil = new Map<string, number>();
 const geminiCooldownUntil = new Map<string, number>();
 
@@ -398,12 +424,12 @@ export async function getPriceCorrelationClusters(
   ensureAiCacheLoaded();
   const windowMode: CorrelationWindowMode =
     options?.windowMode === '20d' || options?.windowMode === '60d' ? options.windowMode : 'blend';
-  const poolSize = Math.max(40, Math.min(160, Number(options?.poolSize || 120) || 120));
-  const defaultThresh = windowMode === '20d' ? 0.50 : (windowMode === '60d' ? 0.44 : 0.46);
+  const poolSize = Math.max(40, Math.min(500, Number(options?.poolSize || 450) || 450));
+  const defaultThresh = CLUSTER_DEFAULT_MIN_EDGE_CORR;
   const rawThresh = options?.threshold !== undefined ? Number(options.threshold) : defaultThresh;
-  const threshold = Math.max(0.25, Math.min(0.85, Number.isFinite(rawThresh) ? rawThresh : defaultThresh));
+  const threshold = Math.max(0.18, Math.min(0.85, Number.isFinite(rawThresh) ? rawThresh : defaultThresh));
 
-  const cacheKey = `${windowMode}_${poolSize}_${threshold.toFixed(2)}`;
+  const cacheKey = `p1_${windowMode}_${poolSize}_${threshold.toFixed(2)}`;
   if (!options?.force) {
     const cached = resultCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < RESULT_CACHE_TTL_MS) {
@@ -424,7 +450,13 @@ export async function getPriceCorrelationClusters(
     const triggersMap = loadLeaderTriggers();
     const profilesMap = loadRichProfiles();
 
-    // 1. Score & select top liquid momentum leaders
+    // 1. Load shared bounded NSE DailyBar matrix ONCE so liquidity/up-down vol filters run cleanly
+    const corpus = await loadThemeCorpusMatrix({ force: false });
+    const sortedDates = corpus.dates;
+    const window60Start = Math.max(1, corpus.numDates - 60);
+    const numTail = corpus.numDates - window60Start;
+
+    // 2. Expanded 350-500 liquid NSE equity universe: Momentum Leaders OR Stage 1->2 Accumulators
     interface LeaderMeta {
       symbol: string;
       name: string;
@@ -436,24 +468,32 @@ export async function getPriceCorrelationClusters(
       rvol: number;
       marketCapCr: number;
       triggers: string[];
+      role: 'leader' | 'accumulator';
       score: number;
     }
 
-    const candidates: LeaderMeta[] = [];
+    const leaderCandidates: LeaderMeta[] = [];
+    const accumCandidates: LeaderMeta[] = [];
     const seen = new Set<string>();
+    const rawUniBySym = new Map<string, any>();
+
     for (const raw of universe || []) {
       const sym = normSym(raw?.ticker || raw?.symbol);
       if (!sym || sym.includes('.') || seen.has(sym)) continue;
       if (isThemeRadarNonEquity(raw, sym)) continue;
       const close = Number(raw?.close ?? raw?.ltp ?? 0);
       const mcap = Number(raw?.mkt_cap_cr ?? raw?.market_cap_cr ?? 0);
-      if (!Number.isFinite(close) || close <= 0 || mcap < 250) continue;
+      if (!Number.isFinite(close) || close <= 0 || mcap < 500) continue;
+      const ser = corpus.bySymbol.get(sym);
+      if (!ser || ser.rawBarCount < 35 || (ser.adtv20dCr ?? 0) < 5) continue;
 
       seen.add(sym);
+      rawUniBySym.set(sym, raw);
       const ret1m = raw?.['Perf.1M'] != null ? Number(raw['Perf.1M']) : null;
       const ret3m = raw?.['Perf.3M'] != null ? Number(raw['Perf.3M']) : null;
       const rvol = Number(raw?.relative_volume_10d_calc ?? raw?.relative_volume ?? 1) || 1;
       const sma50 = Number(raw?.SMA50 ?? raw?.sma50 ?? 0);
+      const sma200 = Number(raw?.SMA200 ?? raw?.sma200 ?? raw?.dma_200 ?? 0);
       const trigSet = triggersMap.get(sym);
       const triggers = trigSet ? Array.from(trigSet) : [];
 
@@ -467,7 +507,13 @@ export async function getPriceCorrelationClusters(
       if (sma50 > 0 && close > sma50) score += 10;
       if (rvol >= 1.5) score += 8;
 
-      candidates.push({
+      const isQuietAccumulator =
+        sma200 > 0 &&
+        close > sma200 &&
+        (ser.upDownVolRatio20d ?? 0) >= 1.25 &&
+        (ser.range20dPct ?? 99) <= 15;
+
+      const metaBase = {
         symbol: sym,
         name: String(raw?.name || raw?.description || sym).trim(),
         sector: String(raw?.sector || 'General').trim() || 'General',
@@ -479,217 +525,130 @@ export async function getPriceCorrelationClusters(
         marketCapCr: Math.round(mcap * 10) / 10,
         triggers,
         score,
-      });
+      };
+
+      if (triggers.length > 0 || (ret1m !== null && ret1m >= 6) || (ret3m !== null && ret3m >= 15)) {
+        leaderCandidates.push({ ...metaBase, role: 'leader' });
+      } else if (isQuietAccumulator) {
+        accumCandidates.push({
+          ...metaBase,
+          role: 'accumulator',
+          score: (ser.upDownVolRatio20d ?? 1) * 20 + (15 - (ser.range20dPct ?? 15)) * 2,
+        });
+      }
     }
 
-    candidates.sort((a, b) => b.score - a.score);
-    const pool = candidates.slice(0, poolSize);
-    const poolSymbols = pool.map(c => c.symbol);
+    leaderCandidates.sort((a, b) => b.score - a.score);
+    accumCandidates.sort((a, b) => b.score - a.score);
+    const maxLeaders = Math.round(poolSize * 0.65);
+    const pickedLeaders = leaderCandidates.slice(0, maxLeaders);
+    const remainingSlots = Math.max(0, poolSize - pickedLeaders.length);
+    const pickedAccum = accumCandidates.slice(0, remainingSlots);
+    const pool = [...pickedLeaders, ...pickedAccum];
     const poolMetaMap = new Map(pool.map(c => [c.symbol, c]));
+    const activeSyms = pool.map(c => c.symbol);
+    const N = activeSyms.length;
 
-    // 2. Bounded indexed DailyBar query (only selected ~120 symbols × last ~120 calendar days)
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 120);
-    const cutoffStr = cutoff.toISOString().split('T')[0];
+    // 3. Build 60D daily log-returns + 2-factor series: F1 (Market EW) & F2 (SMB: Small/Mid <10k Cr minus Large >=25k Cr)
+    const factor1Market = new Float64Array(numTail).fill(0);
+    const factor2Smb = new Float64Array(numTail).fill(0);
+    const f1Buckets: number[][] = Array.from({ length: numTail }, () => []);
+    const smallBuckets: number[][] = Array.from({ length: numTail }, () => []);
+    const largeBuckets: number[][] = Array.from({ length: numTail }, () => []);
 
-    const bars = await prisma.dailyBar.findMany({
-      where: {
-        symbol: { in: poolSymbols },
-        tradeDate: { gte: cutoffStr },
-      },
-      select: {
-        symbol: true,
-        tradeDate: true,
-        close: true,
-      },
-      orderBy: [{ symbol: 'asc' }, { tradeDate: 'asc' }],
+    for (const [sym, ser] of corpus.bySymbol.entries()) {
+      if (ser.rawBarCount < 35 || (ser.adtv20dCr ?? 0) < 3) continue;
+      const rawU = rawUniBySym.get(sym);
+      const mcap = Number(rawU?.mkt_cap_cr ?? rawU?.market_cap_cr ?? 0);
+      for (let k = 0; k < numTail; k++) {
+        const dIdx = window60Start + k;
+        const c0 = ser.close[dIdx - 1];
+        const c1 = ser.close[dIdx];
+        if (!(c0 > 0 && c1 > 0)) continue;
+        const lr = Math.log(c1 / c0);
+        if (!Number.isFinite(lr) || Math.abs(lr) > 0.35) continue;
+        const clipped = Math.max(-0.08, Math.min(0.08, lr));
+        f1Buckets[k].push(clipped);
+        if (mcap > 0 && mcap < 10_000) smallBuckets[k].push(clipped);
+        else if (mcap >= 25_000) largeBuckets[k].push(clipped);
+      }
+    }
+
+    const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+    for (let k = 0; k < numTail; k++) {
+      factor1Market[k] = avg(f1Buckets[k]);
+      factor2Smb[k] = avg(smallBuckets[k]) - avg(largeBuckets[k]);
+    }
+
+    const logRetSeries: Float64Array[] = activeSyms.map(sym => {
+      const ser = corpus.bySymbol.get(sym)!;
+      const arr = new Float64Array(numTail).fill(Number.NaN);
+      for (let k = 0; k < numTail; k++) {
+        const dIdx = window60Start + k;
+        const c0 = ser.close[dIdx - 1];
+        const c1 = ser.close[dIdx];
+        if (c0 > 0 && c1 > 0 && Number.isFinite(ser.dailyRet[dIdx])) {
+          arr[k] = Math.log(c1 / c0);
+        }
+      }
+      return arr;
     });
 
-    // Group closes by symbol
-    const closeBySym = new Map<string, Array<{ date: string; close: number }>>();
-    const allDateSet = new Set<string>();
-    for (const b of bars) {
-      if (!b.close || b.close <= 0) continue;
-      const sym = normSym(b.symbol);
-      const dt = String(b.tradeDate).slice(0, 10);
-      allDateSet.add(dt);
-      let arr = closeBySym.get(sym);
-      if (!arr) { arr = []; closeBySym.set(sym, arr); }
-      arr.push({ date: dt, close: b.close });
-    }
+    const residuals = computeTwoFactorResiduals(logRetSeries, factor1Market, factor2Smb, 0.08, 20);
 
-    const sortedDates = Array.from(allDateSet).sort();
-    const dates60 = sortedDates.slice(-61);
-    const dates20 = sortedDates.slice(-21);
+    // 4. Shrinkage-denoised blended correlation: 60% 60D Ledoit-Wolf + 40% 20D EWM Spearman (lambda=0.94)
+    const lw60 = computeLedoitWolfCorrelation(residuals, 20);
+    const spear20 = computeEwmSpearmanCorrelation(residuals, { window: 20, lambda: CLUSTER_EWM_LAMBDA, minOverlap: 12 });
 
-    // 3. Build daily return series per symbol (raw + cross-sectionally demeaned "excess" returns)
-    const rawRetBySym = new Map<string, Map<string, number>>();
-    const dayBucket = new Map<string, number[]>();
-
-    for (const [sym, arr] of closeBySym.entries()) {
-      if (arr.length < 22) continue;
-      const retMap = new Map<string, number>();
-      for (let i = 1; i < arr.length; i++) {
-        const prev = arr[i - 1].close;
-        const curr = arr[i].close;
-        if (prev <= 0 || curr <= 0) continue;
-        const r = (curr - prev) / prev;
-        if (!Number.isFinite(r) || Math.abs(r) > 0.35) continue; // guard bad split ticks
-        const d = arr[i].date;
-        retMap.set(d, r);
-        let b = dayBucket.get(d);
-        if (!b) { b = []; dayBucket.set(d, b); }
-        b.push(r);
+    const blendedMat: Float64Array[] = Array.from({ length: N }, (_, i) => {
+      const row = new Float64Array(N);
+      for (let j = 0; j < N; j++) {
+        if (i === j) row[j] = 1;
+        else if (windowMode === '60d') row[j] = lw60.matrix[i][j];
+        else if (windowMode === '20d') row[j] = spear20[i][j];
+        else row[j] = 0.6 * lw60.matrix[i][j] + 0.4 * spear20[i][j];
       }
-      if (retMap.size >= 18) rawRetBySym.set(sym, retMap);
-    }
+      return row;
+    });
 
-    // Daily median return across the momentum pool (removes broad Nifty beta)
-    const dayMedianMap = new Map<string, number>();
-    for (const [d, vals] of dayBucket.entries()) {
-      if (vals.length >= 10) {
-        dayMedianMap.set(d, median(vals) ?? 0);
-      } else {
-        dayMedianMap.set(d, 0);
-      }
-    }
-
-    const excessRetBySym = new Map<string, Map<string, number>>();
-    for (const [sym, rMap] of rawRetBySym.entries()) {
-      const exMap = new Map<string, number>();
-      for (const [d, r] of rMap.entries()) {
-        exMap.set(d, r - (dayMedianMap.get(d) ?? 0));
-      }
-      excessRetBySym.set(sym, exMap);
-    }
-
-    const activeSyms = Array.from(rawRetBySym.keys()).filter(s => poolMetaMap.has(s));
-    const n = activeSyms.length;
-
-    // 4. Compute pairwise correlation matrices
-    const raw20Mat: Array<Array<number | null>> = Array.from({ length: n }, () => new Array(n).fill(null));
-    const raw60Mat: Array<Array<number | null>> = Array.from({ length: n }, () => new Array(n).fill(null));
-    const exMat: Array<Array<number | null>> = Array.from({ length: n }, () => new Array(n).fill(null));
-    const simMat: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
-
-    for (let i = 0; i < n; i++) {
-      simMat[i][i] = 1;
-      const sA = activeSyms[i];
-      const rA = rawRetBySym.get(sA)!;
-      const eA = excessRetBySym.get(sA)!;
-      for (let j = i + 1; j < n; j++) {
-        const sB = activeSyms[j];
-        const rB = rawRetBySym.get(sB)!;
-        const eB = excessRetBySym.get(sB)!;
-
-        const c20 = computePairCorr(rA, rB, dates20, 14);
-        const c60 = computePairCorr(rA, rB, dates60, 32);
-        const exDates = windowMode === '20d' ? dates20 : dates60;
-        const exMin = windowMode === '20d' ? 14 : 30;
-        const cex = computePairCorr(eA, eB, exDates, exMin);
-
-        raw20Mat[i][j] = raw20Mat[j][i] = c20;
-        raw60Mat[i][j] = raw60Mat[j][i] = c60;
-        exMat[i][j] = exMat[j][i] = cex;
-
-        let rawRef: number | null = null;
-        if (windowMode === '20d') rawRef = c20;
-        else if (windowMode === '60d') rawRef = c60;
-        else {
-          if (c20 !== null && c60 !== null) rawRef = 0.5 * c20 + 0.5 * c60;
-          else rawRef = c20 ?? c60;
-        }
-
-        // Blend raw correlation with market-neutral excess correlation so true co-movers stand out
-        const blended = rawRef === null
-          ? -1
-          : (cex !== null ? 0.65 * rawRef + 0.35 * cex : rawRef);
-
-        simMat[i][j] = simMat[j][i] = blended;
-      }
-    }
-
-    // 5. Average-linkage agglomerative clustering (capped at MAX_CLUSTER_SIZE)
-    const clustersIdx: number[][] = activeSyms.map((_, idx) => [idx]);
-
-    const avgSimBetween = (a: number[], b: number[]): number => {
-      let sum = 0;
-      let cnt = 0;
-      for (let i = 0; i < a.length; i++) {
-        for (let j = 0; j < b.length; j++) {
-          const v = simMat[a[i]][b[j]];
-          if (v <= -0.99) return -1;
-          sum += v;
-          cnt++;
-        }
-      }
-      return cnt ? sum / cnt : -1;
-    };
-
-    while (clustersIdx.length > 1) {
-      let bestI = -1;
-      let bestJ = -1;
-      let bestScore = threshold - 0.0001; // must meet threshold
-
-      for (let i = 0; i < clustersIdx.length; i++) {
-        if (clustersIdx[i].length >= MAX_CLUSTER_SIZE) continue;
-        for (let j = i + 1; j < clustersIdx.length; j++) {
-          if (clustersIdx[i].length + clustersIdx[j].length > MAX_CLUSTER_SIZE) continue;
-          const sc = avgSimBetween(clustersIdx[i], clustersIdx[j]);
-          if (sc > bestScore) {
-            bestScore = sc;
-            bestI = i;
-            bestJ = j;
-          }
-        }
-      }
-
-      if (bestI < 0 || bestJ < 0) break;
-      clustersIdx[bestI] = clustersIdx[bestI].concat(clustersIdx[bestJ]);
-      clustersIdx.splice(bestJ, 1);
-    }
-
-    // 6. Format clusters with size >= 3 (or very tight pairs >= 0.66 if fewer than 4 clusters)
-    const multiClusters = clustersIdx.filter(c => c.length >= 3);
-    const chosenClusters = multiClusters.length >= 3
-      ? multiClusters
-      : clustersIdx.filter(c => c.length >= 3 || (c.length === 2 && avgSimBetween([c[0]], [c[1]]) >= Math.max(0.58, threshold + 0.08)));
+    // 5. Mutual top-8 kNN graph (r >= 0.28) + Louvain modularity optimization (gamma = 1.3)
+    const louvain = detectLouvainClusters(blendedMat, {
+      minEdgeCorr: threshold,
+      knnK: CLUSTER_DEFAULT_KNN_K,
+      gamma: CLUSTER_DEFAULT_LOUVAIN_GAMMA,
+      minSize: 3,
+      maxSize: MAX_CLUSTER_SIZE,
+    });
 
     const groups: PriceClusterGroup[] = [];
-    for (const idxList of chosenClusters) {
-      let rawSum = 0, rawCnt = 0;
+    for (const comm of louvain.communities) {
+      const idxList = comm.members;
       let r20Sum = 0, r20Cnt = 0;
       let r60Sum = 0, r60Cnt = 0;
-      let exSum = 0, exCnt = 0;
       const pairs: ClusterTopPair[] = [];
 
       for (let i = 0; i < idxList.length; i++) {
         for (let j = i + 1; j < idxList.length; j++) {
           const a = idxList[i];
           const b = idxList[j];
-          const v = simMat[a][b];
-          const c20 = raw20Mat[a][b];
-          const c60 = raw60Mat[a][b];
-          const ce = exMat[a][b];
-          const rawDisplay = windowMode === '20d' ? c20 : (windowMode === '60d' ? c60 : (c20 !== null && c60 !== null ? (c20 + c60) / 2 : (c20 ?? c60)));
-          if (rawDisplay !== null) { rawSum += rawDisplay; rawCnt++; }
-          if (c20 !== null) { r20Sum += c20; r20Cnt++; }
-          if (c60 !== null) { r60Sum += c60; r60Cnt++; }
-          if (ce !== null) { exSum += ce; exCnt++; }
+          const cBlend = blendedMat[a][b];
+          const c20 = spear20[a][b];
+          const c60 = lw60.matrix[a][b];
+          r20Sum += c20; r20Cnt++;
+          r60Sum += c60; r60Cnt++;
 
           const mA = poolMetaMap.get(activeSyms[a])!;
           const mB = poolMetaMap.get(activeSyms[b])!;
           pairs.push({
             a: mA.symbol,
             b: mB.symbol,
-            corr: round2(rawDisplay ?? v) ?? 0,
+            corr: round2(cBlend) ?? 0,
             corr20: round2(c20),
             corr60: round2(c60),
             crossSector: mA.sector !== mB.sector,
           });
         }
       }
-
       pairs.sort((x, y) => y.corr - x.corr);
 
       const members: ClusterStockMember[] = idxList.map(idx => {
@@ -699,8 +658,8 @@ export async function getPriceCorrelationClusters(
         let mSum = 0, mCnt = 0;
         for (const other of idxList) {
           if (other === idx) continue;
-          const v = windowMode === '20d' ? raw20Mat[idx][other] : (windowMode === '60d' ? raw60Mat[idx][other] : (raw20Mat[idx][other] != null && raw60Mat[idx][other] != null ? (raw20Mat[idx][other]! + raw60Mat[idx][other]!) / 2 : (raw20Mat[idx][other] ?? raw60Mat[idx][other])));
-          if (v !== null) { mSum += v; mCnt++; }
+          mSum += blendedMat[idx][other];
+          mCnt++;
         }
         const snippet = String(prof?.products || prof?.segments || prof?.summary || prof?.concallTheme || '').replace(/\s+/g, ' ').trim().slice(0, 140);
         return {
@@ -714,6 +673,7 @@ export async function getPriceCorrelationClusters(
           rvol: meta.rvol,
           marketCapCr: meta.marketCapCr,
           triggers: meta.triggers,
+          role: meta.role,
           avgCorrToCluster: round2(mCnt ? mSum / mCnt : 0) ?? 0,
           productsSnippet: snippet,
           hasProfile: Boolean(prof?.hasRich),
@@ -726,18 +686,27 @@ export async function getPriceCorrelationClusters(
       const industries = Array.from(new Set(members.map(m => m.industry)));
       const r1mVals = members.map(m => m.ret1m).filter((v): v is number => v !== null);
       const r3mVals = members.map(m => m.ret3m).filter((v): v is number => v !== null);
+      const leaderCnt = members.filter(m => m.role === 'leader').length;
+      const accumCnt = members.filter(m => m.role === 'accumulator').length;
+      const isVerifiedHiddenTheme =
+        industries.length >= 2 && comm.coherenceScore >= CLUSTER_DEFAULT_HIDDEN_COHERENCE;
 
       groups.push({
         id: `cluster-${groups.length + 1}`,
         signature,
         size: members.length,
-        avgCorr: round2(rawCnt ? rawSum / rawCnt : 0) ?? 0,
+        avgCorr: comm.meanIntraCorr,
         avgCorr20: round2(r20Cnt ? r20Sum / r20Cnt : null),
         avgCorr60: round2(r60Cnt ? r60Sum / r60Cnt : null),
-        avgExcessCorr: round2(exCnt ? exSum / exCnt : 0) ?? 0,
+        avgExcessCorr: comm.meanIntraCorr,
         uniqueSectors: sectors.length,
         uniqueIndustries: industries.length,
         isCrossSector: sectors.length >= 2,
+        isVerifiedHiddenTheme,
+        coherenceScore: comm.coherenceScore,
+        meanInterCorr: comm.meanInterCorr,
+        leaderCount: leaderCnt,
+        accumulatorCount: accumCnt,
         sectors,
         industries,
         medianRet1m: round1(median(r1mVals)),
@@ -750,14 +719,17 @@ export async function getPriceCorrelationClusters(
       });
     }
 
-    // Prioritize cross-sector tight clusters with strong returns & active triggers
     groups.sort((a, b) =>
-      ((b.isCrossSector ? 0.08 : 0) + b.avgCorr * 0.65 + (b.size * 0.015) + (b.triggerCount * 0.01)) -
-      ((a.isCrossSector ? 0.08 : 0) + a.avgCorr * 0.65 + (a.size * 0.015) + (a.triggerCount * 0.01))
+      ((b.isVerifiedHiddenTheme ? 0.12 : 0) + (b.coherenceScore ?? 0) * 0.65 + b.avgCorr * 0.35 + b.size * 0.01) -
+      ((a.isVerifiedHiddenTheme ? 0.12 : 0) + (a.coherenceScore ?? 0) * 0.65 + a.avgCorr * 0.35 + a.size * 0.01)
     );
     groups.forEach((g, idx) => { g.id = `cluster-${idx + 1}`; });
 
     const strongestCorr = groups.length ? Math.max(...groups.map(g => g.avgCorr)) : null;
+    const verifiedHiddenThemes = groups.filter(g => g.isVerifiedHiddenTheme).length;
+    console.log(
+      `[PriceClusters P1.2] universe=${N} (leaders=${pickedLeaders.length}, accum=${pickedAccum.length}) | edges=${louvain.edgeCount} | lwShrink=${lw60.shrinkage} | clusters=${groups.length} | verifiedHidden=${verifiedHiddenThemes}`
+    );
 
     const result: PriceClusterResult = {
       kpis: {
@@ -765,6 +737,11 @@ export async function getPriceCorrelationClusters(
         analyzedWithBars: activeSyms.length,
         clusterCount: groups.length,
         crossSectorClusters: groups.filter(g => g.isCrossSector).length,
+        verifiedHiddenThemes,
+        leaderCount: pickedLeaders.length,
+        accumulatorCount: pickedAccum.length,
+        edgeCount: louvain.edgeCount,
+        shrinkageIntensity: lw60.shrinkage,
         strongestCorr,
         tradingDatesLoaded: sortedDates.length,
       },
@@ -811,123 +788,45 @@ function extractJsonObject(raw: string): any {
   }
 }
 
-async function callClusterModel(systemInstruction: string, prompt: string): Promise<{ rawText: string; modelUsed: string; provider: 'nim' | 'gemini' }> {
-  const hasNim = Boolean(process.env.NVIDIA_NIM_API_KEY && process.env.NVIDIA_NIM_API_KEY !== 'dummy');
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'dummy');
-  if (!hasNim && !hasGemini) {
-    const err: any = new Error('No AI provider key configured. Add NVIDIA_NIM_API_KEY or GEMINI_API_KEY in Settings > Secrets.');
-    err.statusCode = 503;
-    throw err;
-  }
+const PRICE_CLUSTER_SCHEMA = {
+  name: 'price_cluster_decode',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'theme_label',
+      'shared_driver',
+      'linkage_explanation',
+      'cross_sector_insight',
+      'value_chain_keywords',
+      'confidence',
+    ],
+    properties: {
+      theme_label: { type: 'string' },
+      shared_driver: { type: 'string' },
+      linkage_explanation: { type: 'string' },
+      cross_sector_insight: { type: 'string' },
+      value_chain_keywords: { type: 'array', items: { type: 'string' } },
+      confidence: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+    },
+  },
+};
 
-  if (hasNim) {
-    const { default: OpenAI } = await import('openai');
-    const client = new OpenAI({
-      apiKey: process.env.NVIDIA_NIM_API_KEY!.trim(),
-      baseURL: 'https://integrate.api.nvidia.com/v1',
-      timeout: 45_000,
-      maxRetries: 0,
-    });
-    const preferred = (process.env.NVIDIA_NIM_CONCALL_MODEL || '').trim();
-    const allModels = [
-      ...(preferred ? [preferred] : []),
-      'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3.5-super-vl-120b-a12b',
-      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-    ].filter((v, i, a) => a.indexOf(v) === i);
-    const now = Date.now();
-    const ready = allModels.filter(m => (nimCooldownUntil.get(m) || 0) <= now);
-    const models = ready.length ? ready : allModels;
-
-    for (const model of models) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error(`NIM (${model}) timeout`)), 35_000);
-      try {
-        const stream: any = await client.chat.completions.create({
-          model,
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.2,
-          max_tokens: 1800,
-          stream: true,
-          response_format: { type: 'json_object' },
-          ...(/nemotron/i.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-        } as any, { signal: controller.signal });
-        const parts: string[] = [];
-        for await (const ch of stream) {
-          const d = ch?.choices?.[0]?.delta?.content;
-          if (typeof d === 'string' && d) parts.push(d);
-        }
-        const rawText = parts.join('').trim();
-        if (rawText) {
-          extractJsonObject(rawText);
-          return { rawText, modelUsed: model, provider: 'nim' };
-        }
-      } catch (err: any) {
-        const status = Number(err?.status || err?.statusCode || 0);
-        if (status === 404 || status === 503 || /timeout|abort/i.test(String(err?.message || ''))) {
-          nimCooldownUntil.set(model, Date.now() + 180_000);
-        }
-        console.info(`[Price Cluster AI] NIM ${model} unavailable (${status || 'err'}), trying next.`);
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-  }
-
-  if (!hasGemini) {
-    const err: any = new Error('AI provider temporarily unavailable. Please retry shortly.');
-    err.statusCode = 503;
-    throw err;
-  }
-
-  const ai = createGeminiClient();
-  const now = Date.now();
-  const ordered = FALLBACK_GEMINI_MODELS.filter(m => (geminiCooldownUntil.get(m) || 0) <= now);
-  const models = ordered.length ? ordered : [...FALLBACK_GEMINI_MODELS];
-  let lastErr: any = null;
-
-  for (const modelUsed of models) {
-    const thinkingLevel = modelUsed === 'gemini-helium' ? 'minimal' : 'low';
-    try {
-      const stream: any = await withTimeout(
-        (ai as any).interactions.create({
-          model: modelUsed,
-          input: prompt,
-          system_instruction: systemInstruction,
-          store: false,
-          stream: true,
-          generation_config: { thinking_level: thinkingLevel },
-          response_format: { type: 'text', mime_type: 'application/json' },
-        }),
-        40_000,
-        `Gemini (${modelUsed}) timed out`
-      );
-      const parts: string[] = [];
-      for await (const ev of stream) {
-        if (ev?.event_type === 'step.delta' && ev?.delta?.type === 'text' && ev.delta.text) {
-          parts.push(ev.delta.text);
-        }
-      }
-      const rawText = parts.join('').trim();
-      if (rawText) {
-        extractJsonObject(rawText);
-        return { rawText, modelUsed, provider: 'gemini' };
-      }
-    } catch (err: any) {
-      lastErr = err;
-      const status = Number(err?.status || err?.statusCode || 0);
-      if (status === 429 || /quota|rate limit|free tier/i.test(String(err?.message || ''))) {
-        geminiCooldownUntil.set(modelUsed, Date.now() + 300_000);
-      }
-    }
-  }
-
-  const err: any = new Error(lastErr?.message || 'Price Cluster AI temporarily unavailable. Please retry.');
-  err.statusCode = /429|quota/i.test(String(lastErr?.message || '')) ? 429 : 503;
-  throw err;
+async function callClusterModel(
+  systemInstruction: string,
+  prompt: string
+): Promise<{ parsed: any; rawText: string; modelUsed: string; provider: 'nim' | 'gemini' }> {
+  const res = await callStructuredJson({
+    systemInstruction,
+    prompt,
+    jsonSchema: PRICE_CLUSTER_SCHEMA,
+    maxTokens: 1800,
+    temperature: 0.15,
+    timeoutMs: 60_000,
+    idleTimeoutMs: 30_000,
+    label: 'price-cluster',
+  });
+  return { parsed: res.parsed, rawText: res.rawText, modelUsed: res.modelUsed, provider: res.provider };
 }
 
 export async function decodePriceClusterTheme(params: {
@@ -991,7 +890,7 @@ Return ONLY valid JSON:
 }`;
 
     const res = await callClusterModel(sys, prompt);
-    const parsed = extractJsonObject(res.rawText);
+    const parsed = res.parsed;
     const confRaw = String(parsed.confidence || 'Medium').toLowerCase();
     const confidence: 'High' | 'Medium' | 'Low' = confRaw.includes('high') ? 'High' : confRaw.includes('low') ? 'Low' : 'Medium';
 

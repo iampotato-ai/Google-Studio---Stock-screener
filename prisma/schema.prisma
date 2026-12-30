@@ -266,6 +266,7 @@ model CorporateEvent {
   eventDate          String
   eventType          String?
   headline           String?
+  headlineHash       String
   sentiment          Int?     // Numeric sentiment scale
   catalystScore      Float?
   source             String?
@@ -275,6 +276,7 @@ model CorporateEvent {
   summary            String?
   impactMagnitude    Float?
 
+  @@unique([symbol, eventDate, headlineHash], map: "uq_corporate_event_dedupe")
   @@index([symbol, eventDate])
 }
 

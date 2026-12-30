@@ -1,0 +1,149 @@
+{
+  "generatedAt": "2026-12-30T07:33:17.604Z",
+  "window": {
+    "minDate": "2024-12-18",
+    "maxDate": "2026-12-30",
+    "tradingDays": 508,
+    "weeklySnapshots": 80
+  },
+  "executionAssumptions": {
+    "entryTiming": "Unconditioned: t+1 open | Conditioned: 10D pivot breakout t+1..t+5 max(open, pivot10d)",
+    "upperCircuitSkip": "open==high==low OR (open==high && gap>=4.8%)",
+    "gapChaseSkip": "Conditioned only: open > pivot10d * 1.05",
+    "roundTripCostBps": 30,
+    "benchmarkPrimary": "Market Equal-Weight (mapped universe)",
+    "benchmarkReference": "MONIFTY500"
+  },
+  "biasDisclosure": [
+    "Survivorship bias: evaluated only on currently active NSE symbols present in DailyBar.",
+    "Static industry classification: current-day TradingView/Theme Radar industry labels applied historically.",
+    "Causal text omission: Setup Density, Breadth, and Momentum/Vol pillars are strictly causal from DailyBar <= t; live LLM narrative/filings caches are omitted to avoid lookahead leakage."
+  ],
+  "sampleSizes": {
+    "mappedSymbols": 1570,
+    "themeWeekObservations": 8020,
+    "industriesTracked": 103
+  },
+  "spearmanRankIC": {
+    "compositeHeat45_30_15_10": {
+      "fwd10d": 0.055,
+      "fwd20d": 0.036,
+      "fwd60d": 0.082
+    },
+    "compositeHeatPrior35_30_20_15": {
+      "fwd10d": 0.047,
+      "fwd20d": 0.032,
+      "fwd60d": 0.074
+    },
+    "breadthPillar": {
+      "fwd10d": 0.062,
+      "fwd20d": 0.044,
+      "fwd60d": 0.08
+    },
+    "momentumVolPillar": {
+      "fwd10d": 0.038,
+      "fwd20d": 0.019,
+      "fwd60d": 0.071
+    },
+    "triggerPillar": {
+      "fwd10d": -0.001,
+      "fwd20d": 0.004,
+      "fwd60d": 0.006
+    }
+  },
+  "quintileSpreadsRecalibrated45_30_15_10": {
+    "fwd10d": {
+      "topQ1MeanPct": 0.13,
+      "topQ1MedianPct": -0.07,
+      "topQ1WinRatePct": 48.8,
+      "bottomQ5MeanPct": -0.38,
+      "bottomQ5MedianPct": -0.6,
+      "spreadMeanPct": 0.51,
+      "nPerQuintile": 1547
+    },
+    "fwd20d": {
+      "topQ1MeanPct": -0.15,
+      "topQ1MedianPct": -0.35,
+      "topQ1WinRatePct": 46.4,
+      "bottomQ5MeanPct": -0.6,
+      "bottomQ5MedianPct": -0.82,
+      "spreadMeanPct": 0.45,
+      "nPerQuintile": 1501
+    },
+    "fwd60d": {
+      "topQ1MeanPct": 0.23,
+      "topQ1MedianPct": -0.16,
+      "topQ1WinRatePct": 49.6,
+      "bottomQ5MeanPct": -1.57,
+      "bottomQ5MedianPct": -1.82,
+      "spreadMeanPct": 1.81,
+      "nPerQuintile": 1355
+    }
+  },
+  "quintileSpreadsPrior35_30_20_15": {
+    "fwd10d": {
+      "topQ1MeanPct": 0.02,
+      "topQ1MedianPct": -0.1,
+      "topQ1WinRatePct": 48.1,
+      "bottomQ5MeanPct": -0.29,
+      "bottomQ5MedianPct": -0.49,
+      "spreadMeanPct": 0.3,
+      "nPerQuintile": 1547
+    },
+    "fwd20d": {
+      "topQ1MeanPct": -0.25,
+      "topQ1MedianPct": -0.34,
+      "topQ1WinRatePct": 46.6,
+      "bottomQ5MeanPct": -0.59,
+      "bottomQ5MedianPct": -0.78,
+      "spreadMeanPct": 0.34,
+      "nPerQuintile": 1501
+    },
+    "fwd60d": {
+      "topQ1MeanPct": 0.01,
+      "topQ1MedianPct": -0.42,
+      "topQ1WinRatePct": 48.4,
+      "bottomQ5MeanPct": -1.51,
+      "bottomQ5MedianPct": -1.82,
+      "spreadMeanPct": 1.52,
+      "nPerQuintile": 1355
+    }
+  },
+  "laggardUnconditioned40d": {
+    "targetPct": 12,
+    "stopPct": -7,
+    "tradeCount": 2465,
+    "skippedUpperCircuit": 0,
+    "skippedGapChases": 0,
+    "targetHitCount": 647,
+    "stopHitCount": 1451,
+    "timeExitPositiveCount": 192,
+    "targetHitRatePct": 26.2,
+    "stopHitRatePct": 58.9,
+    "winRatePct": 34,
+    "avgWinPct": 9.77,
+    "avgLossPct": -6.79,
+    "profitFactor": 0.74,
+    "meanNetRetPct": -1.15,
+    "medianNetRetPct": -7.3
+  },
+  "laggardConditioned60dPivot": {
+    "themeGate": "Top-Quartile Heat (>=75th pct) AND Emerging/Accelerating",
+    "targetPct": 18,
+    "stopModel": "2.2xATR14 clamped [-12%, -5%]",
+    "tradeCount": 91,
+    "skippedUpperCircuit": 1,
+    "skippedGapChases": 0,
+    "targetHitCount": 19,
+    "stopHitCount": 66,
+    "timeExitPositiveCount": 5,
+    "targetHitRatePct": 20.9,
+    "stopHitRatePct": 72.5,
+    "winRatePct": 26.4,
+    "avgWinPct": 15.1,
+    "avgLossPct": -6.24,
+    "profitFactor": 0.87,
+    "meanNetRetPct": -0.62,
+    "medianNetRetPct": -5.31
+  }
+}

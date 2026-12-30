@@ -10,7 +10,7 @@
  *   5. trigger     - Active EP / MYB / Bull Snort trigger in a warming theme (Heat >= 45 or Thrust)
  */
 
-import { prisma } from '../db/prisma.js';
+import { loadThemeCorpusMatrix, getTightnessMapFromCorpus } from './themeCorpusLoader.js';
 import { getThemeRadarOverview } from './themeRadarService.js';
 import { getSubThemeRrgAndFlips } from './subThemeRrgService.js';
 import { getPriceCorrelationClusters } from './priceClusterService.js';
@@ -91,6 +91,10 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 let cachedResult: { ts: number; data: ThemeConfluenceResult } | null = null;
 let inFlight: Promise<ThemeConfluenceResult> | null = null;
 
+export function invalidateThemeConfluenceCache(): void {
+  cachedResult = null;
+}
+
 function normSym(raw: any): string {
   return String(raw || '')
     .toUpperCase()
@@ -102,60 +106,16 @@ function normSym(raw: any): string {
 }
 
 async function computeTightnessMapForSymbols(symbols: string[]): Promise<Map<string, TightnessInfo>> {
-  const map = new Map<string, TightnessInfo>();
   const uniq = Array.from(new Set(symbols.map(normSym).filter(Boolean))).slice(0, 320);
-  if (!uniq.length) return map;
+  if (!uniq.length) return new Map();
 
   try {
-    const cutoffIso = new Date(Date.now() - 40 * 86400_000).toISOString().slice(0, 10);
-    const bars = await prisma.dailyBar.findMany({
-      where: { symbol: { in: uniq }, tradeDate: { gte: cutoffIso } },
-      select: { symbol: true, tradeDate: true, high: true, low: true, close: true },
-      orderBy: [{ symbol: 'asc' }, { tradeDate: 'asc' }],
-    });
-
-    const bySym = new Map<string, Array<{ high: number; low: number; close: number }>>();
-    for (const b of bars) {
-      const h = Number(b.high);
-      const l = Number(b.low);
-      const c = Number(b.close);
-      if (!Number.isFinite(c) || c <= 0 || !Number.isFinite(h) || !Number.isFinite(l) || h <= 0 || l <= 0) continue;
-      let arr = bySym.get(b.symbol);
-      if (!arr) { arr = []; bySym.set(b.symbol, arr); }
-      arr.push({ high: h, low: l, close: c });
-    }
-
-    for (const [sym, list] of bySym.entries()) {
-      if (list.length < 10) continue;
-      const last = list[list.length - 1].close;
-      const win10 = list.slice(-10);
-      const win20 = list.slice(-20);
-      const hi10 = Math.max(...win10.map(x => x.high));
-      const lo10 = Math.min(...win10.map(x => x.low));
-      const hi20 = Math.max(...win20.map(x => x.high));
-      const lo20 = Math.min(...win20.map(x => x.low));
-      const range10Pct = Math.round(((hi10 - lo10) / last) * 1000) / 10;
-      const range20Pct = Math.round(((hi20 - lo20) / last) * 1000) / 10;
-      const contractionRatio = range20Pct > 0 ? Math.round((range10Pct / range20Pct) * 100) / 100 : 1;
-
-      const rangePts = Math.max(0, Math.min(60, (1 - Math.min(range10Pct, 24) / 24) * 60));
-      const contrPts = Math.max(0, Math.min(25, ((1.15 - Math.min(contractionRatio, 1.15)) / 0.65) * 25));
-      const nearHiPct = hi20 > 0 ? ((hi20 - last) / hi20) * 100 : 15;
-      const nearHiPts = Math.max(0, Math.min(15, (1 - Math.min(nearHiPct, 18) / 18) * 15));
-      const tightnessScore = Math.round(Math.max(0, Math.min(100, rangePts + contrPts + nearHiPts)));
-
-      map.set(sym, {
-        tightnessScore,
-        range10Pct,
-        range20Pct,
-        contractionRatio,
-        isTightBase: range10Pct <= 9.5 && contractionRatio <= 0.85,
-      });
-    }
+    const corpus = await loadThemeCorpusMatrix({ force: false });
+    return getTightnessMapFromCorpus(corpus, uniq);
   } catch (err: any) {
     console.info('[Theme Confluence Tightness] Skipped:', err?.message || err);
+    return new Map();
   }
-  return map;
 }
 
 function buildCompactBadge(e: ConfluenceStockEntry): ConfluenceCompactBadge {
@@ -170,25 +130,36 @@ function buildCompactBadge(e: ConfluenceStockEntry): ConfluenceCompactBadge {
 
 export async function getThemeConfluence(
   universe: any[],
-  options: { force?: boolean } = {},
+  options: {
+    force?: boolean;
+    precomputed?: {
+      overview?: any;
+      rrg?: any;
+      clusters?: any;
+      spikes?: any;
+      corpus?: any;
+    };
+  } = {},
 ): Promise<ThemeConfluenceResult> {
   const force = Boolean(options.force);
-  if (!force && cachedResult && Date.now() - cachedResult.ts < CACHE_TTL_MS) {
+  if (!force && !options.precomputed && cachedResult && Date.now() - cachedResult.ts < CACHE_TTL_MS) {
     return { ...cachedResult.data, cacheHit: true };
   }
-  if (!force && inFlight) {
+  if (!force && !options.precomputed && inFlight) {
     return inFlight;
   }
 
   const run = (async (): Promise<ThemeConfluenceResult> => {
     const enginesEvaluated: string[] = [];
 
-    // 1. Sub-Theme Overview (sync & fast)
-    const overview = getThemeRadarOverview(universe, {
+    // 1. Sub-Theme Overview (reuse precomputed sequential run when supplied)
+    const corpus = options.precomputed?.corpus || await loadThemeCorpusMatrix({ force: false }).catch(() => null);
+    const overview = options.precomputed?.overview || getThemeRadarOverview(universe, {
       capTier: 'all',
       minGroupSize: 3,
       windowDays: 30,
       force: false,
+      corpus: corpus || undefined,
     });
     enginesEvaluated.push('Sub-Theme Heat & Triggers');
 
@@ -203,18 +174,23 @@ export async function getThemeConfluence(
       }
     } catch { /* optional */ }
 
-    // 2. Parallel async calls to RRG, Tape Clusters, and Phrase Spikes
-    const [rrgSettled, clSettled, spSettled] = await Promise.allSettled([
-      getSubThemeRrgAndFlips(universe, { benchmark: 'market', minGroupSize: 3, tailWeeks: 8, lookbackDays: 20, force: false }),
-      getPriceCorrelationClusters(universe, { windowMode: 'blend', poolSize: 120, force: false }),
-      getThemePhraseSpikes(universe, { windowDays: 30, force: false }),
-    ]);
+    // 2. Reuse precomputed sequential stages when supplied, else fetch lazily
+    let rrg = options.precomputed?.rrg ?? null;
+    let cl = options.precomputed?.clusters ?? null;
+    let sp = options.precomputed?.spikes ?? null;
+    if (!rrg || !cl || !sp) {
+      const [rrgSettled, clSettled, spSettled] = await Promise.allSettled([
+        rrg ? Promise.resolve(rrg) : getSubThemeRrgAndFlips(universe, { benchmark: 'market', minGroupSize: 3, tailWeeks: 8, lookbackDays: 20, force: false }),
+        cl ? Promise.resolve(cl) : getPriceCorrelationClusters(universe, { windowMode: 'blend', poolSize: 120, force: false }),
+        sp ? Promise.resolve(sp) : getThemePhraseSpikes(universe, { windowDays: 30, force: false }),
+      ]);
+      rrg = rrgSettled.status === 'fulfilled' ? rrgSettled.value : null;
+      cl = clSettled.status === 'fulfilled' ? clSettled.value : null;
+      sp = spSettled.status === 'fulfilled' ? spSettled.value : null;
+    }
 
-    const rrg = rrgSettled.status === 'fulfilled' ? rrgSettled.value : null;
     if (rrg) enginesEvaluated.push('RRG & Early Flips');
-    const cl = clSettled.status === 'fulfilled' ? clSettled.value : null;
     if (cl) enginesEvaluated.push('Tape Clusters');
-    const sp = spSettled.status === 'fulfilled' ? spSettled.value : null;
     if (sp) enginesEvaluated.push('Phrase Spikes');
 
     // Universe lookup map

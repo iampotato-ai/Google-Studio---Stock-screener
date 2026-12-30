@@ -16,8 +16,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from '../db/prisma.js';
 import { getRecentArticles } from './newsdesk/db.js';
-import { createGeminiClient, FALLBACK_GEMINI_MODELS } from './geminiClient.js';
+import { callStructuredJson } from './aiStructuredClient.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
+import { computeLocalSemanticVector, cosineSimilarity } from './embeddingClient.js';
+import { computeMonroeBurstZ } from './themeScoringEngine.js';
 
 export type PhraseVerdict = 'Confirmed Theme' | 'Early Watch' | 'Hype / Fade' | 'Quiet / Cooling';
 export type PhraseWindowDays = 30 | 60;
@@ -73,7 +75,11 @@ export interface PhraseSpikeEntry {
   recentNewsCos: number;
   recentNewsArticles: number;
   recentAuditCos: number;
+  v2CatalystCos?: number;
+  v2CatalystCount?: number;
   totalRecentCos: number;
+  tier?: 'curated' | 'emergent';
+  zBurst?: number | null;
   crossSourceCount: number;
   avgRet1m: number | null;
   medianRet1m: number | null;
@@ -95,6 +101,8 @@ export interface PhraseSpikeResult {
     filingsScanned: number;
     newsArticlesScanned: number;
     auditsScanned: number;
+    v2CatalystsScanned?: number;
+    emergentThemesCount?: number;
     phrasesTracked: number;
   };
   categories: string[];
@@ -116,7 +124,244 @@ interface TextDoc {
   dateMs: number;
   dateStr: string;
   source: 'Filing' | 'News' | 'Concall' | 'EP Brief';
+  weight?: number;
+  isV2Catalyst?: boolean;
   text: string;
+}
+
+const EMERGENT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const EMERGENT_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'across', 'their', 'limited', 'india',
+  'ltd', 'pvt', 'company', 'companies', 'inc', 'corp', 'also', 'such', 'other', 'has', 'have', 'had',
+  'will', 'was', 'were', 'are', 'its', 'our', 'your', 'about', 'after', 'before', 'under', 'over',
+  'between', 'during', 'through', 'per', 'via', 'not', 'but', 'all', 'any', 'new', 'more', 'most',
+  'high', 'low', 'top', 'year', 'years', 'quarter', 'month', 'months', 'days', 'day', 'date',
+  'board', 'meeting', 'outcome', 'intimation', 'regulation', 'sebi', 'nse', 'bse', 'stock', 'exchange',
+  'shares', 'equity', 'share', 'results', 'financial', 'unaudited', 'audited', 'standalone', 'consolidated',
+  'ended', 'september', 'december', 'march', 'june', 'april', 'july', 'october', 'january', 'august',
+  'february', 'november', 'may', 'crore', 'lakh', 'million', 'billion', 'percent', 'rs', 'inr', 'usd',
+  'window', 'trading', 'closure', 'dividend', 'record', 'allotment', 'postal', 'ballot', 'agm', 'egm',
+  'general', 'annual', 'report', 'press', 'release', 'investor', 'presentation', 'transcript', 'call',
+  'earnings', 'filing', 'disclosure', 'announcement', 'update', 'updates', 'listing', 'obligations',
+  'requirements', 'pursuant', 'submitted', 'submission', 'copy', 'attached', 'herewith', 'please',
+  'kindly', 'inform', 'informed', 'further', 'notice', 'subject', 'approved', 'held', 'dated', 'reg',
+  'fy24', 'fy25', 'fy26', 'fy27', 'fy28', 'q1', 'q2', 'q3', 'q4', 'h1', 'h2', 'yoy', 'qoq', 'eps',
+  'pat', 'ebitda', 'profit', 'revenue', 'sales', 'growth', 'loss', 'net', 'total', 'order', 'orders',
+  'crores', 'lakhs', 'signed', 'entered', 'subsidiary', 'wholly', 'owned', 'material', 'scheme',
+]);
+
+const EMERGENT_LABEL_SCHEMA = {
+  name: 'emergent_theme_labels',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['themes'],
+    properties: {
+      themes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['candidate_key', 'keep', 'label', 'category', 'search_query'],
+          properties: {
+            candidate_key: { type: 'string' },
+            keep: { type: 'boolean' },
+            label: { type: 'string' },
+            category: { type: 'string' },
+            search_query: { type: 'string' },
+          },
+        },
+      },
+    },
+  },
+};
+
+const EMERGENT_GENERIC_BLOCKLIST_RE = /\b(order book growth|margin expansion|revenue growth|ebitda improvement|ebitda margin|profit growth|sales growth|capex plan|strong demand|quarterly results|financial performance|working capital|debt reduction|market share|business expansion|growth momentum|positive outlook|operating leverage|cash flow|cost optimization|healthy pipeline|balance sheet|top line|bottom line|earnings growth)\b/i;
+
+function getEmergentCachePath(): string {
+  return path.join(process.cwd(), 'data', 'phrase_spike_emergent_cache.json');
+}
+
+function tokenJaccard(a: string, b: string): number {
+  const sa = new Set(a.toLowerCase().split(/\s+/).filter(Boolean));
+  const sb = new Set(b.toLowerCase().split(/\s+/).filter(Boolean));
+  if (!sa.size || !sb.size) return 0;
+  let inter = 0;
+  for (const t of sa) if (sb.has(t)) inter++;
+  return inter / (sa.size + sb.size - inter);
+}
+
+function extractEmergentTerms(text: string): string[] {
+  const out = new Set<string>();
+  const raw = String(text || '');
+  if (!raw || raw.length < 10) return [];
+  // Uppercase acronyms (BESS, HVDC, CDMO, LFP, EMS, PCB, etc.)
+  const acros = raw.match(/\b[A-Z]{2,6}\b/g) || [];
+  for (const ac of acros) {
+    const low = ac.toLowerCase();
+    if (EMERGENT_STOP_WORDS.has(low) || /^(pdf|xml|url|ltd|pvt|inc|mrs|smt|shri|ceo|cfo|coo|cmd|esop|nod|agm|egm|ipo|qip|ncd|fpo|adr|gdr|mou|roc|mca|rbi|gst|pan|cin|din|isin)$/.test(low)) continue;
+    out.add(ac);
+  }
+  const cleanTokens = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(t => t.length >= 3 && !/^\d+$/.test(t) && !EMERGENT_STOP_WORDS.has(t));
+  for (let i = 0; i + 1 < cleanTokens.length; i++) {
+    const a = cleanTokens[i];
+    const b = cleanTokens[i + 1];
+    if (a === b) continue;
+    out.add(`${a} ${b}`);
+    if (i + 2 < cleanTokens.length && cleanTokens[i + 2] !== b && cleanTokens[i + 2] !== a) {
+      out.add(`${a} ${b} ${cleanTokens[i + 2]}`);
+    }
+  }
+  return Array.from(out).slice(0, 60);
+}
+
+async function discoverEmergentCandidates(params: {
+  allDocs: TextDoc[];
+  recentCutoffMs: number;
+  curatedRegexes: RegExp[];
+  windowDays: number;
+}): Promise<Array<{
+  key: string;
+  label: string;
+  category: string;
+  searchQuery: string;
+  zBurst: number;
+  cRec: number;
+  cBase: number;
+  regex: RegExp;
+}>> {
+  const { allDocs, recentCutoffMs, curatedRegexes } = params;
+  const recentBucketMap = new Map<string, Set<string>>();
+  const baseBucketMap = new Map<string, Set<string>>();
+  const allRecentBuckets = new Set<string>();
+  const allBaseBuckets = new Set<string>();
+
+  for (const doc of allDocs) {
+    if (!doc.symbol) continue;
+    if (doc.source === 'Filing' && BOILERPLATE_FILING_RE.test(doc.text)) continue;
+    const isRecent = doc.dateMs >= recentCutoffMs;
+    const bucket14d = Math.floor(doc.dateMs / (14 * 86400_000));
+    const symBucket = `${doc.symbol}|${bucket14d}`;
+    if (isRecent) allRecentBuckets.add(symBucket);
+    else allBaseBuckets.add(symBucket);
+
+    const terms = extractEmergentTerms(doc.text);
+    const targetMap = isRecent ? recentBucketMap : baseBucketMap;
+    for (const term of terms) {
+      let s = targetMap.get(term);
+      if (!s) { s = new Set(); targetMap.set(term, s); }
+      s.add(symBucket);
+    }
+  }
+
+  const nRec = Math.max(10, allRecentBuckets.size);
+  const nBase = Math.max(10, allBaseBuckets.size);
+
+  interface RawCand { key: string; cRec: number; cBase: number; zBurst: number; vec: Float32Array; }
+  const rawCands: RawCand[] = [];
+  for (const [term, recSet] of recentBucketMap.entries()) {
+    const distinctSyms = new Set(Array.from(recSet).map(x => x.split('|')[0])).size;
+    if (distinctSyms < 3) continue;
+    if (curatedRegexes.some(rx => rx.test(term))) continue;
+    const baseSet = baseBucketMap.get(term);
+    const cRec = distinctSyms;
+    const cBase = baseSet ? new Set(Array.from(baseSet).map(x => x.split('|')[0])).size : 0;
+    const zBurst = computeMonroeBurstZ(cRec, nRec, cBase, nBase, 1.5);
+    if (zBurst < 2.0) continue;
+    rawCands.push({ key: term, cRec, cBase, zBurst, vec: computeLocalSemanticVector(term) });
+  }
+
+  rawCands.sort((a, b) => b.zBurst - a.zBurst || b.cRec - a.cRec);
+
+  // Merge near-duplicates (Jaccard >= 0.70 or cosine >= 0.82)
+  const merged: RawCand[] = [];
+  for (const c of rawCands) {
+    const isDup = merged.some(
+      kept => tokenJaccard(kept.key, c.key) >= 0.7 || cosineSimilarity(kept.vec, c.vec) >= 0.82
+    );
+    if (!isDup) merged.push(c);
+    if (merged.length >= 20) break;
+  }
+  if (!merged.length) return [];
+
+  // Daily cached single LLM labeling call (24h TTL) to drop generic corporate/macro noise
+  const sig = `v2:${merged.map(m => m.key).sort().join('|')}`;
+  let labeledMap = new Map<string, { keep: boolean; label: string; category: string; search_query: string }>();
+  const cachePath = getEmergentCachePath();
+  let cacheHit = false;
+  try {
+    if (fs.existsSync(cachePath)) {
+      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      if (cached && cached.sig === sig && Date.now() - Number(cached.ts || 0) < EMERGENT_CACHE_TTL_MS && Array.isArray(cached.themes)) {
+        for (const t of cached.themes) labeledMap.set(String(t.candidate_key || '').toLowerCase(), t);
+        cacheHit = true;
+      }
+    }
+  } catch { /* refresh */ }
+
+  if (!cacheHit) {
+    try {
+      const listTxt = merged.map(m => `- "${m.key}" (recentCos=${m.cRec}, priorCos=${m.cBase}, zBurst=${m.zBurst})`).join('\n');
+      const res = await callStructuredJson<{ themes: Array<{ candidate_key: string; keep: boolean; label: string; category: string; search_query: string }> }>({
+        systemInstruction:
+          'You are an Indian NSE equity research analyst filtering unsupervised emerging phrase spikes from corporate filings and news. Keep ONLY concrete investable product, technology, policy, or supply-chain themes (e.g. BESS, HVDC, Renewable Energy Certs, AI Data Centers, Smart Meters, GLP-1, Kavach). Set keep=false for generic financial/corporate phrases like "Order Book Growth", "Margin Expansion", "Revenue Growth", "EBITDA Improvement", "Capex Plan", "Strong Demand", or "Quarterly Results". Return strict JSON.',
+        prompt: `Evaluate these top emergent phrase bursts (last ${params.windowDays}D vs prior 180D):\n${listTxt}\n\nFor each candidate_key, return keep (boolean), a crisp 2-4 word investable label, category (e.g. Power & Grid, Defense & Aero, AI & Tech, Energy Transition, Mobility, Healthcare, Capex / Infra, Consumer, Chemicals, Metals, Other), and 2-4 comma-separated search_query keywords.`,
+        jsonSchema: EMERGENT_LABEL_SCHEMA,
+        maxTokens: 1600,
+        temperature: 0.15,
+        timeoutMs: 30_000,
+        idleTimeoutMs: 18_000,
+        label: 'phrase-spike-emergent',
+      });
+      const themes = Array.isArray(res.parsed?.themes) ? res.parsed.themes : [];
+      for (const t of themes) labeledMap.set(String(t.candidate_key || '').toLowerCase(), t);
+      try {
+        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+        fs.writeFileSync(cachePath, JSON.stringify({ ts: Date.now(), sig, themes }), 'utf8');
+      } catch { /* non-fatal */ }
+    } catch (err: any) {
+      console.info('[PhraseSpike Emergent] LLM labeling skipped (using clean raw candidates):', err?.message || err);
+    }
+  }
+
+  const surviving: Array<{
+    key: string;
+    label: string;
+    category: string;
+    searchQuery: string;
+    zBurst: number;
+    cRec: number;
+    cBase: number;
+    regex: RegExp;
+  }> = [];
+
+  for (const m of merged) {
+    const lbl = labeledMap.get(m.key.toLowerCase());
+    if (lbl && !lbl.keep) continue;
+    const esc = m.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = m.key.length <= 5 ? new RegExp(`\\b${esc}\\b`, 'i') : new RegExp(esc, 'i');
+    const fallbackLabel = m.key
+      .split(/\s+/)
+      .map(w => (w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+      .join(' ');
+    const finalLabel = lbl?.label || fallbackLabel;
+    if (EMERGENT_GENERIC_BLOCKLIST_RE.test(m.key) || EMERGENT_GENERIC_BLOCKLIST_RE.test(finalLabel)) continue;
+    surviving.push({
+      key: m.key,
+      label: finalLabel,
+      category: lbl?.category || 'Emergent',
+      searchQuery: lbl?.search_query || m.key,
+      zBurst: m.zBurst,
+      cRec: m.cRec,
+      cBase: m.cBase,
+      regex,
+    });
+  }
+  return surviving.slice(0, 12);
 }
 
 const RESULT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
@@ -350,6 +595,7 @@ function buildUniverseMap(universe: any[]): Map<string, UniverseMeta> {
 function loadAuditAndBriefDocs(): TextDoc[] {
   const docs: TextDoc[] = [];
 
+  // 1. Concall Audits (give v2 full-PDF audits 2.0x source weight)
   const audits = safeReadJson('data/ai_concall_audit_cache.json');
   if (audits && typeof audits === 'object') {
     for (const [key, entry] of Object.entries(audits as Record<string, any>)) {
@@ -358,20 +604,77 @@ function loadAuditAndBriefDocs(): TextDoc[] {
       const sym = normSym(d.symbol || key);
       if (!sym) continue;
       const dt = parseDateMs(d.generated_at) || Number(entry?.ts) || Date.now();
+      const isV2 = Number(d.schema_version) >= 2;
       const drivers = Array.isArray(d.key_growth_triggers) ? d.key_growth_triggers.map((x: any) => String(x || '')).join(' | ') : '';
       const highlights = Array.isArray(d.transcript_highlights) ? d.transcript_highlights.map((x: any) => String(x?.title || x?.detail || x || '')).join(' | ') : '';
-      const text = [d.active_theme_label, d.active_story_summary, drivers, highlights].filter(Boolean).join(' — ');
+      const v2Themes = Array.isArray(d.thematic_sections)
+        ? d.thematic_sections.map((s: any) => `${s?.title || ''} ${(Array.isArray(s?.bullets) ? s.bullets.map((b: any) => `${b?.headline || ''} ${b?.detail || ''}`).join(' ') : '')}`).join(' | ')
+        : '';
+      const text = [d.active_theme_label, d.active_story_summary, d.executive_summary, drivers, highlights, v2Themes].filter(Boolean).join(' — ');
       if (text.length < 10) continue;
       docs.push({
         symbol: sym,
         dateMs: dt,
         dateStr: new Date(dt).toISOString().slice(0, 10),
         source: 'Concall',
+        weight: isV2 ? 2.0 : 1.0,
+        isV2Catalyst: isV2,
         text,
       });
     }
   }
 
+  // 2. v2 Growth Catalysts (CTLS) full-PDF extractions — 2.0x source weight
+  const ctls = safeReadJson('data/growth_catalysts_cache.json');
+  if (ctls && typeof ctls === 'object') {
+    for (const [key, entry] of Object.entries(ctls as Record<string, any>)) {
+      const d = entry?.data;
+      if (!d || Number(d.schema_version) < 2) continue;
+      const sym = normSym(d.symbol || key);
+      if (!sym) continue;
+      const dt = parseDateMs(d.generated_at) || Number(entry?.ts) || Date.now();
+      for (const c of Array.isArray(d.catalysts) ? d.catalysts : []) {
+        const text = [c?.title, c?.category, c?.summary, c?.quantified_impact].filter(Boolean).join(' — ');
+        if (text.length < 12) continue;
+        docs.push({
+          symbol: sym,
+          dateMs: dt,
+          dateStr: new Date(dt).toISOString().slice(0, 10),
+          source: 'Concall',
+          weight: 2.0,
+          isV2Catalyst: true,
+          text,
+        });
+      }
+    }
+  }
+
+  // 3. v2 Guidance Tracker (GUID) full-PDF extractions — 2.0x source weight
+  const guid = safeReadJson('data/guidance_tracker_cache.json');
+  if (guid && typeof guid === 'object') {
+    for (const [key, entry] of Object.entries(guid as Record<string, any>)) {
+      const d = entry?.data;
+      if (!d || Number(d.schema_version) < 2) continue;
+      const sym = normSym(d.symbol || key);
+      if (!sym) continue;
+      const dt = parseDateMs(d.generated_at) || Number(entry?.ts) || Date.now();
+      for (const it of Array.isArray(d.items) ? d.items : []) {
+        const text = [it?.commitment_title, it?.scope, it?.latest_outcome, it?.audit_commentary].filter(Boolean).join(' — ');
+        if (text.length < 12) continue;
+        docs.push({
+          symbol: sym,
+          dateMs: dt,
+          dateStr: new Date(dt).toISOString().slice(0, 10),
+          source: 'Concall',
+          weight: 2.0,
+          isV2Catalyst: true,
+          text,
+        });
+      }
+    }
+  }
+
+  // 4. EP Event Briefs
   const briefs = safeReadJson('data/ep_event_brief_cache.json');
   if (briefs && typeof briefs === 'object') {
     for (const [key, entry] of Object.entries(briefs as Record<string, any>)) {
@@ -389,6 +692,7 @@ function loadAuditAndBriefDocs(): TextDoc[] {
         dateMs: dt,
         dateStr: new Date(dt).toISOString().slice(0, 10),
         source: 'EP Brief',
+        weight: 1.25,
         text,
       });
     }
@@ -497,20 +801,43 @@ export async function getThemePhraseSpikes(
     // 3. Cached AI Concall Audits & EP Event Briefs
     const auditDocs = loadAuditAndBriefDocs();
 
-    // 4. Evaluate phrase catalog
+    // 4. Evaluate Tier-1 curated phrases + Tier-2 unsupervised emergent Monroe bursts
+    const v2CatalystsScanned = auditDocs.filter(d => d.isV2Catalyst).length;
+    const emergentDefs = await discoverEmergentCandidates({
+      allDocs: [...filings, ...newsDocs, ...auditDocs],
+      recentCutoffMs,
+      curatedRegexes: PHRASE_CATALOG.map(p => p.regex),
+      windowDays,
+    });
+    const combinedCatalog: Array<PhraseDef & { tier: 'curated' | 'emergent'; zBurst: number | null }> = [
+      ...PHRASE_CATALOG.map(p => ({ ...p, tier: 'curated' as const, zBurst: null })),
+      ...emergentDefs.map(e => ({
+        id: `emergent-${e.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`,
+        label: e.label,
+        category: e.category,
+        searchQuery: e.searchQuery,
+        regex: e.regex,
+        tier: 'emergent' as const,
+        zBurst: e.zBurst,
+      })),
+    ];
+
     const recentMonths = windowDays / 30;
     const baselineMonths = BASELINE_DAYS / 30;
 
     const spikes: PhraseSpikeEntry[] = [];
     const categoriesSet = new Set<string>();
 
-    for (const phrase of PHRASE_CATALOG) {
+    for (const phrase of combinedCatalog) {
       categoriesSet.add(phrase.category);
 
       const recentFilingCos = new Set<string>();
       const priorFilingCos = new Set<string>();
       const recentNewsCos = new Set<string>();
       const recentAuditCos = new Set<string>();
+      const recentV2CatCos = new Set<string>();
+      let v2CatalystCount = 0;
+      let weightedDocScore = 0;
       let recentNewsArticles = 0;
 
       const stockAgg = new Map<string, {
@@ -584,11 +911,16 @@ export async function getThemePhraseSpikes(
         }
       }
 
-      // Audits & EP Briefs
+      // Audits, v2 CTLS/GUID catalysts (2.0x source weight), & EP Briefs
       for (const doc of auditDocs) {
         if (!phrase.regex.test(doc.text)) continue;
         if (doc.dateMs >= recentCutoffMs) {
           recentAuditCos.add(doc.symbol);
+          weightedDocScore += doc.weight ?? 1.0;
+          if (doc.isV2Catalyst) {
+            recentV2CatCos.add(doc.symbol);
+            v2CatalystCount += 1;
+          }
           recordMatch(doc, true);
           if (recentSnippets.length < 28) {
             recentSnippets.push({
@@ -672,12 +1004,13 @@ export async function getThemePhraseSpikes(
       const pctAbove50Dma = has50Count ? Math.round((above50Count / has50Count) * 100) : null;
       const pctPositive1m = ret1ms.length ? Math.round((pos1mCount / ret1ms.length) * 100) : null;
 
-      // Velocity Score (0-100): filing acceleration (40) + unique company breadth (35) + cross-source confirmation (25)
+      // Velocity Score (0-100): filing acceleration (40) + weighted breadth (35) + cross-source confirmation (25)
       const spikePts =
         smoothedSpikeRatio === null
-          ? Math.min(20, recentNewsArticles * 2)
+          ? Math.min(20, recentNewsArticles * 2 + (phrase.zBurst ? Math.min(18, phrase.zBurst * 5) : 0))
           : Math.min(40, Math.max(0, smoothedSpikeRatio * 14));
-      const breadthPts = Math.min(35, totalRecentCos * 2.4 + Math.min(6, recentNewsArticles * 0.4));
+      const v2Bonus = Math.min(12, weightedDocScore * 1.5); // 2.0x full-PDF v2 catalyst boost
+      const breadthPts = Math.min(35, totalRecentCos * 2.4 + Math.min(6, recentNewsArticles * 0.4) + v2Bonus);
       const sourcePts = crossSourceCount === 3 ? 25 : crossSourceCount === 2 ? 16 : 6;
       const velocityScore = Math.round(Math.min(100, spikePts + breadthPts + sourcePts));
 
@@ -730,7 +1063,11 @@ export async function getThemePhraseSpikes(
         recentNewsCos: recentNewsCos.size,
         recentNewsArticles,
         recentAuditCos: recentAuditCos.size,
+        v2CatalystCos: recentV2CatCos.size,
+        v2CatalystCount,
         totalRecentCos,
+        tier: phrase.tier,
+        zBurst: phrase.zBurst,
         crossSourceCount,
         avgRet1m,
         medianRet1m,
@@ -765,7 +1102,9 @@ export async function getThemePhraseSpikes(
         filingsScanned: filings.length,
         newsArticlesScanned: newsDocs.length,
         auditsScanned: auditDocs.length,
-        phrasesTracked: PHRASE_CATALOG.length,
+        v2CatalystsScanned,
+        emergentThemesCount: spikes.filter(s => s.tier === 'emergent').length,
+        phrasesTracked: combinedCatalog.length,
       },
       categories: Array.from(categoriesSet).sort(),
       spikes,
@@ -808,122 +1147,37 @@ function extractJsonObject(raw: string): any {
   }
 }
 
-async function callSpikeModel(systemInstruction: string, prompt: string): Promise<{ rawText: string; modelUsed: string; provider: 'nim' | 'gemini' }> {
-  const hasNim = Boolean(process.env.NVIDIA_NIM_API_KEY && process.env.NVIDIA_NIM_API_KEY !== 'dummy');
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'dummy');
-  if (!hasNim && !hasGemini) {
-    const err: any = new Error('No AI provider key configured. Add NVIDIA_NIM_API_KEY or GEMINI_API_KEY in Settings > Secrets.');
-    err.statusCode = 503;
-    throw err;
-  }
+const PHRASE_SPIKE_BRIEF_SCHEMA = {
+  name: 'phrase_spike_brief',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['verdict_headline', 'is_real_theme', 'why_now', 'risk_to_watch', 'related_keywords'],
+    properties: {
+      verdict_headline: { type: 'string' },
+      is_real_theme: { type: 'string', enum: ['Real Theme', 'Early Catalyst', 'Narrative Hype', 'Mixed'] },
+      why_now: { type: 'string' },
+      risk_to_watch: { type: 'string' },
+      related_keywords: { type: 'array', items: { type: 'string' } },
+    },
+  },
+};
 
-  if (hasNim) {
-    const { default: OpenAI } = await import('openai');
-    const client = new OpenAI({
-      apiKey: process.env.NVIDIA_NIM_API_KEY!.trim(),
-      baseURL: 'https://integrate.api.nvidia.com/v1',
-      timeout: 45_000,
-      maxRetries: 0,
-    });
-    const preferred = (process.env.NVIDIA_NIM_CONCALL_MODEL || '').trim();
-    const allModels = [
-      ...(preferred ? [preferred] : []),
-      'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3.5-super-vl-120b-a12b',
-      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-    ].filter((v, i, a) => a.indexOf(v) === i);
-    const now = Date.now();
-    const ready = allModels.filter(m => (nimCooldownUntil.get(m) || 0) <= now);
-    const models = ready.length ? ready : allModels;
-
-    for (const model of models) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error(`NIM (${model}) timeout`)), 35_000);
-      try {
-        const stream: any = await client.chat.completions.create({
-          model,
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.2,
-          max_tokens: 1400,
-          stream: true,
-          response_format: { type: 'json_object' },
-          ...(/nemotron/i.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-        } as any, { signal: controller.signal });
-        const parts: string[] = [];
-        for await (const ch of stream) {
-          const d = ch?.choices?.[0]?.delta?.content;
-          if (typeof d === 'string' && d) parts.push(d);
-        }
-        const rawText = parts.join('').trim();
-        if (rawText) {
-          extractJsonObject(rawText);
-          return { rawText, modelUsed: model, provider: 'nim' };
-        }
-      } catch (err: any) {
-        const status = Number(err?.status || err?.statusCode || 0);
-        if (status === 404 || status === 503 || /timeout|abort/i.test(String(err?.message || ''))) {
-          nimCooldownUntil.set(model, Date.now() + 180_000);
-        }
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-  }
-
-  if (!hasGemini) {
-    const err: any = new Error('AI provider temporarily unavailable. Please retry shortly.');
-    err.statusCode = 503;
-    throw err;
-  }
-
-  const ai = createGeminiClient();
-  const now = Date.now();
-  const ordered = FALLBACK_GEMINI_MODELS.filter(m => (geminiCooldownUntil.get(m) || 0) <= now);
-  const models = ordered.length ? ordered : [...FALLBACK_GEMINI_MODELS];
-  let lastErr: any = null;
-
-  for (const modelUsed of models) {
-    const thinkingLevel = modelUsed === 'gemini-helium' ? 'minimal' : 'low';
-    try {
-      const stream: any = await withTimeout(
-        (ai as any).interactions.create({
-          model: modelUsed,
-          input: prompt,
-          system_instruction: systemInstruction,
-          store: false,
-          stream: true,
-          generation_config: { thinking_level: thinkingLevel },
-          response_format: { type: 'text', mime_type: 'application/json' },
-        }),
-        40_000,
-        `Gemini (${modelUsed}) timed out`
-      );
-      const parts: string[] = [];
-      for await (const ev of stream) {
-        if (ev?.event_type === 'step.delta' && ev?.delta?.type === 'text' && ev.delta.text) {
-          parts.push(ev.delta.text);
-        }
-      }
-      const rawText = parts.join('').trim();
-      if (rawText) {
-        extractJsonObject(rawText);
-        return { rawText, modelUsed, provider: 'gemini' };
-      }
-    } catch (err: any) {
-      lastErr = err;
-      const status = Number(err?.status || err?.statusCode || 0);
-      if (status === 429 || /quota|rate limit|free tier/i.test(String(err?.message || ''))) {
-        geminiCooldownUntil.set(modelUsed, Date.now() + 300_000);
-      }
-    }
-  }
-
-  const err: any = new Error(lastErr?.message || 'Phrase Spike AI temporarily unavailable.');
-  err.statusCode = /429|quota/i.test(String(lastErr?.message || '')) ? 429 : 503;
-  throw err;
+async function callSpikeModel(
+  systemInstruction: string,
+  prompt: string
+): Promise<{ parsed: any; rawText: string; modelUsed: string; provider: 'nim' | 'gemini' }> {
+  const res = await callStructuredJson({
+    systemInstruction,
+    prompt,
+    jsonSchema: PHRASE_SPIKE_BRIEF_SCHEMA,
+    maxTokens: 1400,
+    temperature: 0.15,
+    timeoutMs: 60_000,
+    idleTimeoutMs: 30_000,
+    label: 'phrase-spike',
+  });
+  return { parsed: res.parsed, rawText: res.rawText, modelUsed: res.modelUsed, provider: res.provider };
 }
 
 export async function generatePhraseSpikeAiBrief(params: {
@@ -970,7 +1224,7 @@ Return ONLY valid JSON:
 }`;
 
     const res = await callSpikeModel(sys, prompt);
-    const parsed = extractJsonObject(res.rawText);
+    const parsed = res.parsed;
     const rRaw = String(parsed.is_real_theme || 'Mixed').toLowerCase();
     const is_real_theme: PhraseSpikeAiBrief['is_real_theme'] =
       rRaw.includes('real') ? 'Real Theme' :

@@ -1,9 +1,15 @@
+import { createHash as createEventMd5Hash } from 'node:crypto';
 import {
   prisma,
   resolvedDbUrl,
   ensurePrismaConnected,
   withPrismaRetry
 } from './src/db/prisma.js';
+
+function computeCorporateEventHash(headline: string | null | undefined): string {
+  const norm = String(headline || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return createEventMd5Hash('md5').update(norm).digest('hex');
+}
 import { nseSurveillanceService } from './src/services/nseSurveillanceService.js';
 import {
   getNseIndexConstituents,
@@ -51,6 +57,7 @@ import {
 import {
   getThemeRadarOverview,
   searchThemeRadarProducts,
+  searchThemeRadarProductsHybrid,
   getRecentFilingCorpus,
   enrichFinderWithTightness,
   runAiThemeName,
@@ -98,6 +105,7 @@ import {
 import {
   startProductProfileWarmup,
   getWarmupStatus,
+  refreshWarmupDbStats,
   stopProductProfileWarmup
 } from './src/services/productProfileWarmupService.js';
 import {
@@ -215,6 +223,13 @@ import {
 import {
   generateRrgSectorThemeBrief
 } from './src/services/rrgThemeBriefService.js';
+import {
+  getFreshMaterializedThemeRadar,
+  runThemeMaterializer,
+  reloadMaterializedThemeCacheFromDisk,
+  invalidateAllThemeRadarCaches,
+} from './src/services/themeMaterializerService.js';
+import { loadThemeCorpusMatrix } from './src/services/themeCorpusLoader.js';
 import {
   getStockTaxonomySnapshot,
   resolveStockTaxonomy
@@ -938,6 +953,26 @@ cron.schedule('40 16 * * 1-5', async () => {
   }
 }, { timezone: 'Asia/Kolkata' });
 
+// Pre-Market & Post-Close Sequential Theme Radar Materializer (Mon-Fri 08:30 & 16:15 IST)
+cron.schedule('30 8 * * 1-5', async () => {
+  try {
+    const universe = await getUniverseCached();
+    await runThemeMaterializer(universe, { forceRefresh: true, reason: 'cron_0830_ist' });
+  } catch (err: any) {
+    console.error('[Cron] Theme Materializer 08:30 IST failed:', err?.message || err);
+  }
+}, { timezone: 'Asia/Kolkata' });
+
+cron.schedule('15 16 * * 1-5', async () => {
+  try {
+    invalidateAllThemeRadarCaches();
+    const universe = await getUniverseCached();
+    await runThemeMaterializer(universe, { forceRefresh: true, reason: 'cron_1615_ist' });
+  } catch (err: any) {
+    console.error('[Cron] Theme Materializer 16:15 IST failed:', err?.message || err);
+  }
+}, { timezone: 'Asia/Kolkata' });
+
 // Daily EOD Theme Heat Snapshot for Δ Heat 7D/14D & Breadth Thrust tracking (Mon-Fri 16:45 IST)
 cron.schedule('45 16 * * 1-5', async () => {
   try {
@@ -1274,8 +1309,7 @@ const DASHBOARD_JS_BUNDLES: Record<string, string[]> = {
     'screener-pro.js',
     'market-map.js',
     'stage-analysis.js',
-    'earnings-calendar.js',
-    'theme-radar.js'
+    'earnings-calendar.js'
   ]
 };
 
@@ -1384,6 +1418,12 @@ app.use('/static/img/icons', express.static(path.join(process.cwd(), 'static', '
   etag: true,
   lastModified: true
 }));
+
+// Ensure Theme Radar ES modules revalidate every load so child modules never drift from index.js
+app.use('/static/js/theme-radar', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  next();
+});
 
 // Serve static files
 app.use('/static', express.static(path.join(process.cwd(), 'static')));
@@ -25698,20 +25738,22 @@ Return ONLY a valid JSON object. Do not wrap in markdown code blocks.`;
               });
 
               if (!existing) {
-                await prisma.corporateEvent.create({
-                  data: {
+                await prisma.corporateEvent.createMany({
+                  data: [{
                     symbol: cleanSym,
                     exchange: 'NSE',
                     eventDate: dateStr,
                     eventType: 'ANALYST_UPGRADE',
                     headline: headline,
+                    headlineHash: computeCorporateEventHash(headline),
                     source: 'Trendlyne / Analyst',
                     catalystScore: 0.85,
                     sentiment: 1,
                     nlpSentimentScore: 0.85,
                     nlpCategory: 'Upgrades',
                     summary: summaryStr
-                  }
+                  }],
+                  skipDuplicates: true,
                 });
                 foundUpgrades = true;
               }
@@ -25760,13 +25802,14 @@ Return ONLY a valid JSON object. Do not wrap in markdown code blocks.`;
           });
 
           if (!existing) {
-            await prisma.corporateEvent.create({
-              data: {
+            await prisma.corporateEvent.createMany({
+              data: [{
                 symbol: cleanSym,
                 exchange: 'NSE',
                 eventDate: dateStr,
                 eventType: 'ANALYST_UPGRADE',
                 headline: item.title,
+                headlineHash: computeCorporateEventHash(item.title),
                 source: item.publisher || 'Google News / RSS',
                 rawUrl: item.link || null,
                 catalystScore: 0.80,
@@ -25774,7 +25817,8 @@ Return ONLY a valid JSON object. Do not wrap in markdown code blocks.`;
                 nlpSentimentScore: 0.80,
                 nlpCategory: 'Upgrades',
                 summary: `Analyst/Broker positive call or target upgrade detected from RSS: "${item.title}". Source: ${item.publisher}`
-              }
+              }],
+              skipDuplicates: true,
             });
             foundUpgrades = true;
           }
@@ -25922,13 +25966,14 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
                     }
                     
                     if (!existing) {
-                        await prisma.corporateEvent.create({
-                            data: {
+                        await prisma.corporateEvent.createMany({
+                            data: [{
                                 symbol: symbol,
                                 exchange: 'NSE',
                                 eventDate: dateStr,
                                 eventType: 'ANNOUNCEMENT',
                                 headline: headline,
+                                headlineHash: computeCorporateEventHash(headline),
                                 source: 'NSE India',
                                 rawUrl: n.attchmntFile ? (n.attchmntFile.startsWith('http') ? n.attchmntFile : `https://www.nseindia.com${n.attchmntFile.startsWith('/') ? '' : '/'}${n.attchmntFile}`) : null,
                                 catalystScore: catScore,
@@ -25936,12 +25981,14 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
                                 nlpSentimentScore: nlpSentimentScoreVal,
                                 nlpCategory: nlpCategoryVal,
                                 summary: aiSummary || null
-                             }
+                             }],
+                            skipDuplicates: true,
                         });
                     } else {
                         await prisma.corporateEvent.update({
                             where: { id: existing.id },
                             data: {
+                                headlineHash: computeCorporateEventHash(headline),
                                 catalystScore: catScore,
                                 sentiment: sentimentVal,
                                 nlpSentimentScore: nlpSentimentScoreVal,
@@ -26004,13 +26051,14 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
                  });
                  if (!existing) {
                      const hSc = getHeuristicCatalystScore(item.headline);
-                     await prisma.corporateEvent.create({
-                         data: {
+                     await prisma.corporateEvent.createMany({
+                         data: [{
                              symbol: symbol,
                              exchange: 'NSE',
                              eventDate: item.dateStr,
                              eventType: 'ANNOUNCEMENT',
                              headline: item.headline,
+                             headlineHash: computeCorporateEventHash(item.headline),
                              source: 'Corporate Filing',
                              rawUrl: item.rawUrl,
                              catalystScore: hSc.catalystScore,
@@ -26018,7 +26066,8 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
                              nlpSentimentScore: hSc.nlpSentimentScore,
                              nlpCategory: hSc.nlpCategory,
                              summary: hSc.summary || `Official regulatory announcement filed by ${symbol}.`
-                         }
+                         }],
+                         skipDuplicates: true,
                      });
                  }
              }
@@ -26044,13 +26093,14 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
 
                  if (!existing) {
                      const hSc = getHeuristicCatalystScore(item.title);
-                     await prisma.corporateEvent.create({
-                         data: {
+                     await prisma.corporateEvent.createMany({
+                         data: [{
                              symbol: symbol,
                              exchange: 'NSE',
                              eventDate: dateStr,
                              eventType: 'NEWS',
                              headline: item.title,
+                             headlineHash: computeCorporateEventHash(item.title),
                              source: item.publisher || 'Google News',
                              rawUrl: item.link || null,
                              catalystScore: hSc.catalystScore,
@@ -26058,7 +26108,8 @@ async function fetchAndSyncCorporateEvents(symbol: string): Promise<void> {
                              nlpSentimentScore: hSc.nlpSentimentScore,
                              nlpCategory: hSc.nlpCategory,
                              summary: `Real market news report for ${symbol}: "${item.title}". Source: ${item.publisher || 'Financial Media'}`
-                         }
+                         }],
+                         skipDuplicates: true,
                      });
                  }
              }
@@ -26835,7 +26886,21 @@ app.get(['/api/theme-radar/overview', '/api/v1/theme-radar/overview'], async (re
     const windowDays = Math.max(7, Math.min(120, parseInt(String(req.query.days || '30'), 10) || 30));
     const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
 
+    // Serve pre-computed schema_version: 2 materialized snapshot for default full-universe view
+    if (capTier === 'all' && minGroupSize === 3 && windowDays === 30) {
+      if (!force) {
+        const cached = getFreshMaterializedThemeRadar();
+        if (cached?.overview) {
+          return res.json({ success: true, ...cached.overview, materializedAt: cached.generatedAt, cacheHit: true });
+        }
+      }
+      const universe = await getUniverseCached();
+      const mat = await runThemeMaterializer(universe, { force, reason: force ? 'overview_force' : 'overview_lazy' });
+      return res.json({ success: true, ...mat.overview, materializedAt: mat.generatedAt, cacheHit: false });
+    }
+
     const universe = await getUniverseCached();
+    const corpus = await loadThemeCorpusMatrix({ force: false }).catch(() => undefined);
     let narrativeMap: Map<string, any> | undefined;
     try {
       narrativeMap = await getNarrativeSignalsBySymbol(universe, windowDays >= 45 ? 60 : 30);
@@ -26850,7 +26915,7 @@ app.get(['/api/theme-radar/overview', '/api/v1/theme-radar/overview'], async (re
       ]);
       surveillanceMap = snap?.items;
     } catch { /* non-blocking */ }
-    const overview = getThemeRadarOverview(universe, { capTier, minGroupSize, windowDays, force, narrativeMap, surveillanceMap });
+    const overview = getThemeRadarOverview(universe, { capTier, minGroupSize, windowDays, force, narrativeMap, surveillanceMap, corpus });
 
     // Persist today's full-universe snapshot in the background (non-blocking)
     if (capTier === 'all' && minGroupSize === 3 && overview.themes.length > 0) {
@@ -27089,7 +27154,7 @@ app.get(['/api/theme-radar/search', '/api/v1/theme-radar/search'], async (req, r
     const smartFilter = req.query.smart !== '0' && req.query.smart !== 'false';
     const universe = await getUniverseCached();
     const filingCorpus = await getRecentFilingCorpus();
-    const rawResult = searchThemeRadarProducts(universe, q, excludes, filingCorpus, { excludeTerms, smartFilter, extraTerms });
+    const rawResult = await searchThemeRadarProductsHybrid(universe, q, excludes, filingCorpus, { excludeTerms, smartFilter, extraTerms });
     const result = await enrichFinderWithTightness(rawResult);
     return res.json({ success: true, ...result, enrichedProfilesCount: getEnrichedProfileCount() });
   } catch (err: any) {
@@ -27194,8 +27259,9 @@ app.delete(['/api/theme-radar/custom-themes/:id', '/api/v1/theme-radar/custom-th
   return res.json({ success: true, removed: true, themes: getCustomThemes() });
 });
 
-app.get(['/api/theme-radar/warmup/status', '/api/v1/theme-radar/warmup/status'], (_req, res) => {
-  return res.json({ success: true, ...getWarmupStatus() });
+app.get(['/api/theme-radar/warmup/status', '/api/v1/theme-radar/warmup/status'], async (_req, res) => {
+  const status = await refreshWarmupDbStats();
+  return res.json({ success: true, ...status });
 });
 
 app.post(['/api/theme-radar/warmup/start', '/api/v1/theme-radar/warmup/start'], async (req, res) => {
@@ -27291,9 +27357,17 @@ app.get(['/api/theme-radar/clusters', '/api/v1/theme-radar/clusters'], async (re
   try {
     const rawWin = String(req.query.window || 'blend').toLowerCase();
     const windowMode: CorrelationWindowMode = rawWin === '20d' || rawWin === '60d' ? rawWin : 'blend';
-    const poolSize = Math.max(40, Math.min(160, parseInt(String(req.query.pool || '120'), 10) || 120));
+    const poolSize = Math.max(40, Math.min(500, parseInt(String(req.query.pool || '450'), 10) || 450));
     const thresholdRaw = req.query.threshold !== undefined ? parseFloat(String(req.query.threshold)) : undefined;
     const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+
+    if (windowMode === 'blend' && poolSize === 450 && thresholdRaw === undefined && !force) {
+      await waitForPersistentCachesHydrated(3000);
+      const cached = getFreshMaterializedThemeRadar();
+      if (cached?.clusters) {
+        return res.json({ success: true, ...cached.clusters, cacheHit: true, materializedAt: cached.generatedAt });
+      }
+    }
 
     const universe = await getUniverseCached();
     const result = await getPriceCorrelationClusters(universe, {
@@ -27390,6 +27464,14 @@ app.get(['/api/theme-radar/rrg', '/api/v1/theme-radar/rrg'], async (req, res) =>
     const lookbackDays = Math.max(10, Math.min(30, parseInt(String(req.query.lookback || '20'), 10) || 20));
     const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
 
+    if (benchmark === 'market' && minGroupSize === 3 && tailWeeks === 8 && lookbackDays === 20 && !force) {
+      await waitForPersistentCachesHydrated(3000);
+      const cached = getFreshMaterializedThemeRadar();
+      if (cached?.rrg) {
+        return res.json({ success: true, ...cached.rrg, cacheHit: true, materializedAt: cached.generatedAt });
+      }
+    }
+
     const universe = await getUniverseCached();
     const result = await getSubThemeRrgAndFlips(universe, { benchmark, minGroupSize, tailWeeks, lookbackDays, force });
     return res.json({ success: true, ...result });
@@ -27403,6 +27485,13 @@ app.get(['/api/theme-radar/rrg', '/api/v1/theme-radar/rrg'], async (req, res) =>
 app.get(['/api/theme-radar/confluence', '/api/v1/theme-radar/confluence'], async (req, res) => {
   try {
     const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
+    if (!force) {
+      await waitForPersistentCachesHydrated(3000);
+      const cached = getFreshMaterializedThemeRadar();
+      if (cached?.confluence) {
+        return res.json({ success: true, ...cached.confluence, cacheHit: true, materializedAt: cached.generatedAt });
+      }
+    }
     const universe = await getUniverseCached();
     const result = await getThemeConfluence(universe, { force });
     return res.json({ success: true, ...result });
@@ -28739,6 +28828,7 @@ async function runHistoricalBackfill(symbols: string[]) {
             skipDuplicates: true
           })
         ]);
+        invalidateAllThemeRadarCaches();
       }
 
       _BACKTEST_CTX_CACHE[sym] = cacheData;
@@ -30149,6 +30239,7 @@ async function fetchAndSaveHistoricalBars(sym: string): Promise<any[]> {
           skipDuplicates: true
         })
       ]);
+      invalidateAllThemeRadarCaches();
       console.log(`[Bull Snort Ingest] Saved ${uniqueBars.length} rows for ${cleanSym}`);
       return uniqueBars;
     }
@@ -32921,6 +33012,7 @@ app.listen(PORT, '0.0.0.0', () => {
         reloadThemeRadarCachesFromDisk();
         reloadPriceClusterAiCacheFromDisk();
         reloadPhraseSpikeAiCacheFromDisk();
+        reloadMaterializedThemeCacheFromDisk();
       }).catch(err => console.warn('[PersistentJsonCache] Startup hydrate notice:', err?.message || err));
       getVolBenchmarks().catch(err => console.warn('[LowestVol] Background initialization notice:', err?.message || err));
       nseMcpClient.sync().catch(err => console.warn('[NSE MCP] Startup sync notice:', err?.message || err));

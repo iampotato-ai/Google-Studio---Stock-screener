@@ -4665,7 +4665,7 @@
         </div>
     </div>
 
-    <!-- Workspace View: Theme Radar (Sub-Theme Rotation & 2nd-Order Beneficiary Finder) -->
+    <!-- Workspace View: Theme Radar (Phase P2.2 — 3 Daily Trader Workflows) -->
     <div class="workspace-view" id="view-theme-radar">
         <div class="tr-wrapper ep-workspace-wrapper glass-panel">
             <!-- Header Bar -->
@@ -4674,17 +4674,40 @@
                     <div class="tr-title-row">
                         <i data-lucide="radar" style="width: 20px; height: 20px; color: #10b981;"></i>
                         <h2 class="tr-title">Theme Radar</h2>
-                        <span class="tr-subtitle">Sub-Industry Rotation &amp; 2nd-Order Beneficiaries</span>
+                        <span class="tr-subtitle">45/30/15/10 Heat · Louvain Tape · Hybrid RRF</span>
                     </div>
-                    <div class="tr-meta" id="tr-meta-line">Loading live breadth &amp; scanner triggers…</div>
+                    <div class="tr-meta" id="tr-meta-line">Loading live breadth &amp; catalyst signals…</div>
                 </div>
                 <div class="tr-header-actions">
-                    <div class="tr-tab-group" role="tablist" aria-label="Theme Radar Views">
-                        <button type="button" class="tr-tab-btn active" data-tr-tab="subthemes" id="tr-tab-subthemes">Sub-Theme Radar</button>
-                        <button type="button" class="tr-tab-btn" data-tr-tab="rrg" id="tr-tab-rrg">RRG &amp; Flips</button>
-                        <button type="button" class="tr-tab-btn" data-tr-tab="clusters" id="tr-tab-clusters">Tape Clusters</button>
-                        <button type="button" class="tr-tab-btn" data-tr-tab="spikes" id="tr-tab-spikes">Phrase Spikes</button>
-                        <button type="button" class="tr-tab-btn" data-tr-tab="finder" id="tr-tab-finder">2nd-Order &amp; Product Finder</button>
+                    <div class="tr-tab-group" role="tablist" aria-label="Theme Radar Workflows">
+                        <button type="button" class="tr-tab-btn active" data-tr-tab="morning" id="tr-tab-morning">Morning Radar</button>
+                        <button type="button" class="tr-tab-btn" data-tr-tab="lab" id="tr-tab-lab">Rotation &amp; Tape Lab</button>
+                        <button type="button" class="tr-tab-btn" data-tr-tab="hunt" id="tr-tab-hunt">Value-Chain &amp; Narrative Hunt</button>
+                    </div>
+                    <!-- Topbar Warmup Popover Pill -->
+                    <div class="tr-warmup-pop-wrap">
+                        <button type="button" class="tr-warmup-pill" id="tr-warmup-pill" aria-expanded="false" aria-controls="tr-warmup-popover" title="Profile indexing status &amp; warmup controls">
+                            <span class="tr-warmup-dot" id="tr-warmup-dot"></span>
+                            <span id="tr-warmup-pill-txt">Profiles: — ▾</span>
+                        </button>
+                        <div class="tr-warmup-popover" id="tr-warmup-popover" style="display: none;">
+                            <div class="tr-wp-hdr">
+                                <span>Company Theme Profiles</span>
+                                <span class="tr-muted">Postgres + RRF</span>
+                            </div>
+                            <div class="tr-wp-sub" id="tr-warmup-status">Auto-warms Mon–Fri 17:15 IST · persisted in DB</div>
+                            <div class="tr-wp-track"><div class="tr-wp-fill" id="tr-warmup-bar-fill" style="width: 100%;"></div></div>
+                            <div class="tr-wp-controls">
+                                <select id="tr-warmup-limit" class="tr-select tr-warmup-select" aria-label="Profile warmup target universe size">
+                                    <option value="150">Top 150</option>
+                                    <option value="500">Top 500</option>
+                                    <option value="800" selected>Liquid 800</option>
+                                    <option value="1000">Liquid 1000</option>
+                                </select>
+                                <button type="button" class="tr-wp-btn" id="tr-warm-profiles-btn">Start Warmup</button>
+                                <button type="button" class="tr-wp-btn is-secondary" id="tr-enrich-missing-btn" title="Enrich missing profiles for active search">Enrich Missing</button>
+                            </div>
+                        </div>
                     </div>
                     <button type="button" class="tr-conf-btn" id="tr-conf-btn" title="View stocks appearing in 2+ Theme Radar engines">
                         <i data-lucide="layers" style="width: 13px; height: 13px;"></i>
@@ -4696,38 +4719,12 @@
                         <span>Alerts</span>
                         <span class="tr-alerts-badge" id="tr-alerts-badge" style="display: none;">0</span>
                     </button>
-                    <button type="button" class="tr-refresh-btn" id="tr-refresh-btn" title="Recompute Theme Radar">
+                    <button type="button" class="tr-refresh-btn" id="tr-refresh-btn" title="Recompute active Theme Radar tab">
                         <i data-lucide="refresh-cw" style="width: 13px; height: 13px;"></i>
                         <span>Refresh</span>
                     </button>
                 </div>
             </div>
-
-            <!-- Compact Inline KPI Ribbon (Clickable Drill-Downs) -->
-            <div class="tr-kpi-strip tr-kpi-ribbon" id="tr-kpi-strip">
-                <button type="button" class="tr-kpi-card tr-kpi-btn" data-tr-kpi="hot" id="tr-kpi-card-hot" title="Show highest-heat themes (≥60)">
-                    <span class="tr-kpi-lbl">Hot ≥60</span>
-                    <strong class="tr-kpi-val" id="tr-kpi-hot">—</strong>
-                </button>
-                <button type="button" class="tr-kpi-card tr-kpi-btn" data-tr-kpi="emerging" id="tr-kpi-card-emerging" title="Filter Sub-Theme Radar to Emerging setups">
-                    <span class="tr-kpi-lbl">Emerging</span>
-                    <strong class="tr-kpi-val is-emerging" id="tr-kpi-emerging">—</strong>
-                </button>
-                <button type="button" class="tr-kpi-card tr-kpi-btn" data-tr-kpi="triggers" id="tr-kpi-card-triggers" title="Inspect all triggered EP, MYB &amp; Bull Snort leaders">
-                    <span class="tr-kpi-lbl">Triggers</span>
-                    <strong class="tr-kpi-val" id="tr-kpi-triggers">—</strong>
-                </button>
-                <button type="button" class="tr-kpi-card tr-kpi-btn" data-tr-kpi="thrusts" id="tr-kpi-card-thrusts" title="Show sub-themes with a >50 DMA Breadth Thrust (<30% → ≥65%) or fast surge">
-                    <span class="tr-kpi-lbl">Thrusts</span>
-                    <strong class="tr-kpi-val is-thrust" id="tr-kpi-thrusts">—</strong>
-                </button>
-                <button type="button" class="tr-kpi-card tr-kpi-btn" data-tr-kpi="profiles" id="tr-kpi-card-profiles" title="Inspect indexed dossiers, concall audits &amp; EP briefs">
-                    <span class="tr-kpi-lbl">Profiles</span>
-                    <strong class="tr-kpi-val" id="tr-kpi-profiles">—</strong>
-                </button>
-                <span class="tr-scan-hint tr-kpi-bench" id="tr-scan-bench-pill">NSE EqWt: —</span>
-            </div>
-            <div class="tr-kpi-drawer" id="tr-kpi-drawer" style="display: none;"></div>
 
             <!-- Theme Alerts Drawer -->
             <div class="tr-alerts-drawer" id="tr-alerts-drawer" style="display: none;">
@@ -4791,69 +4788,69 @@
                             </tr>
                         </thead>
                         <tbody id="tr-conf-tbody">
-                            <tr><td colspan="7" class="tr-empty-cell">Scanning confluence across RRG, Tape Clusters, Phrase Spikes, Base Tightness &amp; Triggers…</td></tr>
+                            <tr><td colspan="7" class="tr-empty-cell">Scanning confluence…</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Tab 1: Sub-Theme Radar -->
-            <div class="tr-pane active" id="tr-pane-subthemes">
-                <!-- Headline Story Cards -->
-                <div class="tr-story-strip" id="tr-story-strip" aria-label="Theme Radar Headline Highlights">
-                    <button type="button" class="tr-story-card" data-story-key="strongestRs">
-                        <span class="tr-story-lbl">Strongest RS</span>
-                        <strong class="tr-story-val" id="tr-story-rs-name">—</strong>
-                        <span class="tr-story-sub" id="tr-story-rs-sub">Loading…</span>
+            <!-- ══ TAB 1: MORNING RADAR (Default 5-Minute Pre-Market Triage) ══ -->
+            <div class="tr-pane active" id="tr-pane-morning">
+                <!-- 3-Card Clickable Action Strip -->
+                <div class="tr-action-strip" id="tr-action-strip" aria-label="Daily Triage Signals">
+                    <button type="button" class="tr-as-card is-flip" id="tr-as-card-flips" title="Filter Morning Radar to Early Flips &amp; Breadth Thrusts">
+                        <div class="tr-as-left">
+                            <span class="tr-as-lbl">Early Flips &amp; Breadth Thrusts</span>
+                            <span class="tr-as-sub" id="tr-as-flips-sub">Loading signals…</span>
+                        </div>
+                        <strong class="tr-as-cnt" id="tr-as-flips-cnt">—</strong>
                     </button>
-                    <button type="button" class="tr-story-card" data-story-key="bestHorizon">
-                        <span class="tr-story-lbl" id="tr-story-best-lbl">Best 1M</span>
-                        <strong class="tr-story-val" id="tr-story-best-name">—</strong>
-                        <span class="tr-story-sub" id="tr-story-best-sub">Loading…</span>
+                    <button type="button" class="tr-as-card is-cluster" id="tr-as-card-clusters" title="Jump to Rotation &amp; Tape Lab and highlight top Verified Hidden Cluster">
+                        <div class="tr-as-left">
+                            <span class="tr-as-lbl">Verified Hidden Clusters</span>
+                            <span class="tr-as-sub" id="tr-as-clusters-sub">Open Lab to compute</span>
+                        </div>
+                        <strong class="tr-as-cnt" id="tr-as-clusters-cnt">—</strong>
                     </button>
-                    <button type="button" class="tr-story-card" data-story-key="rsRising">
-                        <span class="tr-story-lbl">RS rising most this week</span>
-                        <strong class="tr-story-val" id="tr-story-rise-name">—</strong>
-                        <span class="tr-story-sub" id="tr-story-rise-sub">Loading…</span>
-                    </button>
-                    <button type="button" class="tr-story-card is-stage-card" data-story-key="stage2Count">
-                        <span class="tr-story-lbl">Themes in stage 2</span>
-                        <strong class="tr-story-val" id="tr-story-s2-val">—</strong>
-                        <span class="tr-story-sub" id="tr-story-s2-sub">Loading…</span>
+                    <button type="button" class="tr-as-card is-spike" id="tr-as-card-spikes" title="Jump to Phrase Spike Explorer">
+                        <div class="tr-as-left">
+                            <span class="tr-as-lbl">Confirmed Phrase Spikes</span>
+                            <span class="tr-as-sub" id="tr-as-spikes-sub">Open Hunt to scan</span>
+                        </div>
+                        <strong class="tr-as-cnt" id="tr-as-spikes-cnt">—</strong>
                     </button>
                 </div>
 
-                <!-- Merged Compact Control Bar: Horizon + Sort + Group + Breadth + Search + Filters Popover -->
-                <div class="tr-scan-bar" id="tr-scan-bar">
-                    <div class="tr-seg-group" id="tr-horizon-pills" role="group" aria-label="Return Horizon">
-                        <button type="button" class="tr-seg-btn" data-horizon="1d">1D</button>
-                        <button type="button" class="tr-seg-btn" data-horizon="1w">1W</button>
-                        <button type="button" class="tr-seg-btn active" data-horizon="1m">1M</button>
-                        <button type="button" class="tr-seg-btn" data-horizon="3m">3M</button>
-                        <button type="button" class="tr-seg-btn" data-horizon="6m">6M</button>
+                <!-- Compact Unified Toolbar -->
+                <div class="tr-morning-toolbar">
+                    <input type="search" id="tr-filter-search" class="tr-input tr-search-compact" placeholder="Filter theme, sector or leader…" />
+                    <div class="tr-lifecycle-pills" id="tr-lifecycle-pills">
+                        <button type="button" class="tr-life-btn active" data-life="all">All</button>
+                        <button type="button" class="tr-life-btn tr-life-pin" data-life="Pinned">★ Pinned</button>
+                        <button type="button" class="tr-life-btn" data-life="Emerging">Emerging</button>
+                        <button type="button" class="tr-life-btn" data-life="Accelerating">Accelerating</button>
+                        <button type="button" class="tr-life-btn" data-life="Crowded">Crowded</button>
+                        <button type="button" class="tr-life-btn" data-life="Cooling">Cooling</button>
+                        <button type="button" class="tr-life-btn tr-life-thrust" data-life="Thrusts">Thrust/Flip</button>
+                        <button type="button" class="tr-life-btn tr-life-sym" data-life="Fresh">Fresh</button>
+                        <button type="button" class="tr-life-btn tr-life-exit" data-life="ExitFlags">Exit Flags</button>
                     </div>
-                    <div class="tr-seg-group" id="tr-quicksort-pills" role="group" aria-label="Quick Sort">
-                        <button type="button" class="tr-seg-btn active" data-qsort="heat">Heat</button>
-                        <button type="button" class="tr-seg-btn" data-qsort="return">Return</button>
-                        <button type="button" class="tr-seg-btn" data-qsort="rs">RS</button>
-                    </div>
-                    <div class="tr-seg-group" id="tr-group-pills" role="group" aria-label="Table Grouping">
-                        <button type="button" class="tr-seg-btn active" data-group="all">All</button>
-                        <button type="button" class="tr-seg-btn" data-group="group">Group</button>
-                    </div>
-                    <div class="tr-seg-group" id="tr-breadth-pills" role="group" aria-label="Breadth Metric">
-                        <button type="button" class="tr-seg-btn" data-bmode="20">&gt;21E</button>
-                        <button type="button" class="tr-seg-btn active" data-bmode="50">&gt;50D</button>
-                    </div>
-                    <input type="search" id="tr-filter-search" class="tr-input tr-search-compact" placeholder="Filter theme or sector…" />
+                    <label class="tr-clean-toggle" title="Only show themes with 2+ converging signals">
+                        <input type="checkbox" id="tr-filter-conf-only" />
+                        <span>Confluence</span>
+                    </label>
+                    <label class="tr-clean-toggle" title="Hide high-trap themes (≥30% ASM/GSM/T2T)">
+                        <input type="checkbox" id="tr-filter-clean-only" />
+                        <span>Clean</span>
+                    </label>
                     <div class="tr-adv-filters-wrap">
-                        <button type="button" class="tr-adv-filters-btn" id="tr-adv-filters-btn" aria-expanded="false" aria-controls="tr-adv-filters-pop" title="Market Cap, Group Size &amp; Trigger Window">
+                        <button type="button" class="tr-adv-filters-btn" id="tr-adv-filters-btn" aria-expanded="false" aria-controls="tr-adv-filters-pop">
                             <span>Filters ▾</span>
                         </button>
                         <div class="tr-adv-filters-pop" id="tr-adv-filters-pop" style="display: none;">
                             <label class="tr-adv-field">
                                 <span>Market Cap Tier</span>
-                                <select id="tr-filter-cap" class="tr-select" aria-label="Market Cap Tier">
+                                <select id="tr-filter-cap" class="tr-select">
                                     <option value="all">All Caps</option>
                                     <option value="large">Large (&gt;₹20k Cr)</option>
                                     <option value="mid">Mid (₹5k–20k Cr)</option>
@@ -4862,7 +4859,7 @@
                             </label>
                             <label class="tr-adv-field">
                                 <span>Min Group Size</span>
-                                <select id="tr-filter-size" class="tr-select" aria-label="Minimum Group Size">
+                                <select id="tr-filter-size" class="tr-select">
                                     <option value="3">≥ 3 stocks</option>
                                     <option value="5">≥ 5 stocks</option>
                                     <option value="8">≥ 8 stocks</option>
@@ -4870,7 +4867,7 @@
                             </label>
                             <label class="tr-adv-field">
                                 <span>Trigger Window</span>
-                                <select id="tr-filter-days" class="tr-select" aria-label="Trigger Window">
+                                <select id="tr-filter-days" class="tr-select">
                                     <option value="10">Triggers: 10d</option>
                                     <option value="20">Triggers: 20d</option>
                                     <option value="30" selected>Triggers: 30d</option>
@@ -4879,55 +4876,29 @@
                             </label>
                         </div>
                     </div>
-                    <label class="tr-clean-toggle" title="Hide high-trap themes (≥30% ASM/GSM/T2T) and dim restricted stocks in drilldowns">
-                        <input type="checkbox" id="tr-filter-clean-only" />
-                        <span>Clean</span>
-                    </label>
+                    <span class="tr-showing-count" id="tr-showing-count">—</span>
+                    <button type="button" class="tr-util-btn is-reset" id="tr-reset-filters-btn" style="display:none;">Reset</button>
+                    <button type="button" class="tr-util-btn" id="tr-export-csv-btn">CSV</button>
                 </div>
 
-                <div class="tr-filter-bar tr-pills-strip">
-                    <div class="tr-lifecycle-pills" id="tr-lifecycle-pills">
-                        <button type="button" class="tr-life-btn active" data-life="all">All</button>
-                        <button type="button" class="tr-life-btn tr-life-pin" data-life="Pinned" title="Your starred/pinned focus themes">★ Pinned</button>
-                        <button type="button" class="tr-life-btn" data-life="Emerging">Emerging</button>
-                        <button type="button" class="tr-life-btn" data-life="Accelerating">Accelerating</button>
-                        <button type="button" class="tr-life-btn" data-life="Crowded">Crowded</button>
-                        <button type="button" class="tr-life-btn" data-life="Cooling">Cooling</button>
-                        <button type="button" class="tr-life-btn tr-life-thrust" data-life="Thrusts" title=">50 DMA flipped <30% → ≥65% or surged +25pp+">Thrusts</button>
-                        <button type="button" class="tr-life-btn" data-life="Rising7D" title="Heat jumped +10 or more over 7D">Δ7D +10</button>
-                        <button type="button" class="tr-life-btn tr-life-sym" data-life="Sympathy" title="Active themes with unextended #2/#3 Stage 1→2/2A sympathy setups">Sympathy</button>
-                        <button type="button" class="tr-life-btn tr-life-exit" data-life="ExitFlags" title="Crowded, stretched, heavy-vol selling, heat rolling over, or high ASM/T2T risk">Exit Flags</button>
-                    </div>
-                    <div class="tr-strip-utils">
-                        <span class="tr-showing-count" id="tr-showing-count">—</span>
-                        <button type="button" class="tr-util-btn is-reset" id="tr-reset-filters-btn" style="display:none;" title="Clear search, lifecycle, Clean toggle, and popover filters">Reset</button>
-                        <button type="button" class="tr-util-btn" id="tr-export-csv-btn" title="Export currently visible sub-themes to CSV">CSV</button>
-                        <span class="tr-kbd-hint" title="Keyboard shortcuts: j/k or ↑/↓ step themes · / focus search · r refresh · b brief · Esc clear">j/k · /</span>
-                    </div>
-                </div>
-
+                <!-- 7-Column Unified Table + Persistent Right Execution Drawer -->
                 <div class="tr-grid-split">
                     <div class="tr-table-card">
                         <div class="tr-table-scroll">
-                            <table class="tr-table tr-table-scan" id="tr-themes-table">
+                            <table class="tr-table tr-table-morning" id="tr-themes-table">
                                 <thead>
                                     <tr>
                                         <th data-sort="name">Theme</th>
-                                        <th data-sort="heatScore" class="num active-sort">Heat</th>
-                                        <th data-sort="heatDelta7d" class="num" title="7D Heat change &amp; 20-session trend">Δ7D</th>
-                                        <th data-sort="rsPctRank" class="num" title="Cross-sectional Relative Strength percentile (0–99)">RS</th>
-                                        <th data-sort="rsDelta1w" class="num" title="1-week RS percentile rank shift">Δ1W</th>
-                                        <th title="Dominant Weinstein Stage &amp; constituent stage mix">Stage</th>
-                                        <th data-sort="horizonRet" class="num" id="tr-th-ret-lbl">1M</th>
-                                        <th class="tr-th-divbar" title="Diverging return bar for selected horizon (right = positive, left = negative)"></th>
-                                        <th data-sort="activeBreadth" class="num" id="tr-th-breadth-lbl">&gt;50D</th>
-                                        <th class="num" title="Live (or Clean when Clean Only) members / Total industry stocks">Live</th>
-                                        <th data-sort="sectorRet" class="num" id="tr-th-sec-lbl" title="Parent sector benchmark return &amp; sub-theme alpha (α) for selected horizon">Sec</th>
-                                        <th data-sort="triggeredStockCount" class="num" title="EP · MYB · Bull Snort triggers &amp; Sympathy count">Trig</th>
+                                        <th data-sort="heatScore" class="num active-sort">Heat (0–100)</th>
+                                        <th data-sort="heatDelta7d" class="num tr-col-delta7d" title="Auto-hidden when fewer than 7 snapshot days exist">Δ7D</th>
+                                        <th data-sort="lifecycle">Stage</th>
+                                        <th data-sort="entryWindow">Entry Window</th>
+                                        <th>Signals</th>
+                                        <th data-sort="coiled" class="num" title="Surging Leaders / 3-Gate Coiled Laggards">Leaders / Coiled</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tr-themes-tbody">
-                                    <tr><td colspan="12" class="tr-empty-cell">Loading sub-theme rankings…</td></tr>
+                                    <tr><td colspan="7" class="tr-empty-cell">Loading Morning Radar…</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -4935,247 +4906,235 @@
 
                     <div class="tr-drill-rail">
                         <div class="tr-drill-card" id="tr-drill-card">
-                            <div class="tr-drill-empty">Select a sub-theme row to inspect its constituents, trigger badges, and on-demand AI theme naming.</div>
+                            <div class="tr-drill-empty">Select a theme row to inspect 4-pillar Heat (45/30/15/10), RRG position, surging leaders, and 3-gate coiled laggards with Pivot &amp; 2.2×ATR Stop.</div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Tab 2: Sub-Theme RRG & Breadth-Flip Tracker -->
-            <div class="tr-pane" id="tr-pane-rrg">
-                <div class="tr-filter-bar">
-                    <input type="search" id="tr-rrg-search" class="tr-input" placeholder="Filter industry or parent sector…" />
-                    <select id="tr-rrg-bench" class="tr-select" aria-label="RRG Benchmark">
-                        <option value="market" selected>vs Market Equal-Weight</option>
-                        <option value="parent_sector">vs Parent Sector</option>
-                    </select>
-                    <select id="tr-rrg-weeks" class="tr-select" aria-label="Tail Length">
-                        <option value="6">Tail: 6 Weeks</option>
-                        <option value="8" selected>Tail: 8 Weeks</option>
-                        <option value="12">Tail: 12 Weeks</option>
-                    </select>
-                    <select id="tr-rrg-lookback" class="tr-select" aria-label="Breadth Flip Window">
-                        <option value="15">Flip: 15d</option>
-                        <option value="20" selected>Flip: 20d</option>
-                        <option value="30">Flip: 30d</option>
-                    </select>
-                    <div class="tr-lifecycle-pills" id="tr-rrg-pills">
-                        <button type="button" class="tr-life-btn active" data-rrg-filter="all">All</button>
-                        <button type="button" class="tr-life-btn" data-rrg-filter="Early Flip">Early Flips</button>
-                        <button type="button" class="tr-life-btn" data-rrg-filter="Improving">Improving</button>
-                        <button type="button" class="tr-life-btn" data-rrg-filter="Leading">Leading</button>
-                        <button type="button" class="tr-life-btn" data-rrg-filter="fresh">Fresh Cross</button>
-                    </div>
-                    <button type="button" class="tr-refresh-btn" id="tr-rrg-refresh-btn">Recompute</button>
-                    <span class="tr-cl-meta" id="tr-rrg-meta">Ready to plot granular JdK rotation tails &amp; 50DMA breadth flips from DailyBar.</span>
-                </div>
-
-                <div class="tr-rrg-grid">
-                    <div class="tr-rrg-chart-card">
-                        <div class="tr-rrg-chart-hdr">
-                            <div>
-                                <div class="tr-rrg-chart-title">Sub-Theme Rotation Map (Weekly JdK Tails)</div>
-                                <div class="tr-rrg-chart-sub" id="tr-rrg-chart-sub">Click any dot or row to inspect its breadth flip &amp; constituents. Showing top 28 active industries for clarity.</div>
-                            </div>
-                            <div class="tr-rrg-legend">
-                                <span class="tr-lg-dot is-imp">Improving</span>
-                                <span class="tr-lg-dot is-lead">Leading</span>
-                                <span class="tr-lg-dot is-weak">Weakening</span>
-                                <span class="tr-lg-dot is-lag">Lagging</span>
-                            </div>
+            <!-- ══ TAB 2: ROTATION & TAPE LAB (Linked SVG RRG + Louvain Clusters) ══ -->
+            <div class="tr-pane" id="tr-pane-lab">
+                <div class="tr-lab-split">
+                    <!-- Left Pane: Interactive SVG RRG Plotter -->
+                    <div class="tr-lab-pane" id="tr-lab-rrg-pane">
+                        <div class="tr-lab-toolbar">
+                            <input type="search" id="tr-rrg-search" class="tr-input" placeholder="Filter industry or sector…" />
+                            <select id="tr-rrg-bench" class="tr-select" aria-label="RRG Benchmark">
+                                <option value="market" selected>vs Market EqWt</option>
+                                <option value="parent_sector">vs Parent Sector</option>
+                            </select>
+                            <select id="tr-rrg-weeks" class="tr-select" aria-label="Tail Length">
+                                <option value="6">6w tail</option>
+                                <option value="8" selected>8w tail</option>
+                                <option value="12">12w tail</option>
+                            </select>
+                            <select id="tr-rrg-lookback" class="tr-select" aria-label="Breadth Flip Window">
+                                <option value="15">15d flip</option>
+                                <option value="20" selected>20d flip</option>
+                                <option value="30">30d flip</option>
+                            </select>
+                            <button type="button" class="tr-refresh-btn" id="tr-rrg-refresh-btn">Recompute</button>
                         </div>
-                        <div class="tr-rrg-svg-wrap" id="tr-rrg-svg-wrap">
-                            <div class="tr-empty-box">Open this tab to compute granular industry RRG tails &amp; 20D/50D breadth flips.</div>
+                        <div class="tr-lifecycle-pills" id="tr-rrg-pills">
+                            <button type="button" class="tr-life-btn active" data-rrg-filter="all">All</button>
+                            <button type="button" class="tr-life-btn" data-rrg-filter="Early Flip">Early Flips</button>
+                            <button type="button" class="tr-life-btn" data-rrg-filter="Improving">Improving</button>
+                            <button type="button" class="tr-life-btn" data-rrg-filter="Leading">Leading</button>
+                            <button type="button" class="tr-life-btn" data-rrg-filter="fresh">Fresh Cross</button>
+                            <span class="tr-cl-meta" id="tr-rrg-meta">√ADTV weighted · 15% cap</span>
                         </div>
-                    </div>
-
-                    <div class="tr-rrg-side">
-                        <div class="tr-table-card">
-                            <div class="tr-table-scroll tr-rrg-table-scroll">
-                                <table class="tr-table tr-table-compact" id="tr-rrg-table">
-                                    <thead>
-                                        <tr>
-                                            <th data-rrg-sort="name">Industry</th>
-                                            <th>Quad / Flip</th>
-                                            <th data-rrg-sort="breadth50Now" class="num">&gt;50D Now</th>
-                                            <th data-rrg-sort="breadth50Delta" class="num">Δ50D</th>
-                                            <th data-rrg-sort="flipSpreadVsParent" class="num">vs Sec</th>
-                                            <th data-rrg-sort="rsRatio" class="num">RS</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="tr-rrg-tbody">
-                                        <tr><td colspan="6" class="tr-empty-cell">Open this tab to load sub-theme rotation &amp; breadth flips.</td></tr>
-                                    </tbody>
-                                </table>
+                        <div class="tr-rrg-chart-card">
+                            <div class="tr-rrg-chart-hdr">
+                                <div>
+                                    <div class="tr-rrg-chart-title">Sub-Theme Rotation Map (Weekly JdK Tails)</div>
+                                    <div class="tr-rrg-chart-sub" id="tr-rrg-chart-sub">Click a dot or select a Tape Cluster to cross-highlight.</div>
+                                </div>
+                                <div class="tr-rrg-legend">
+                                    <span class="tr-lg-dot is-imp">Improving</span>
+                                    <span class="tr-lg-dot is-lead">Leading</span>
+                                    <span class="tr-lg-dot is-weak">Weakening</span>
+                                    <span class="tr-lg-dot is-lag">Lagging</span>
+                                </div>
+                            </div>
+                            <div class="tr-rrg-svg-wrap" id="tr-rrg-svg-wrap">
+                                <div class="tr-empty-box">Loading granular RRG tails…</div>
                             </div>
                         </div>
                         <div class="tr-drill-card tr-rrg-detail-card" id="tr-rrg-detail">
-                            <div class="tr-drill-empty">Select a sub-theme dot or row to see its exact 50DMA flip vs parent sector and breakout leaders.</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab 3: Tape Clusters (Price-First Correlation Clustering) -->
-            <div class="tr-pane" id="tr-pane-clusters">
-                <div class="tr-filter-bar">
-                    <select id="tr-cl-window" class="tr-select" aria-label="Correlation Window">
-                        <option value="blend" selected>Window: Blend (20D+60D)</option>
-                        <option value="20d">Window: 20D (Fast Swing)</option>
-                        <option value="60d">Window: 60D (Institutional)</option>
-                    </select>
-                    <select id="tr-cl-pool" class="tr-select" aria-label="Leader Pool Size">
-                        <option value="80">Top 80 Leaders</option>
-                        <option value="120" selected>Top 120 Leaders</option>
-                        <option value="150">Top 150 Leaders</option>
-                    </select>
-                    <select id="tr-cl-threshold" class="tr-select" aria-label="Minimum Correlation">
-                        <option value="0.38">Min Corr ≥ 0.38</option>
-                        <option value="0.44">Min Corr ≥ 0.44</option>
-                        <option value="0.46" selected>Min Corr ≥ 0.46</option>
-                        <option value="0.52">Min Corr ≥ 0.52</option>
-                        <option value="0.60">Min Corr ≥ 0.60</option>
-                    </select>
-                    <label class="tr-check-pill">
-                        <input type="checkbox" id="tr-cl-cross-only" />
-                        <span>Cross-Sector Only</span>
-                    </label>
-                    <button type="button" class="tr-refresh-btn" id="tr-cl-recompute-btn">Recompute Matrix</button>
-                    <span class="tr-cl-meta" id="tr-cl-meta">Ready to cluster top momentum leaders from DailyBar returns.</span>
-                </div>
-
-                <div class="tr-grid-split">
-                    <div class="tr-cl-list-wrap" id="tr-cl-list">
-                        <div class="tr-empty-box">Open this tab to compute the 20D/60D return correlation matrix across active EP, MYB, Bull Snort, Strong Start &amp; RS leaders.</div>
-                    </div>
-                    <div class="tr-drill-card" id="tr-cl-detail">
-                        <div class="tr-drill-empty">Select a cluster to view strongest co-moving pairs, member profiles, and decode the shared theme with AI.</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab 4: Phrase Spikes (Narrative Velocity vs Price Cross-Check) -->
-            <div class="tr-pane" id="tr-pane-spikes">
-                <div class="tr-filter-bar">
-                    <input type="search" id="tr-sp-search" class="tr-input" placeholder="Filter catalyst phrase or stock…" />
-                    <select id="tr-sp-days" class="tr-select" aria-label="Phrase Spike Window">
-                        <option value="30" selected>Recent 30d vs Prior 6m</option>
-                        <option value="60">Recent 60d vs Prior 6m</option>
-                    </select>
-                    <select id="tr-sp-category" class="tr-select" aria-label="Phrase Category">
-                        <option value="all">All Categories</option>
-                    </select>
-                    <div class="tr-lifecycle-pills" id="tr-sp-verdict-pills">
-                        <button type="button" class="tr-life-btn active" data-sp-verdict="all">All</button>
-                        <button type="button" class="tr-life-btn" data-sp-verdict="Confirmed Theme">Confirmed</button>
-                        <button type="button" class="tr-life-btn" data-sp-verdict="Early Watch">Early Watch</button>
-                        <button type="button" class="tr-life-btn" data-sp-verdict="Hype / Fade">Hype / Fade</button>
-                    </div>
-                    <button type="button" class="tr-refresh-btn" id="tr-sp-refresh-btn">Rescan</button>
-                    <span class="tr-cl-meta" id="tr-sp-meta">Ready to scan filings, Newsdesk, concall audits &amp; EP briefs.</span>
-                </div>
-
-                <div class="tr-grid-split">
-                    <div class="tr-table-card">
-                        <div class="tr-table-scroll">
-                            <table class="tr-table" id="tr-sp-table">
-                                <thead>
-                                    <tr>
-                                        <th data-sp-sort="label">Catalyst Phrase</th>
-                                        <th>Signal</th>
-                                        <th data-sp-sort="velocityScore" class="num active-sort">Vel.</th>
-                                        <th data-sp-sort="spikeRatio" class="num">Spike ×</th>
-                                        <th data-sp-sort="totalRecentCos" class="num">Cos (F·N·A)</th>
-                                        <th data-sp-sort="avgRet1m" class="num">1M Avg</th>
-                                        <th data-sp-sort="pctAbove50Dma" class="num">&gt;50D</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tr-sp-tbody">
-                                    <tr><td colspan="7" class="tr-empty-cell">Open this tab to detect spiking catalyst phrases across filings, news &amp; audits.</td></tr>
-                                </tbody>
-                            </table>
+                            <div class="tr-drill-empty">Click an RRG dot to inspect breadth flip metrics and highlight overlapping clusters.</div>
                         </div>
                     </div>
 
-                    <div class="tr-drill-card" id="tr-sp-detail">
-                        <div class="tr-drill-empty">Select a phrase row to inspect source-by-source evidence, mentioning stocks, and run an AI signal-vs-hype check.</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab 5: 2nd-Order & Product Finder -->
-            <div class="tr-pane" id="tr-pane-finder">
-                <div class="tr-finder-controls">
-                    <div class="tr-search-panel">
-                        <label class="tr-panel-label" for="tr-product-query">Search Product, Material, or End-Market</label>
-                        <div class="tr-inline-form">
-                            <input type="search" id="tr-product-query" class="tr-input tr-input-grow" placeholder="e.g. transformer, cable -tv, solar, data center…" />
-                            <button type="button" class="tr-primary-btn" id="tr-product-search-btn">Search</button>
-                            <button type="button" class="tr-ai-btn is-subtle" id="tr-expand-query-btn" title="Expand query with AI synonyms, upstream materials, components &amp; end-markets (14d cache)">
-                                <i data-lucide="sparkles" style="width: 12px; height: 12px;"></i>
-                                <span>Expand</span>
-                            </button>
-                            <button type="button" class="tr-save-theme-btn" id="tr-save-theme-btn" title="Save current query &amp; exclusions as a reusable theme chip">+ Save Theme</button>
-                        </div>
-                        <div class="tr-filter-row">
-                            <input type="text" id="tr-product-exclude" class="tr-input tr-exclude-input" placeholder="Exclude keywords (e.g. tv, broadband, optical)…" aria-label="Exclude keywords" />
-                            <label class="tr-smart-toggle" title="Auto-exclude mismatched industries (e.g. Cable/Satellite TV on Power T&amp;D queries) and single routine results/ESOP filing hits">
-                                <input type="checkbox" id="tr-smart-filter-toggle" checked />
-                                <span>Smart noise filter</span>
-                            </label>
-                        </div>
-                        <div class="tr-expand-panel" id="tr-expand-panel" style="display: none;"></div>
-                        <div class="tr-save-inline" id="tr-save-theme-inline" style="display: none;">
-                            <input type="text" id="tr-save-theme-name" class="tr-input tr-input-grow" placeholder="Custom chip label (e.g. Power T&amp;D Ex-Media)" maxlength="48" />
-                            <button type="button" class="tr-primary-btn" id="tr-save-theme-confirm">Save Chip</button>
-                            <button type="button" class="tr-mini-btn" id="tr-save-theme-cancel">Cancel</button>
-                        </div>
-                        <div class="tr-quick-chips" id="tr-quick-chips">
-                            <button type="button" class="tr-chip" data-q="transformer">Transformer</button>
-                            <button type="button" class="tr-chip" data-q="data center">Data Center</button>
-                            <button type="button" class="tr-chip" data-q="hvdc, cable, switchgear, substation, transformer">Power T&amp;D</button>
-                            <button type="button" class="tr-chip" data-q="chemical, specialty">Specialty Chem</button>
-                            <button type="button" class="tr-chip" data-q="solar, bess, battery">Solar / BESS</button>
-                            <button type="button" class="tr-chip" data-q="defense, aerospace">Defense</button>
-                            <button type="button" class="tr-chip" data-q="cdmo, api, pharma">CDMO / API</button>
-                            <button type="button" class="tr-chip" data-q="railway, locomotive">Railway</button>
-                        </div>
-                        <div class="tr-custom-chips-wrap" id="tr-custom-chips-wrap" style="display: none;">
-                            <span class="tr-custom-chips-lbl">Saved:</span>
-                            <div class="tr-quick-chips" id="tr-custom-chips"></div>
-                        </div>
-                    </div>
-
-                    <div class="tr-leader-panel">
-                        <label class="tr-panel-label" for="tr-leader-input">Or Map a Surging Leader’s Supply Chain (AI · 7d Cache)</label>
-                        <div class="tr-inline-form">
-                            <input type="text" id="tr-leader-input" list="tr-leader-datalist" class="tr-input tr-input-grow" placeholder="Enter leader ticker (e.g. BBL, ABB, SIEMENS)…" />
-                            <datalist id="tr-leader-datalist"></datalist>
-                            <button type="button" class="tr-ai-btn" id="tr-supply-chain-btn">
-                                <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i>
-                                <span>Map 2nd-Order</span>
-                            </button>
-                        </div>
-                        <div class="tr-leader-note" id="tr-finder-coverage">Searches dossiers, filings, news, market events, EP briefs &amp; grounded web profiles.</div>
-                        <div class="tr-warmup-bar" id="tr-warmup-bar">
-                            <select id="tr-warmup-limit" class="tr-select tr-warmup-select" aria-label="Profile warmup target universe size" title="Target active NSE stocks to keep product-profiled">
-                                <option value="150">Top 150</option>
-                                <option value="500">Top 500</option>
-                                <option value="800" selected>Liquid 800</option>
-                                <option value="1000">Liquid 1000</option>
+                    <!-- Right Pane: Louvain Tape Cluster Explorer -->
+                    <div class="tr-lab-pane" id="tr-lab-clusters-pane">
+                        <div class="tr-lab-toolbar">
+                            <select id="tr-cl-window" class="tr-select" aria-label="Correlation Window">
+                                <option value="blend" selected>Blend (LW60+EWM20)</option>
+                                <option value="20d">20D Fast</option>
+                                <option value="60d">60D Inst.</option>
                             </select>
-                            <button type="button" class="tr-warmup-btn" id="tr-warm-profiles-btn" title="Fetch &amp; cache product/segment profiles for active liquid NSE stocks (EP, Bull Snort, Strong Start, MYB, RS, Liquid ≥₹500Cr)">
-                                <span>Warm Liquid 800</span>
-                            </button>
-                            <span class="tr-warmup-status" id="tr-warmup-status">Auto-warms Mon–Fri 17:15 IST · persisted in DB</span>
+                            <select id="tr-cl-pool" class="tr-select" aria-label="Universe Pool">
+                                <option value="325">Pool 325</option>
+                                <option value="450" selected>Pool 450</option>
+                                <option value="500">Pool 500</option>
+                            </select>
+                            <select id="tr-cl-threshold" class="tr-select" aria-label="Edge Threshold">
+                                <option value="0.24">r ≥ 0.24</option>
+                                <option value="0.28" selected>r ≥ 0.28</option>
+                                <option value="0.34">r ≥ 0.34</option>
+                                <option value="0.40">r ≥ 0.40</option>
+                            </select>
+                            <label class="tr-check-pill">
+                                <input type="checkbox" id="tr-cl-hidden-only" />
+                                <span>Hidden</span>
+                            </label>
+                            <label class="tr-check-pill">
+                                <input type="checkbox" id="tr-cl-cross-only" />
+                                <span>Cross-Sec</span>
+                            </label>
+                            <button type="button" class="tr-refresh-btn" id="tr-cl-recompute-btn">Recompute</button>
+                        </div>
+                        <div class="tr-cl-meta" id="tr-cl-meta">2-factor residual Louvain clusters (Leaders + Accumulators)</div>
+                        <div class="tr-cl-list-wrap" id="tr-cl-list">
+                            <div class="tr-empty-box">Loading Louvain tape clusters…</div>
+                        </div>
+                        <div class="tr-drill-card" id="tr-cl-detail">
+                            <div class="tr-drill-empty">Select a cluster to highlight its industries on the RRG plot and decode with AI.</div>
                         </div>
                     </div>
                 </div>
+            </div>
 
-                <div id="tr-supply-chain-banner" class="tr-sc-banner" style="display: none;"></div>
+            <!-- ══ TAB 3: VALUE-CHAIN & NARRATIVE HUNT ══ -->
+            <div class="tr-pane" id="tr-pane-hunt">
+                <div class="tr-hunt-stack">
+                    <!-- Top Workspace: Hybrid RRF Search & Supply-Chain Mapper -->
+                    <section id="tr-hunt-finder-section">
+                        <div class="tr-hunt-sec-hdr">
+                            <h3 class="tr-hunt-sec-title">Value-Chain &amp; Product Finder (Hybrid RRF Search)</h3>
+                            <span class="tr-leader-note" id="tr-finder-coverage">PostgreSQL weighted tsvector + semantic vector RRF across 1,001+ profiles.</span>
+                        </div>
+                        <div class="tr-finder-controls">
+                            <div class="tr-search-panel">
+                                <label class="tr-panel-label" for="tr-product-query">Search Product, Acronym, Material, or End-Market</label>
+                                <div class="tr-inline-form">
+                                    <input type="search" id="tr-product-query" class="tr-input tr-input-grow" placeholder="e.g. HVDC transformer, BESS, Kavach, GLP-1…" />
+                                    <button type="button" class="tr-primary-btn" id="tr-product-search-btn">Search</button>
+                                    <button type="button" class="tr-ai-btn is-subtle" id="tr-expand-query-btn">
+                                        <i data-lucide="sparkles" style="width: 12px; height: 12px;"></i>
+                                        <span>Expand</span>
+                                    </button>
+                                    <button type="button" class="tr-save-theme-btn" id="tr-save-theme-btn">+ Save</button>
+                                </div>
+                                <div class="tr-filter-row">
+                                    <input type="text" id="tr-product-exclude" class="tr-input tr-exclude-input" placeholder="Exclude keywords (e.g. tv, optical)…" />
+                                    <label class="tr-smart-toggle">
+                                        <input type="checkbox" id="tr-smart-filter-toggle" checked />
+                                        <span>Smart noise filter</span>
+                                    </label>
+                                </div>
+                                <div class="tr-role-pills" id="tr-role-pills" aria-label="Value-Chain Role Filter">
+                                    <button type="button" class="tr-life-btn active" data-role="all">All Roles</button>
+                                    <button type="button" class="tr-life-btn" data-role="upstream">Upstream</button>
+                                    <button type="button" class="tr-life-btn" data-role="component">Component</button>
+                                    <button type="button" class="tr-life-btn" data-role="oem">OEM</button>
+                                    <button type="button" class="tr-life-btn" data-role="retail_service">Retail</button>
+                                    <button type="button" class="tr-life-btn" data-role="epc_infra">EPC / Infra</button>
+                                </div>
+                                <div class="tr-expand-panel" id="tr-expand-panel" style="display: none;"></div>
+                                <div class="tr-save-inline" id="tr-save-theme-inline" style="display: none;">
+                                    <input type="text" id="tr-save-theme-name" class="tr-input tr-input-grow" placeholder="Custom chip label…" maxlength="48" />
+                                    <button type="button" class="tr-primary-btn" id="tr-save-theme-confirm">Save Chip</button>
+                                    <button type="button" class="tr-mini-btn" id="tr-save-theme-cancel">Cancel</button>
+                                </div>
+                                <div class="tr-quick-chips" id="tr-quick-chips">
+                                    <button type="button" class="tr-chip" data-q="transformer">Transformer</button>
+                                    <button type="button" class="tr-chip" data-q="hvdc, cable, switchgear, substation">Power T&amp;D</button>
+                                    <button type="button" class="tr-chip" data-q="bess, battery, solar">Solar / BESS</button>
+                                    <button type="button" class="tr-chip" data-q="data center">Data Center</button>
+                                    <button type="button" class="tr-chip" data-q="defense, aerospace">Defense</button>
+                                    <button type="button" class="tr-chip" data-q="cdmo, api, glp-1">CDMO / GLP-1</button>
+                                    <button type="button" class="tr-chip" data-q="kavach, railway, locomotive">Railway</button>
+                                </div>
+                                <div class="tr-custom-chips-wrap" id="tr-custom-chips-wrap" style="display: none;">
+                                    <span class="tr-custom-chips-lbl">Saved:</span>
+                                    <div class="tr-quick-chips" id="tr-custom-chips"></div>
+                                </div>
+                            </div>
 
-                <div class="tr-finder-results" id="tr-finder-results">
-                    <div class="tr-empty-box">Pick a theme chip, search a product keyword, or map a surging leader’s supply chain to split <strong>1st-Order Leaders</strong> from <strong>Unextended 2nd-Order Candidates</strong>.</div>
+                            <div class="tr-leader-panel">
+                                <label class="tr-panel-label" for="tr-leader-input">Map Surging Leader’s Supply Chain (AI · 7d Cache)</label>
+                                <div class="tr-inline-form">
+                                    <input type="text" id="tr-leader-input" list="tr-leader-datalist" class="tr-input tr-input-grow" placeholder="e.g. BBL, ABB, SIEMENS…" />
+                                    <datalist id="tr-leader-datalist"></datalist>
+                                    <button type="button" class="tr-ai-btn" id="tr-supply-chain-btn">
+                                        <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i>
+                                        <span>Map 2nd-Order</span>
+                                    </button>
+                                </div>
+                                <div class="tr-leader-note">Use the topbar <strong>Profiles</strong> pill for warmup status &amp; missing-profile enrichment.</div>
+                            </div>
+                        </div>
+
+                        <div id="tr-supply-chain-banner" class="tr-sc-banner" style="display: none;"></div>
+                        <div class="tr-finder-results" id="tr-finder-results">
+                            <div class="tr-empty-box">Search a product keyword or map a leader’s supply chain to split <strong>Surging Leaders</strong> from <strong>3-Gate Unextended Watchlist</strong>.</div>
+                        </div>
+                    </section>
+
+                    <!-- Bottom Workspace: Curated & Emergent Phrase Spike Explorer -->
+                    <section id="tr-hunt-spikes-section">
+                        <div class="tr-hunt-sec-hdr">
+                            <h3 class="tr-hunt-sec-title">Curated &amp; Emergent Phrase Spikes (v2 PDF Catalysts 2×)</h3>
+                            <span class="tr-cl-meta" id="tr-sp-meta">Ready to scan filings, Newsdesk &amp; v2 PDF catalysts.</span>
+                        </div>
+                        <div class="tr-filter-bar">
+                            <input type="search" id="tr-sp-search" class="tr-input" placeholder="Filter catalyst phrase or stock…" />
+                            <select id="tr-sp-days" class="tr-select" aria-label="Phrase Spike Window">
+                                <option value="30" selected>30d vs 6m</option>
+                                <option value="60">60d vs 6m</option>
+                            </select>
+                            <select id="tr-sp-category" class="tr-select" aria-label="Phrase Category">
+                                <option value="all">All Categories</option>
+                            </select>
+                            <div class="tr-lifecycle-pills" id="tr-sp-tier-pills">
+                                <button type="button" class="tr-life-btn active" data-sp-tier="all">All Tiers</button>
+                                <button type="button" class="tr-life-btn" data-sp-tier="curated">Curated</button>
+                                <button type="button" class="tr-life-btn" data-sp-tier="emergent">Emergent</button>
+                            </div>
+                            <div class="tr-lifecycle-pills" id="tr-sp-verdict-pills">
+                                <button type="button" class="tr-life-btn active" data-sp-verdict="all">All</button>
+                                <button type="button" class="tr-life-btn" data-sp-verdict="Confirmed Theme">Confirmed</button>
+                                <button type="button" class="tr-life-btn" data-sp-verdict="Early Watch">Early Watch</button>
+                                <button type="button" class="tr-life-btn" data-sp-verdict="Hype / Fade">Hype / Fade</button>
+                            </div>
+                            <button type="button" class="tr-refresh-btn" id="tr-sp-refresh-btn">Rescan</button>
+                        </div>
+                        <div class="tr-grid-split">
+                            <div class="tr-table-card">
+                                <div class="tr-table-scroll">
+                                    <table class="tr-table" id="tr-sp-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Catalyst Phrase</th>
+                                                <th>Verdict</th>
+                                                <th class="num">Vel.</th>
+                                                <th class="num">Spike ×</th>
+                                                <th class="num">Cos</th>
+                                                <th class="num">1M Avg</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tr-sp-tbody">
+                                            <tr><td colspan="6" class="tr-empty-cell">Loading phrase spikes…</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="tr-drill-card" id="tr-sp-detail">
+                                <div class="tr-drill-empty">Select a phrase row to inspect v2 PDF catalysts, snippets, and AI brief.</div>
+                            </div>
+                        </div>
+                    </section>
                 </div>
             </div>
 
@@ -10803,6 +10762,8 @@ The EP Score evaluates a stock's momentum potential after a major catalyst (Earn
     <script defer src="{{ url_for('static', filename='js/pre-app-bundle.js') }}?v=20261212_v3"></script>
     <script defer src="{{ url_for('static', filename='js/app-core-bundle.js') }}?v=20261223_v35"></script>
     <script defer src="{{ url_for('static', filename='js/workspaces-bundle.js') }}?v=20261224_v37"></script>
+    <script>window.initThemeRadarWorkspace=window.initThemeRadarWorkspace||function(){if(window.__themeRadarReady)window.__themeRadarReady();else window.__themeRadarPendingInit=true;};</script>
+    <script type="module" src="{{ url_for('static', filename='js/theme-radar/index.js') }}?v=20261230_p2b"></script>
     <script>
     (function () {
         'use strict';

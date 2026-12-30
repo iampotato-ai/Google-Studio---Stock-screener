@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from '../db/prisma.js';
-import { createGeminiClient, FALLBACK_GEMINI_MODELS } from './geminiClient.js';
+import { callStructuredJson, type JsonSchemaSpec } from './aiStructuredClient.js';
 import { fetchAndExtractConcallPdfs, ConcallPdfCandidate } from './concallPdfService.js';
 import { getChartFundamentalDossier } from './chartProDossierService.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
@@ -29,6 +29,27 @@ import {
   type RevenueMixHint,
 } from './productFinderEnrichmentService.js';
 import { isMybNonEquityInstrument } from '../utils/mybEngine.js';
+import {
+  loadThemeCorpusMatrix,
+  getTightnessMapFromCorpus,
+  computeLeaderResidualCorr60d,
+  type ThemeCorpusMatrix,
+} from './themeCorpusLoader.js';
+import {
+  hybridSearchThemeProfiles,
+  type HybridSearchResponse,
+} from './themeProfileSearchService.js';
+import {
+  empiricalBayesShrink,
+  computeCrossSectionalHeatScores,
+  classifyLifecycleRegime,
+  evaluateSympathyCandidate,
+  classifyEntryWindow,
+  computePivotAndAtrStop,
+  HEAT_WEIGHTS,
+  type EntryWindow,
+  type FundamentalsSource,
+} from './themeScoringEngine.js';
 
 export interface ThemeRadarTrigger {
   ep?: { date: string; type: string; score: number };
@@ -130,12 +151,27 @@ export interface ThemeSympathyCandidate {
   ret3m: number | null;
   rvol: number;
   pctVs50: number | null;
+  pctVs20?: number | null;
   dist52hPct: number | null;
   lagGap1m: number | null;
   score: number;
+  readinessScore?: number;
   reason: string;
   riskTier: RiskTier;
   riskTags: Array<{ code: string; label: string; tone: string }>;
+  fundamentalsSource?: FundamentalsSource;
+  fundamentalsUnverified?: boolean;
+  surveillanceChecked?: boolean;
+  pledgeExactChecked?: boolean;
+  leaderResidualCorr60d?: number | null;
+  vcpTightnessScore?: number;
+  adtv20dCr?: number | null;
+  range10dPct?: number | null;
+  atr10OverAtr50?: number | null;
+  avgVol5dOver50d?: number | null;
+  pivotPrice?: number | null;
+  atrStopPrice?: number | null;
+  riskPct?: number | null;
 }
 
 export interface ThemeRiskCounts {
@@ -170,10 +206,13 @@ export interface ThemeNarrativeInput {
 
 export interface ThemeHeatBreakdown {
   breadth: number;
+  momentumVol?: number;
   triggers: number;
+  catalyst?: number;
   rsVol: number;
   narrative: number;
   laggards: number;
+  weights?: { breadth: number; momentumVol: number; catalyst: number; triggers: number };
 }
 
 export interface ThemeRadarGroup {
@@ -198,6 +237,15 @@ export interface ThemeRadarGroup {
   bsCount: number;
   triggeredStockCount: number;
   unextendedCount: number;
+  rawUnextendedCount?: number;
+  qualifiedLaggardCount?: number;
+  qualifiedLaggards?: ThemeSympathyCandidate[];
+  entryWindow?: EntryWindow;
+  pctWithin6PctOf20Dma?: number;
+  shrunkBreadth50Pct?: number;
+  deltaBreadth20_10d?: number;
+  excessRet20d?: number;
+  medianRupeeVolRatio?: number;
   narrativeScore: number;
   narrativeStockCount: number;
   topNarrativePhrase: string | null;
@@ -243,6 +291,8 @@ export interface ThemeRadarGroup {
 
 export interface ThemeUniverseBenchmark {
   label: string;
+  benchmarkRet20d?: number;
+  nifty500Ret20d?: number | null;
   liveCount: number;
   totalCount: number;
   ret1d: number | null;
@@ -274,7 +324,9 @@ export interface ThemeRadarOverviewResult {
     crowdedAlertCount?: number;
     riskyThemeCount?: number;
     surveillanceReady?: boolean;
+    freshEntryThemesCount?: number;
   };
+  schema_version?: number;
   universeBench?: ThemeUniverseBenchmark;
   themes: ThemeRadarGroup[];
   leaderOptions: Array<{
@@ -320,6 +372,9 @@ export interface ThemeRadarSearchResult {
   extraTerms?: string[];
   leaders: ThemeRadarStockRow[];
   secondOrder: ThemeRadarStockRow[];
+  hybridMode?: HybridSearchResponse['hybridMode'];
+  embedModel?: string;
+  searchDurationMs?: number;
 }
 
 export interface CustomThemeChip {
@@ -1021,6 +1076,10 @@ function matchesCapTier(mcapCr: number, capTier: string): boolean {
   return true;
 }
 
+export function invalidateThemeRadarOverviewCache(): void {
+  overviewCache.clear();
+}
+
 export function getThemeRadarOverview(
   universe: any[],
   options?: {
@@ -1030,6 +1089,7 @@ export function getThemeRadarOverview(
     force?: boolean;
     narrativeMap?: Map<string, ThemeNarrativeInput>;
     surveillanceMap?: Record<string, SymbolSurveillanceProfile>;
+    corpus?: ThemeCorpusMatrix;
   }
 ): ThemeRadarOverviewResult {
   ensureAiCacheLoaded();
@@ -1041,8 +1101,10 @@ export function getThemeRadarOverview(
   const hasNarrative = Boolean(options?.narrativeMap && options.narrativeMap.size > 0);
   const survMap = options?.surveillanceMap;
   const hasSurv = Boolean(survMap && Object.keys(survMap).length > 100);
+  const corpus = options?.corpus;
+  const hasCorpus = Boolean(corpus && corpus.numDates > 0);
 
-  const cacheKey = `${capTier}_${minGroupSize}_${windowDays}_${hasNarrative ? 'n1' : 'n0'}_${hasSurv ? 's1' : 's0'}`;
+  const cacheKey = `${capTier}_${minGroupSize}_${windowDays}_${hasNarrative ? 'n1' : 'n0'}_${hasSurv ? 's1' : 's0'}_${hasCorpus ? 'c1' : 'c0'}`;
   if (!options?.force) {
     const cached = overviewCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < OVERVIEW_CACHE_TTL_MS) {
@@ -1059,6 +1121,7 @@ export function getThemeRadarOverview(
   const triggersMap = buildTriggerMap(windowDays);
 
   const stockRows: ThemeRadarStockRow[] = [];
+  const rawUniverseBySym = new Map<string, any>();
   const totalIndustryCounts = new Map<string, number>();
   const sectorRetMap = new Map<string, { d1: number[]; w1: number[]; m1: number[]; m3: number[]; m6: number[] }>();
   const seenSyms = new Set<string>();
@@ -1067,6 +1130,7 @@ export function getThemeRadarOverview(
     const row = buildStockRow(raw, profiles, triggersMap, survMap);
     if (!row || seenAllSyms.has(row.symbol)) continue;
     seenAllSyms.add(row.symbol);
+    rawUniverseBySym.set(row.symbol, raw);
     const grpKey = row.industry || row.sector || 'Other';
     totalIndustryCounts.set(grpKey, (totalIndustryCounts.get(grpKey) || 0) + 1);
     let sb = sectorRetMap.get(row.sector);
@@ -1272,15 +1336,55 @@ export function getThemeRadarOverview(
 
   const narrativeMap = options?.narrativeMap;
 
-  const themes: ThemeRadarGroup[] = rawGroups.map(g => {
-    const rsPctRank = rsRankMap.get(g.id) ?? 50;
-    const rsPrevRank = rsPrevRankMap.get(g.id) ?? rsPctRank;
-    const rsDelta1w = rsPctRank - rsPrevRank;
-    const breadthScore = Math.round(0.65 * g.breadth50Pct + 0.35 * g.breadth20Pct);
-    const triggerRatioScore = Math.round(Math.min(100, (g.triggeredStockCount / g.stocks.length) * 180 + Math.min(25, g.triggeredStockCount * 4)));
-    const rsVolScore = Math.round(0.70 * rsPctRank + 0.30 * g.highVolPct);
+  // Live market-wide means for Empirical Bayes shrinkage (m = 6)
+  const marketBreadth50Mean = stockRows.length
+    ? stockRows.filter(s => s.above50).length / stockRows.length
+    : 0.45;
+  const marketTriggerMean = stockRows.length
+    ? stockRows.filter(s => s.triggerCount > 0).length / stockRows.length
+    : 0.08;
+  const benchmarkRet20d = hasCorpus ? corpus!.marketRet20dMedian : (round1(median(stockRows.map(s => s.ret1m).filter((v): v is number => v !== null))) ?? 0);
 
-    // Narrative Velocity (from Phrase Spikes)
+  // Pre-compute Phase P0.2 per-group metrics for fixed-weight cross-sectional Heat Score (35/30/20/15)
+  const preMetrics = rawGroups.map(g => {
+    const n = g.stocks.length;
+    const rawA50 = g.stocks.filter(s => s.above50).length;
+    const shrunkBreadth50Pct = Math.round(empiricalBayesShrink(rawA50, n, marketBreadth50Mean) * 1000) / 10;
+    const shrunkTriggerDensity = empiricalBayesShrink(g.triggeredStockCount, n, marketTriggerMean);
+
+    // 10D delta in >20 DMA breadth from shared corpus
+    let b20NowCnt = 0, b20NowDen = 0, b20PrevCnt = 0, b20PrevDen = 0;
+    const ret20Arr: number[] = [];
+    const rvRatioArr: number[] = [];
+    let within6Of20Cnt = 0, within6Den = 0;
+    let v2CatStocks = 0;
+
+    for (const st of g.stocks) {
+      if (st.pctVs20 !== null) {
+        within6Den++;
+        if (st.pctVs20 >= -3 && st.pctVs20 <= 6) within6Of20Cnt++;
+      }
+      const ser = hasCorpus ? corpus!.bySymbol.get(st.symbol) : undefined;
+      if (ser) {
+        if (ser.above20Now !== null) { b20NowDen++; if (ser.above20Now) b20NowCnt++; }
+        if (ser.above20_10dAgo !== null) { b20PrevDen++; if (ser.above20_10dAgo) b20PrevCnt++; }
+        if (ser.ret20d !== null) ret20Arr.push(ser.ret20d);
+        if (ser.rupeeVolRatio5v50 !== null) rvRatioArr.push(ser.rupeeVolRatio5v50);
+      } else if (st.ret1m !== null) {
+        ret20Arr.push(st.ret1m);
+      }
+      if (hasCorpus && corpus!.v2CatalystSymbols.has(st.symbol)) v2CatStocks++;
+    }
+    const b20NowPct = b20NowDen > 0 ? (b20NowCnt / b20NowDen) * 100 : g.breadth20Pct;
+    const b20PrevPct = b20PrevDen > 0 ? (b20PrevCnt / b20PrevDen) * 100 : b20NowPct;
+    const deltaBreadth20_10d = Math.round((b20NowPct - b20PrevPct) * 10) / 10;
+
+    const medianRet20d = median(ret20Arr) ?? (g.medianRet1m ?? 0);
+    const excessRet20d = Math.round((medianRet20d - benchmarkRet20d) * 10) / 10;
+    const medianRupeeVolRatio = Math.round(((median(rvRatioArr) ?? g.avgRvol) || 1) * 100) / 100;
+    const pctWithin6PctOf20Dma = within6Den > 0 ? Math.round((within6Of20Cnt / within6Den) * 100) : 0;
+
+    // Narrative & grounded catalyst velocity (0 when absent — NEVER re-weighted)
     let narrativeStockCount = 0;
     let narrativeSum = 0;
     const phraseCounts = new Map<string, { id: string; label: string; verdict: string; count: number; maxScore: number }>();
@@ -1310,103 +1414,150 @@ export function getThemeRadarOverview(
     )[0] || null;
     const avgNarrative = narrativeStockCount > 0 ? narrativeSum / narrativeStockCount : 0;
     const narrativeScore = narrativeStockCount > 0
-      ? Math.round(Math.min(100, avgNarrative * 0.55 + Math.min(45, (narrativeStockCount / g.stocks.length) * 110 + narrativeStockCount * 7)))
+      ? Math.round(Math.min(100, avgNarrative * 0.55 + Math.min(45, (narrativeStockCount / n) * 110 + narrativeStockCount * 7)))
       : 0;
+    const v2CatBoost = v2CatStocks > 0 ? Math.min(30, (v2CatStocks / n) * 80 + v2CatStocks * 8) : 0;
+    const catalystVelocity = Math.round(Math.min(100, narrativeScore + v2CatBoost));
 
-    // Laggards Available (gated by whether theme has actual heat so dead Cooling industries stay low)
-    const rawLaggardScore = Math.min(100, (g.unextendedCount / g.stocks.length) * 120 + Math.min(25, g.unextendedCount * 5));
-    const aliveFactor = Math.min(1, (breadthScore * 0.5 + triggerRatioScore * 0.5) / 45);
-    const laggardScore = Math.round(rawLaggardScore * aliveFactor);
+    return {
+      id: g.id,
+      shrunkBreadth50Pct,
+      shrunkTriggerDensity,
+      deltaBreadth20_10d,
+      excessRet20d,
+      medianRupeeVolRatio,
+      pctWithin6PctOf20Dma,
+      narrativeStockCount,
+      narrativeScore,
+      catalystVelocity,
+      topPhraseObj,
+    };
+  });
 
-    const heatScore = hasNarrative
-      ? Math.round(
-          Math.max(0, Math.min(100,
-            0.30 * breadthScore +
-            0.25 * triggerRatioScore +
-            0.20 * rsVolScore +
-            0.15 * narrativeScore +
-            0.10 * laggardScore
-          ))
-        )
-      : Math.round(
-          Math.max(0, Math.min(100,
-            0.33 * breadthScore +
-            0.27 * triggerRatioScore +
-            0.30 * rsVolScore +
-            0.10 * laggardScore
-          ))
-        );
+  const heatScoresArr = computeCrossSectionalHeatScores(
+    preMetrics.map(m => ({
+      id: m.id,
+      shrunkBreadth50Pct: m.shrunkBreadth50Pct,
+      deltaBreadth20_10d: m.deltaBreadth20_10d,
+      medianExcessRet20d: m.excessRet20d,
+      medianRupeeVolRatio: m.medianRupeeVolRatio,
+      shrunkTriggerDensity: m.shrunkTriggerDensity,
+      catalystVelocity: m.catalystVelocity,
+    }))
+  );
+  const heatById = new Map(heatScoresArr.map(h => [h.id, h]));
+  const preById = new Map(preMetrics.map(m => [m.id, m]));
 
-    const med1m = g.medianRet1m ?? 0;
-    let lifecycle: ThemeLifecycle = 'Cooling';
-    if (g.breadth50Pct >= 80 && med1m >= 12) {
-      lifecycle = 'Crowded';
-    } else if (g.breadth50Pct >= 62 && med1m >= 4 && g.triggeredStockCount >= 1) {
-      lifecycle = 'Accelerating';
-    } else if (g.breadth50Pct >= 35 && g.breadth50Pct < 80 && med1m >= -2 && med1m < 14 && (g.triggeredStockCount >= 1 || g.highVolPct >= 25 || narrativeStockCount >= 1)) {
-      lifecycle = 'Emerging';
-    } else if (g.breadth50Pct >= 50 && med1m >= 0) {
-      lifecycle = 'Accelerating';
-    }
+  const themes: ThemeRadarGroup[] = rawGroups.map(g => {
+    const rsPctRank = rsRankMap.get(g.id) ?? 50;
+    const rsPrevRank = rsPrevRankMap.get(g.id) ?? rsPctRank;
+    const rsDelta1w = rsPctRank - rsPrevRank;
+    const pm = preById.get(g.id)!;
+    const hs = heatById.get(g.id)!;
+    const heatScore = hs.heatScore;
+    const breadthScore = hs.breadthPillar;
+    const momentumVolScore = hs.momentumVolPillar;
+    const triggerRatioScore = hs.triggerPillar;
+    const catalystScore = hs.catalystPillar;
+    const narrativeScore = pm.narrativeScore;
+    const narrativeStockCount = pm.narrativeStockCount;
+    const topPhraseObj = pm.topPhraseObj;
 
-    // Leader -> Laggard Sympathy Queue (anchor to true 1M momentum leader in active themes)
-    const leaderCandidates = g.stocks.filter(s => s.riskTier !== 'restricted' && s.ret1m !== null);
-    const leaderRow = leaderCandidates.length
-      ? leaderCandidates.slice().sort((a, b) =>
-          ((b.ret1m ?? -999) - (a.ret1m ?? -999)) || (b.triggerCount - a.triggerCount)
-        )[0]
-      : (g.stocks[0] || null);
-    const hasActiveLeader = Boolean(
-      leaderRow && ((leaderRow.ret1m ?? 0) >= 10 || leaderRow.triggerCount > 0 || heatScore >= 45)
-    );
+    const lifecycle: ThemeLifecycle = classifyLifecycleRegime({
+      shrunkBreadth50Pct: pm.shrunkBreadth50Pct,
+      excessRet20d: pm.excessRet20d,
+      deltaBreadth20_10d: pm.deltaBreadth20_10d,
+      medianExtFrom50Dma: g.avgExt50Pct ?? 0,
+      triggeredCount: g.triggeredStockCount,
+      catalystScore,
+    });
+
+    // Top 2 momentum leaders for Gate 3 residual correlation & lag-gap anchor
+    const leaderCandidates = g.stocks
+      .filter(s => s.riskTier !== 'restricted' && s.ret1m !== null)
+      .slice()
+      .sort((a, b) => ((b.ret1m ?? -999) - (a.ret1m ?? -999)) || (b.triggerCount - a.triggerCount));
+    const leaderRow = leaderCandidates[0] || g.stocks[0] || null;
+    const top2LeaderSyms = leaderCandidates.slice(0, 2).map(s => s.symbol);
     const leaderRef = leaderRow
       ? { symbol: leaderRow.symbol, ret1m: leaderRow.ret1m, ret3m: leaderRow.ret3m, pctVs50: leaderRow.pctVs50 }
       : null;
-    const sympathyQueue: ThemeSympathyCandidate[] = [];
-    if (hasActiveLeader && leaderRow) {
-      const leaderRet1m = leaderRow.ret1m ?? 0;
+
+    // Phase P2.1: Condition Sympathy Laggards strictly on hot/warming themes
+    // (heatScore >= 65 OR Emerging/Accelerating lifecycle; Cooling themes without Thrust are suppressed)
+    const themeQualifiesForSympathy =
+      heatScore >= 65 || lifecycle === 'Emerging' || lifecycle === 'Accelerating';
+
+    // Phase P0.3 + P2.1: 3-Gate Sympathy Laggard Qualification Filter + Pivot / 2.2xATR14 Stop
+    const qualifiedLaggards: ThemeSympathyCandidate[] = [];
+    if (themeQualifiesForSympathy) {
       for (const s of g.stocks) {
-        if (s.symbol === leaderRow.symbol) continue;
-        if (s.stage === 4) continue;
-        if (s.riskTier === 'restricted') continue;
-        if (s.ret1m !== null && (s.ret1m > 13 || s.ret1m < -10)) continue;
-        if (s.pctVs50 !== null && (s.pctVs50 > 10 || s.pctVs50 < -6)) continue;
-
-        const lagGap1m = leaderRow.ret1m !== null && s.ret1m !== null
-          ? round1(leaderRet1m - s.ret1m)
+        if (top2LeaderSyms[0] === s.symbol) continue;
+        const rawU = rawUniverseBySym.get(s.symbol);
+        const sma200Val = numOrNull(rawU?.SMA200 ?? rawU?.sma200 ?? rawU?.dma_200);
+        const high52Val = numOrNull(rawU?.price_52_week_high ?? rawU?.high_52w);
+        const ttmRevYoy = numOrNull(rawU?.total_revenue_yoy_growth_ttm);
+        const ttmNiYoy = numOrNull(rawU?.net_income_yoy_growth_ttm);
+        const ser = hasCorpus ? corpus!.bySymbol.get(s.symbol) : undefined;
+        const fund = hasCorpus ? corpus!.fundamentalsBySymbol.get(s.symbol) : undefined;
+        const surv = survMap?.[s.symbol] || null;
+        const leaderCorr = hasCorpus
+          ? computeLeaderResidualCorr60d(corpus!, s.symbol, top2LeaderSyms)
           : null;
-        if (lagGap1m !== null && lagGap1m < 3) continue;
+        const hasV2Cat = Boolean(hasCorpus && corpus!.v2CatalystSymbols.has(s.symbol));
+        const hasProfileMatch = Boolean(s.hasProfile || hasV2Cat);
+        const ev = evaluateSympathyCandidate({
+          symbol: s.symbol,
+          close: s.close,
+          sma200: sma200Val,
+          sma200SlopePct: null,
+          high52w: high52Val,
+          extFrom20DmaPct: s.pctVs20,
+          atr10OverAtr50: ser?.atr10OverAtr50 ?? null,
+          range10dPct: ser?.range10dPct ?? null,
+          avgVol5dOver50d: ser?.avgVol5dOver50d ?? null,
+          rsRank: s.rsRank ?? 50,
+          adtv20dCr: ser?.adtv20dCr ?? null,
+          ltAsmStage: surv?.ltAsmStage ?? null,
+          stAsmStage: surv?.stAsmStage ?? null,
+          esmStage: surv?.esmStage ?? null,
+          gsmStage: surv?.gsmStage ?? null,
+          isHighEncumbrance: Boolean(surv?.isHighEncumbrance),
+          promoterPledgePct: fund?.promoterPledgePct ?? null,
+          surveillanceChecked: hasSurv,
+          qRevenueYoyPct: fund?.revenueYoyPct ?? null,
+          qPatYoyPct: fund?.patYoyPct ?? null,
+          qEpsYoyPct: fund?.epsYoyPct ?? null,
+          qTurnaroundPositive: Boolean(fund?.turnaroundPositive),
+          ttmRevenueYoyPct: ttmRevYoy,
+          ttmNetIncomeYoyPct: ttmNiYoy,
+          leaderResidualCorr60d: leaderCorr,
+          hasProfileOrCatalystMatch: hasProfileMatch,
+          catalystBonusPct: hasV2Cat ? 80 : 0,
+        });
+        if (!ev.qualified) continue;
 
-        let sc = 0;
-        const reasons: string[] = [];
-        if (s.isFreshStage2 || s.subStage === '1->2') { sc += 38; reasons.push('1→2 BO'); }
-        else if (s.subStage === '2A') { sc += 30; reasons.push('Stage 2A'); }
-        else if (s.subStage === '1B') { sc += 24; reasons.push('Late Base 1B'); }
-        else if (s.subStage === '1A') { sc += 14; reasons.push('Base 1A'); }
-        else { sc += 8; reasons.push(`St ${s.subStage}`); }
+        const { pivotPrice, atrStopPrice, riskPct } = computePivotAndAtrStop(
+          ser?.pivot10dHigh ?? null,
+          s.close,
+          ser?.atr14 ?? null
+        );
 
-        if (s.pctVs50 !== null) {
-          if (s.pctVs50 >= -1 && s.pctVs50 <= 5) { sc += 22; reasons.push(`${s.pctVs50 >= 0 ? '+' : ''}${s.pctVs50.toFixed(1)}% vs 50D`); }
-          else if (s.pctVs50 > 5 && s.pctVs50 <= 8) { sc += 14; reasons.push(`+${s.pctVs50.toFixed(1)}% vs 50D`); }
-          else { sc += 10; reasons.push(`${s.pctVs50.toFixed(1)}% vs 50D`); }
-        }
-        if (lagGap1m !== null) {
-          if (lagGap1m >= 18) { sc += 16; reasons.push(`lags ${Math.round(lagGap1m)}pp`); }
-          else if (lagGap1m >= 10) { sc += 11; reasons.push(`lags ${Math.round(lagGap1m)}pp`); }
-          else if (lagGap1m >= 5) { sc += 6; }
-        }
-        if (s.rvol >= 1.5) { sc += 14; reasons.push(`RVOL ${s.rvol.toFixed(1)}x`); }
-        else if (s.rvol >= 1.15) { sc += 8; }
-        if (s.dist52hPct !== null && s.dist52hPct >= -15) sc += 4;
-        if (s.riskTier === 'clean') sc += 6;
-        else if (s.riskTier === 'caution') sc -= 10;
+        const lagGap1m = leaderRow?.ret1m !== null && leaderRow?.ret1m !== undefined && s.ret1m !== null
+          ? round1(leaderRow.ret1m - s.ret1m)
+          : null;
+        const reasonParts: string[] = [];
+        if (ser?.range10dPct !== null && ser?.range10dPct !== undefined) reasonParts.push(`10D ${ser.range10dPct.toFixed(1)}%`);
+        if (leaderCorr !== null) reasonParts.push(`ρ ${leaderCorr.toFixed(2)}`);
+        if (ev.fundamentalsSource === 'quarterly') reasonParts.push('FQ YoY');
+        else if (ev.fundamentalsSource === 'ttm_fallback') reasonParts.push('TTM');
+        else reasonParts.push('Fund Unverif');
 
-        const score = Math.max(0, Math.min(100, Math.round(sc)));
-        if (score < 42) continue;
         s.isSympathyPick = true;
-        s.sympathyScore = score;
-        s.sympathyReason = reasons.slice(0, 3).join(' · ');
-        sympathyQueue.push({
+        s.sympathyScore = ev.readinessScore;
+        s.sympathyReason = reasonParts.join(' · ');
+
+        qualifiedLaggards.push({
           symbol: s.symbol,
           name: s.name,
           stage: s.stage,
@@ -1416,17 +1567,34 @@ export function getThemeRadarOverview(
           ret3m: s.ret3m,
           rvol: s.rvol,
           pctVs50: s.pctVs50,
+          pctVs20: s.pctVs20,
           dist52hPct: s.dist52hPct,
           lagGap1m,
-          score,
+          score: ev.readinessScore,
+          readinessScore: ev.readinessScore,
           reason: s.sympathyReason,
           riskTier: s.riskTier,
           riskTags: s.riskTags,
+          fundamentalsSource: ev.fundamentalsSource,
+          fundamentalsUnverified: ev.fundamentalsUnverified,
+          surveillanceChecked: ev.surveillanceChecked,
+          pledgeExactChecked: ev.pledgeExactChecked,
+          leaderResidualCorr60d: leaderCorr,
+          vcpTightnessScore: ev.vcpTightnessScore,
+          adtv20dCr: ser?.adtv20dCr ?? null,
+          range10dPct: ser?.range10dPct ?? null,
+          atr10OverAtr50: ser?.atr10OverAtr50 ?? null,
+          avgVol5dOver50d: ser?.avgVol5dOver50d ?? null,
+          pivotPrice,
+          atrStopPrice,
+          riskPct,
         });
       }
-      sympathyQueue.sort((a, b) => (b.score - a.score) || ((a.pctVs50 ?? 99) - (b.pctVs50 ?? 99)));
-      sympathyQueue.splice(8);
     }
+
+    qualifiedLaggards.sort((a, b) => (b.score - a.score) || ((a.range10dPct ?? 99) - (b.range10dPct ?? 99)));
+    const sympathyQueue = qualifiedLaggards.slice(0, 8);
+    const entryWindow: EntryWindow = classifyEntryWindow(qualifiedLaggards.length, pm.pctWithin6PctOf20Dma);
 
     // Crowding / Exit & Trap Risk Flags
     const crowdFlags: string[] = [];
@@ -1475,10 +1643,18 @@ export function getThemeRadarOverview(
       heatScore,
       heatBreakdown: {
         breadth: breadthScore,
+        momentumVol: momentumVolScore,
         triggers: triggerRatioScore,
-        rsVol: rsVolScore,
-        narrative: narrativeScore,
-        laggards: laggardScore,
+        catalyst: catalystScore,
+        rsVol: momentumVolScore,
+        narrative: catalystScore,
+        laggards: 0,
+        weights: {
+          breadth: Math.round(HEAT_WEIGHTS.breadth * 100),
+          momentumVol: Math.round(HEAT_WEIGHTS.momentumVol * 100),
+          catalyst: Math.round(HEAT_WEIGHTS.catalyst * 100),
+          triggers: Math.round(HEAT_WEIGHTS.triggers * 100),
+        },
       },
       lifecycle,
       breadth20Pct: g.breadth20Pct,
@@ -1494,7 +1670,16 @@ export function getThemeRadarOverview(
       mybCount: g.mybCount,
       bsCount: g.bsCount,
       triggeredStockCount: g.triggeredStockCount,
-      unextendedCount: g.unextendedCount,
+      unextendedCount: qualifiedLaggards.length,
+      rawUnextendedCount: g.unextendedCount,
+      qualifiedLaggardCount: qualifiedLaggards.length,
+      qualifiedLaggards: qualifiedLaggards.slice(0, 12),
+      entryWindow,
+      pctWithin6PctOf20Dma: pm.pctWithin6PctOf20Dma,
+      shrunkBreadth50Pct: pm.shrunkBreadth50Pct,
+      deltaBreadth20_10d: pm.deltaBreadth20_10d,
+      excessRet20d: pm.excessRet20d,
+      medianRupeeVolRatio: pm.medianRupeeVolRatio,
       narrativeScore,
       narrativeStockCount,
       topNarrativePhrase: topPhraseObj?.label || null,
@@ -1588,6 +1773,8 @@ export function getThemeRadarOverview(
   }
   const universeBench: ThemeUniverseBenchmark = {
     label: 'NSE Universe, equal weight',
+    benchmarkRet20d,
+    nifty500Ret20d: hasCorpus ? corpus!.nifty500Ret20d : null,
     liveCount: stockRows.length,
     totalCount: seenAllSyms.size,
     ret1d: meanNum(uD1),
@@ -1603,6 +1790,7 @@ export function getThemeRadarOverview(
   };
 
   const result: ThemeRadarOverviewResult = {
+    schema_version: 3,
     kpis: {
       totalThemes: themes.length,
       hotThemes: themes.filter(t => t.heatScore >= 60).length,
@@ -1616,6 +1804,7 @@ export function getThemeRadarOverview(
       crowdedAlertCount: themes.filter(t => t.crowdingRisk.level !== 'none').length,
       riskyThemeCount: themes.filter(t => t.crowdingRisk.trapWarning).length,
       surveillanceReady: hasSurv,
+      freshEntryThemesCount: themes.filter(t => t.entryWindow === 'FRESH').length,
     },
     universeBench,
     themes,
@@ -2477,6 +2666,105 @@ export function searchThemeRadarProducts(
   };
 }
 
+export async function searchThemeRadarProductsHybrid(
+  universe: any[],
+  query: string,
+  excludeSymbols: string[] = [],
+  filingCorpus?: Map<string, any>,
+  options?: { excludeTerms?: string[]; smartFilter?: boolean; extraTerms?: string[] }
+): Promise<ThemeRadarSearchResult> {
+  const base = searchThemeRadarProducts(universe, query, excludeSymbols, filingCorpus, options);
+  const q = String(query || '').trim();
+  if (!q) return base;
+
+  try {
+    const hybrid = await hybridSearchThemeProfiles(q, {
+      limit: 80,
+      extraTerms: options?.extraTerms,
+      excludeTerms: options?.excludeTerms,
+    });
+    if (!hybrid.hits.length) {
+      return {
+        ...base,
+        hybridMode: hybrid.hybridMode,
+        embedModel: hybrid.embedModel,
+        searchDurationMs: hybrid.durationMs,
+      };
+    }
+
+    const profiles = getLocalProfiles();
+    const triggersMap = buildTriggerMap(30);
+    const excludeSet = new Set(excludeSymbols.map(normSym));
+
+    const rowBySym = new Map<string, ThemeRadarStockRow>();
+    for (const r of [...base.leaders, ...base.secondOrder]) rowBySym.set(normSym(r.symbol), r);
+
+    const uniBySym = new Map<string, any>();
+    for (const raw of universe || []) {
+      const sym = normSym(raw?.ticker || raw?.symbol);
+      if (sym && !uniBySym.has(sym)) uniBySym.set(sym, raw);
+    }
+
+    for (const h of hybrid.hits) {
+      if (excludeSet.has(h.symbol)) continue;
+      let row = rowBySym.get(h.symbol);
+      if (!row) {
+        const rawU = uniBySym.get(h.symbol);
+        if (!rawU) continue;
+        const built = buildStockRow(rawU, profiles, triggersMap);
+        if (!built) continue;
+        row = built;
+        row.matchSource = 'Hybrid RRF';
+        row.sourceList = ['Hybrid RRF'];
+        row.productsSnippet = h.products.join(', ').slice(0, 140) || row.productsSnippet;
+        row.entityChips = {
+          materials: h.rawMaterials.slice(0, 4),
+          customers: [],
+          endMarkets: h.endMarkets.slice(0, 4),
+        };
+        row.citations = h.citations || [];
+        row.profileStatus = h.products.length ? 'rich' : 'partial';
+        rowBySym.set(h.symbol, row);
+      }
+      const rrfBoost = Math.round(h.rrfScore * 1600 * 10) / 10;
+      row.matchScore = Math.round(((row.matchScore || 0) * 0.45 + rrfBoost) * 10) / 10;
+      (row as any).rrfScore = h.rrfScore;
+      (row as any).vecScore = h.vecScore;
+      (row as any).lexScore = h.lexScore;
+      (row as any).vecRank = h.vecRank;
+      (row as any).lexRank = h.lexRank;
+      if (h.products.length && (!row.productsSnippet || row.productsSnippet.length < 16)) {
+        row.productsSnippet = h.products.join(', ').slice(0, 140);
+      }
+    }
+
+    const allRows = Array.from(rowBySym.values()).sort(
+      (a, b) =>
+        ((b.matchScore || 0) - (a.matchScore || 0)) ||
+        (((b as any).rrfScore || 0) - ((a as any).rrfScore || 0)) ||
+        (b.triggerCount - a.triggerCount)
+    );
+
+    const leaders = allRows.filter(s => s.isSurging).slice(0, 25);
+    const secondOrder = allRows.filter(s => !s.isSurging).slice(0, 35);
+    const missingProfileCount = [...leaders, ...secondOrder].filter(s => s.profileStatus !== 'rich').length;
+
+    return {
+      ...base,
+      matchedCount: allRows.length,
+      missingProfileCount,
+      leaders,
+      secondOrder,
+      hybridMode: hybrid.hybridMode,
+      embedModel: hybrid.embedModel,
+      searchDurationMs: hybrid.durationMs,
+    };
+  } catch (err: any) {
+    console.info('[Theme Radar Hybrid Search] Fallback to lexical:', err?.message || err);
+    return base;
+  }
+}
+
 /**
  * Computes real 10D/20D price range compression ("base tightness") from bounded indexed DailyBar rows.
  * Used to surface coiled, unextended 2nd-order sympathy setups ready for breakout.
@@ -2489,60 +2777,8 @@ export async function enrichFinderWithTightness(
   if (!syms.length) return result;
 
   try {
-    const cutoffIso = new Date(Date.now() - 38 * 86400_000).toISOString().slice(0, 10);
-    const bars = await prisma.dailyBar.findMany({
-      where: { symbol: { in: syms }, tradeDate: { gte: cutoffIso } },
-      select: { symbol: true, tradeDate: true, high: true, low: true, close: true },
-      orderBy: [{ symbol: 'asc' }, { tradeDate: 'asc' }],
-    });
-
-    const bySym = new Map<string, Array<{ high: number; low: number; close: number }>>();
-    for (const b of bars) {
-      const h = Number(b.high);
-      const l = Number(b.low);
-      const c = Number(b.close);
-      if (!Number.isFinite(c) || c <= 0 || !Number.isFinite(h) || !Number.isFinite(l) || h <= 0 || l <= 0) continue;
-      let list = bySym.get(b.symbol);
-      if (!list) { list = []; bySym.set(b.symbol, list); }
-      list.push({ high: h, low: l, close: c });
-    }
-
-    const statsMap = new Map<string, {
-      tightnessScore: number;
-      range10Pct: number;
-      range20Pct: number;
-      contractionRatio: number;
-      isTightBase: boolean;
-    }>();
-
-    for (const [sym, list] of bySym.entries()) {
-      if (list.length < 10) continue;
-      const last = list[list.length - 1].close;
-      const win10 = list.slice(-10);
-      const win20 = list.slice(-20);
-      const hi10 = Math.max(...win10.map(x => x.high));
-      const lo10 = Math.min(...win10.map(x => x.low));
-      const hi20 = Math.max(...win20.map(x => x.high));
-      const lo20 = Math.min(...win20.map(x => x.low));
-      const range10Pct = Math.round(((hi10 - lo10) / last) * 1000) / 10;
-      const range20Pct = Math.round(((hi20 - lo20) / last) * 1000) / 10;
-      const contractionRatio = range20Pct > 0 ? Math.round((range10Pct / range20Pct) * 100) / 100 : 1;
-
-      // Score: tight 10D range (60 pts) + VCP contraction ratio < 1 (25 pts) + near 20D high (15 pts)
-      const rangePts = Math.max(0, Math.min(60, (1 - Math.min(range10Pct, 24) / 24) * 60));
-      const contrPts = Math.max(0, Math.min(25, (1.15 - Math.min(contractionRatio, 1.15)) / 0.65 * 25));
-      const nearHiPct = hi20 > 0 ? (hi20 - last) / hi20 * 100 : 15;
-      const nearHiPts = Math.max(0, Math.min(15, (1 - Math.min(nearHiPct, 18) / 18) * 15));
-      const tightnessScore = Math.round(Math.max(0, Math.min(100, rangePts + contrPts + nearHiPts)));
-
-      statsMap.set(sym, {
-        tightnessScore,
-        range10Pct,
-        range20Pct,
-        contractionRatio,
-        isTightBase: range10Pct <= 9.5 && contractionRatio <= 0.85,
-      });
-    }
+    const corpus = await loadThemeCorpusMatrix({ force: false });
+    const statsMap = getTightnessMapFromCorpus(corpus, syms);
 
     const apply = (row: ThemeRadarStockRow): ThemeRadarStockRow => {
       const st = statsMap.get(normSym(row.symbol));
@@ -2584,124 +2820,56 @@ function extractJsonObject(raw: string): any {
   }
 }
 
-async function callThemeRadarModel(systemInstruction: string, prompt: string): Promise<{ rawText: string; modelUsed: string; provider: 'nim' | 'gemini' }> {
-  const hasNim = Boolean(process.env.NVIDIA_NIM_API_KEY && process.env.NVIDIA_NIM_API_KEY !== 'dummy');
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'dummy');
-  if (!hasNim && !hasGemini) {
-    const err: any = new Error('No AI provider key is configured. Add NVIDIA_NIM_API_KEY or GEMINI_API_KEY in Settings > Secrets.');
-    err.statusCode = 503;
-    throw err;
-  }
+const THEME_NAME_SCHEMA: JsonSchemaSpec = {
+  name: 'theme_radar_name',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['theme_label', 'thesis', 'catalyst_drivers', 'value_chain_keywords', 'indirect_plays_hint'],
+    properties: {
+      theme_label: { type: 'string' },
+      thesis: { type: 'string' },
+      catalyst_drivers: { type: 'array', items: { type: 'string' } },
+      value_chain_keywords: { type: 'array', items: { type: 'string' } },
+      indirect_plays_hint: { type: 'string' },
+    },
+  },
+};
 
-  if (hasNim) {
-    const { default: OpenAI } = await import('openai');
-    const client = new OpenAI({
-      apiKey: process.env.NVIDIA_NIM_API_KEY!.trim(),
-      baseURL: 'https://integrate.api.nvidia.com/v1',
-      timeout: 45_000,
-      maxRetries: 0,
-    });
-    const preferred = (process.env.NVIDIA_NIM_CONCALL_MODEL || '').trim();
-    const allModels = [
-      ...(preferred ? [preferred] : []),
-      'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3.5-super-vl-120b-a12b',
-      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-    ].filter((v, i, a) => a.indexOf(v) === i);
-    const now = Date.now();
-    const ready = allModels.filter(m => (nimCooldownUntil.get(m) || 0) <= now);
-    const models = ready.length ? ready : allModels;
+const SUPPLY_CHAIN_SCHEMA: JsonSchemaSpec = {
+  name: 'theme_radar_supply_chain',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['leader_role', 'core_products', 'upstream_inputs', 'component_keywords', 'end_markets', 'indirect_thesis'],
+    properties: {
+      leader_role: { type: 'string' },
+      core_products: { type: 'array', items: { type: 'string' } },
+      upstream_inputs: { type: 'array', items: { type: 'string' } },
+      component_keywords: { type: 'array', items: { type: 'string' } },
+      end_markets: { type: 'array', items: { type: 'string' } },
+      indirect_thesis: { type: 'string' },
+    },
+  },
+};
 
-    for (const model of models) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error(`NIM (${model}) timeout`)), 35_000);
-      try {
-        const stream: any = await client.chat.completions.create({
-          model,
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.2,
-          max_tokens: 1800,
-          stream: true,
-          response_format: { type: 'json_object' },
-          ...(/nemotron/i.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-        } as any, { signal: controller.signal });
-        const parts: string[] = [];
-        for await (const ch of stream) {
-          const d = ch?.choices?.[0]?.delta?.content;
-          if (typeof d === 'string' && d) parts.push(d);
-        }
-        const rawText = parts.join('').trim();
-        if (rawText) {
-          extractJsonObject(rawText);
-          return { rawText, modelUsed: model, provider: 'nim' };
-        }
-      } catch (err: any) {
-        const status = Number(err?.status || err?.statusCode || 0);
-        if (status === 404 || status === 503 || /timeout|abort/i.test(String(err?.message || ''))) {
-          nimCooldownUntil.set(model, Date.now() + 180_000);
-        }
-        console.info(`[Theme Radar] NIM model ${model} unavailable (${status || 'err'}), trying next.`);
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-  }
-
-  if (!hasGemini) {
-    const err: any = new Error('AI provider temporarily unavailable. Please retry shortly.');
-    err.statusCode = 503;
-    throw err;
-  }
-
-  const ai = createGeminiClient();
-  const now = Date.now();
-  const ordered = FALLBACK_GEMINI_MODELS.filter(m => (geminiCooldownUntil.get(m) || 0) <= now);
-  const models = ordered.length ? ordered : [...FALLBACK_GEMINI_MODELS];
-  let lastErr: any = null;
-
-  for (const modelUsed of models) {
-    const thinkingLevel = modelUsed === 'gemini-helium' ? 'minimal' : 'low';
-    try {
-      const stream: any = await withTimeout(
-        (ai as any).interactions.create({
-          model: modelUsed,
-          input: prompt,
-          system_instruction: systemInstruction,
-          store: false,
-          stream: true,
-          generation_config: { thinking_level: thinkingLevel },
-          response_format: { type: 'text', mime_type: 'application/json' },
-        }),
-        40_000,
-        `Gemini (${modelUsed}) timed out`
-      );
-      const parts: string[] = [];
-      for await (const ev of stream) {
-        if (ev?.event_type === 'step.delta' && ev?.delta?.type === 'text' && ev.delta.text) {
-          parts.push(ev.delta.text);
-        }
-      }
-      const rawText = parts.join('').trim();
-      if (rawText) {
-        extractJsonObject(rawText);
-        return { rawText, modelUsed, provider: 'gemini' };
-      }
-    } catch (err: any) {
-      lastErr = err;
-      const status = Number(err?.status || err?.statusCode || 0);
-      if (status === 429 || /quota|rate limit|free tier/i.test(String(err?.message || ''))) {
-        geminiCooldownUntil.set(modelUsed, Date.now() + 300_000);
-      }
-      console.info(`[Theme Radar] Gemini ${modelUsed} unavailable (${status || 'err'}), trying next.`);
-    }
-  }
-
-  const err: any = new Error(lastErr?.message || 'Theme Radar AI is temporarily unavailable. Please retry.');
-  err.statusCode = /429|quota/i.test(String(lastErr?.message || '')) ? 429 : 503;
-  throw err;
+async function callThemeRadarModel(
+  systemInstruction: string,
+  prompt: string,
+  jsonSchema?: JsonSchemaSpec,
+  label = 'theme-radar'
+): Promise<{ parsed: any; rawText: string; modelUsed: string; provider: 'nim' | 'gemini' }> {
+  const res = await callStructuredJson({
+    systemInstruction,
+    prompt,
+    jsonSchema,
+    maxTokens: 1800,
+    temperature: 0.15,
+    timeoutMs: 60_000,
+    idleTimeoutMs: 30_000,
+    label,
+  });
+  return { parsed: res.parsed, rawText: res.rawText, modelUsed: res.modelUsed, provider: res.provider };
 }
 
 export async function runAiThemeName(params: {
@@ -2748,8 +2916,8 @@ Return ONLY valid JSON:
   "indirect_plays_hint": "1 sentence explaining which 2nd-order industries/products typically benefit next"
 }`;
 
-    const res = await callThemeRadarModel(sys, prompt);
-    const parsed = extractJsonObject(res.rawText);
+    const res = await callThemeRadarModel(sys, prompt, THEME_NAME_SCHEMA, 'theme-name');
+    const parsed = res.parsed;
 
     const out: ThemeRadarAiNameResult = {
       groupId: key,
@@ -2936,8 +3104,8 @@ Return ONLY valid JSON:
   "indirect_thesis": "2 crisp sentences explaining where second-order earnings leverage flows next in India when this company surges"
 }`;
 
-    const res = await callThemeRadarModel(sys, prompt);
-    const parsed = extractJsonObject(res.rawText);
+    const res = await callThemeRadarModel(sys, prompt, SUPPLY_CHAIN_SCHEMA, 'supply-chain');
+    const parsed = res.parsed;
 
     const sourceNote = pdfBacked
       ? `Grounded in live ${pdfSources[0]?.label || 'filing/concall PDF'} (${pdfPagesRead} pages read)${liveDossierFetched ? ' + live dossier' : ''} for ${sym}.`

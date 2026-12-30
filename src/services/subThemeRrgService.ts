@@ -9,8 +9,9 @@
  *      against the parent sector to catch niche breakouts before the broad sector moves.
  */
 
-import { prisma } from '../db/prisma.js';
 import { isThemeRadarNonEquity } from './themeRadarService.js';
+import { loadThemeCorpusMatrix } from './themeCorpusLoader.js';
+import { computeCappedSqrtAdtvWeights } from './themeScoringEngine.js';
 
 export type SubThemeBenchMode = 'market' | 'parent_sector';
 export type SubThemeQuad = 'Leading' | 'Improving' | 'Weakening' | 'Lagging';
@@ -52,6 +53,10 @@ export interface SubThemeRrgItem {
   flipSpreadVsParent: number;
   flipStatus: BreadthFlipStatus;
   flipScore: number;
+  lowLiquidity?: boolean;
+  capRelaxed?: boolean;
+  adtvFloorCr?: number;
+  deltaBreadth20_10d?: number;
   tail: SubThemeTailPoint[];
   leaders: Array<{
     symbol: string;
@@ -87,10 +92,13 @@ export interface SubThemeRrgResult {
 const CACHE_TTL_MS = 20 * 60 * 1000; // 20 min
 const MAX_BASKET_PER_INDUSTRY = 10;
 const MAX_GLITCH_DAILY_RET = 0.35; // filter split/bonus glitches
-const BAR_CALENDAR_LOOKBACK_DAYS = 195; // ~132 trading days (enough for SMA50 + 20d flip + weekly JdK)
 
 const resultCache = new Map<string, { ts: number; data: SubThemeRrgResult }>();
 const inFlight = new Map<string, Promise<SubThemeRrgResult>>();
+
+export function invalidateSubThemeRrgCache(): void {
+  resultCache.clear();
+}
 
 function normSym(raw: any): string {
   return String(raw || '')
@@ -232,32 +240,45 @@ function smaAt(arr: Float64Array, idx: number, period: number): number | null {
   return cnt >= Math.floor(period * 0.8) ? sum / cnt : null;
 }
 
-function computeEwIndex(
+function computeWeightedIndex(
   symbols: string[],
+  weights: number[],
   closeArrays: Map<string, Float64Array>,
   numDates: number
 ): number[] {
   const idx = new Array<number>(numDates).fill(100);
   for (let d = 1; d < numDates; d++) {
-    let sumRet = 0;
-    let cnt = 0;
-    for (const sym of symbols) {
-      const arr = closeArrays.get(sym);
+    let wSumRet = 0;
+    let wActive = 0;
+    for (let i = 0; i < symbols.length; i++) {
+      const w = weights[i];
+      if (!(w > 0)) continue;
+      const arr = closeArrays.get(symbols[i]);
       if (!arr) continue;
       const c0 = arr[d - 1];
       const c1 = arr[d];
       if (c0 > 0 && c1 > 0) {
         const r = (c1 - c0) / c0;
         if (Math.abs(r) <= MAX_GLITCH_DAILY_RET) {
-          sumRet += r;
-          cnt++;
+          wSumRet += w * r;
+          wActive += w;
         }
       }
     }
-    const avg = cnt > 0 ? sumRet / cnt : 0;
+    const avg = wActive > 0 ? wSumRet / wActive : 0;
     idx[d] = idx[d - 1] * (1 + avg);
   }
   return idx;
+}
+
+function computeEwIndex(
+  symbols: string[],
+  closeArrays: Map<string, Float64Array>,
+  numDates: number
+): number[] {
+  if (!symbols.length) return new Array<number>(numDates).fill(100);
+  const w = 1 / symbols.length;
+  return computeWeightedIndex(symbols, symbols.map(() => w), closeArrays, numDates);
 }
 
 export async function getSubThemeRrgAndFlips(
@@ -335,31 +356,11 @@ export async function getSubThemeRrgAndFlips(
     }
 
     const allSymbols = Array.from(trackedSymbolsSet);
-    const cutoffIso = new Date(Date.now() - BAR_CALENDAR_LOOKBACK_DAYS * 86400_000).toISOString().slice(0, 10);
 
-    // 2. Bounded indexed DailyBar fetch in safe chunks of 220 symbols
-    const dateSet = new Set<string>();
-    const symPriceMap = new Map<string, Map<string, number>>();
-    const CHUNK = 220;
-    for (let i = 0; i < allSymbols.length; i += CHUNK) {
-      const slice = allSymbols.slice(i, i + CHUNK);
-      const rows = await prisma.dailyBar.findMany({
-        where: { symbol: { in: slice }, tradeDate: { gte: cutoffIso } },
-        select: { symbol: true, tradeDate: true, close: true },
-        orderBy: [{ symbol: 'asc' }, { tradeDate: 'asc' }],
-      });
-      for (const row of rows) {
-        const c = Number(row.close);
-        if (!Number.isFinite(c) || c <= 0) continue;
-        dateSet.add(row.tradeDate);
-        let pm = symPriceMap.get(row.symbol);
-        if (!pm) { pm = new Map(); symPriceMap.set(row.symbol, pm); }
-        pm.set(row.tradeDate, c);
-      }
-    }
-
-    const dates = Array.from(dateSet).sort();
-    const numDates = dates.length;
+    // 2. Consume shared bounded NSE DailyBar matrix (zero extra DB query)
+    const corpus = await loadThemeCorpusMatrix({ force: false });
+    const dates = corpus.dates;
+    const numDates = corpus.numDates;
     if (numDates < 55) {
       return {
         benchmark,
@@ -387,28 +388,25 @@ export async function getSubThemeRrgAndFlips(
     const nowIdx = numDates - 1;
     const prevIdx = Math.max(50, nowIdx - lookbackDays);
 
-    // 3. Dense forward-filled close arrays per valid symbol + exact SMA20/SMA50 snapshots
+    // 3. Reuse dense forward-filled close arrays + exact SMA20/SMA50 snapshots from corpus
     const closeArrays = new Map<string, Float64Array>();
+    const adtvMap = new Map<string, number>();
     const stockStats = new Map<string, {
       a50Now: boolean;
       a50Prev: boolean | null;
       a20Now: boolean;
       a20Prev: boolean | null;
+      a20Prev10: boolean | null;
       ret1m: number | null;
     }>();
 
     for (const sym of allSymbols) {
-      const pm = symPriceMap.get(sym);
-      if (!pm || pm.size < Math.floor(numDates * 0.55)) continue;
-      const arr = new Float64Array(numDates);
-      let last = 0;
-      for (let d = 0; d < numDates; d++) {
-        const v = pm.get(dates[d]);
-        if (v !== undefined && v > 0) last = v;
-        arr[d] = last;
-      }
+      const ser = corpus.bySymbol.get(sym);
+      if (!ser || ser.rawBarCount < Math.floor(numDates * 0.55)) continue;
+      const arr = ser.close;
       if (arr[nowIdx] <= 0) continue;
       closeArrays.set(sym, arr);
+      adtvMap.set(sym, ser.adtv20dCr ?? 0);
 
       const s50Now = smaAt(arr, nowIdx, 50);
       const s50Prev = smaAt(arr, prevIdx, 50);
@@ -423,6 +421,7 @@ export async function getSubThemeRrgAndFlips(
           a50Prev: s50Prev !== null ? arr[prevIdx] > s50Prev : null,
           a20Now: arr[nowIdx] > s20Now,
           a20Prev: s20Prev !== null ? arr[prevIdx] > s20Prev : null,
+          a20Prev10: ser.above20_10dAgo,
           ret1m,
         });
       }
@@ -458,13 +457,24 @@ export async function getSubThemeRrgAndFlips(
       sectorBreadthMap.set(sec, { b50Now, b50Prev, b50Delta: b50Now - b50Prev, ret1m });
     }
 
-    // 5. Evaluate each industry's RRG tail & Breadth-Flip metrics
+    // 5. Evaluate each industry's sqrt(ADTV)-weighted RRG tail & tightened Breadth-Flip metrics
     const items: SubThemeRrgItem[] = [];
     for (const b of buckets) {
-      const syms = b.members.map(m => m.symbol).filter(s => closeArrays.has(s));
-      if (syms.length < minGroupSize) continue;
+      const rawSyms = b.members.map(m => m.symbol).filter(s => closeArrays.has(s));
+      if (rawSyms.length < minGroupSize) continue;
 
-      const indDaily = computeEwIndex(syms, closeArrays, numDates);
+      const adtvs = rawSyms.map(s => adtvMap.get(s) ?? 0);
+      const wtRes = computeCappedSqrtAdtvWeights(adtvs, { minGroupSize });
+      const syms = wtRes.eligibleIndices.length >= minGroupSize
+        ? wtRes.eligibleIndices.map(i => rawSyms[i])
+        : rawSyms;
+      const weights = wtRes.eligibleIndices.length >= minGroupSize
+        ? wtRes.eligibleIndices.map(i => wtRes.weights[i])
+        : rawSyms.map(() => 1 / rawSyms.length);
+      const lowLiquidity = wtRes.eligibleIndices.length >= minGroupSize ? wtRes.lowLiquidity : true;
+      const capRelaxed = wtRes.eligibleIndices.length >= minGroupSize ? wtRes.capRelaxed : syms.length < 7;
+
+      const indDaily = computeWeightedIndex(syms, weights, closeArrays, numDates);
       const indWeekly = buildWeeklyIndex(dates, indDaily);
       const benchWeekly =
         benchmark === 'parent_sector'
@@ -485,9 +495,9 @@ export async function getSubThemeRrgAndFlips(
         last.quadrant !== prev.quadrant ||
         (tail.length >= 3 && tail[tail.length - 2].quadrant !== tail[tail.length - 3].quadrant);
 
-      // Breadth-Flip counts from real DailyBar SMA20 & SMA50
+      // Breadth-Flip counts from shared DailyBar corpus SMA20 & SMA50
       let c50 = 0, n50 = 0, cp50 = 0, p50 = 0;
-      let c20 = 0, n20 = 0, cp20 = 0, p20 = 0;
+      let c20 = 0, n20 = 0, cp20 = 0, p20 = 0, cp20_10 = 0, p20_10 = 0;
       const leaders: SubThemeRrgItem['leaders'] = [];
 
       for (const sym of syms) {
@@ -497,6 +507,7 @@ export async function getSubThemeRrgAndFlips(
         if (st.a50Prev !== null) { cp50++; if (st.a50Prev) p50++; }
         c20++; if (st.a20Now) n20++;
         if (st.a20Prev !== null) { cp20++; if (st.a20Prev) p20++; }
+        if (st.a20Prev10 !== null) { cp20_10++; if (st.a20Prev10) p20_10++; }
         leaders.push({
           symbol: sym,
           ret1m: st.ret1m,
@@ -516,6 +527,8 @@ export async function getSubThemeRrgAndFlips(
       const breadth20Now = c20 ? Math.round((n20 / c20) * 100) : 0;
       const breadth20Prev = cp20 ? Math.round((p20 / cp20) * 100) : breadth20Now;
       const breadth20Delta = breadth20Now - breadth20Prev;
+      const breadth20Prev10 = cp20_10 ? Math.round((p20_10 / cp20_10) * 100) : breadth20Prev;
+      const deltaBreadth20_10d = breadth20Now - breadth20Prev10;
 
       const parentB = sectorBreadthMap.get(b.parentSector) || { b50Now: 50, b50Prev: 50, b50Delta: 0, ret1m: null };
       const flipSpreadVsParent = breadth50Delta - parentB.b50Delta;
@@ -525,8 +538,15 @@ export async function getSubThemeRrgAndFlips(
       const alphaVsParent1m =
         ret1m !== null && parentB.ret1m !== null ? round1(ret1m - parentB.ret1m) : null;
 
+      // Tightened Confirmed Early Flip (Phase P0.2):
+      // JdK RS-Momentum > 0, rising RS-Ratio over last 3 bars, AND deltaBreadth20_10d >= +15%
+      const risingRsRatio3Bars =
+        tail.length >= 3 &&
+        tail[tail.length - 1].rsRatio > tail[tail.length - 2].rsRatio &&
+        tail[tail.length - 2].rsRatio > tail[tail.length - 3].rsRatio;
+
       let flipStatus: BreadthFlipStatus = 'Steady';
-      if (breadth50Delta >= 20 && breadth50Now >= 45 && (parentB.b50Delta <= 12 || flipSpreadVsParent >= 15)) {
+      if (last.rsMomentum > 0 && risingRsRatio3Bars && deltaBreadth20_10d >= 15) {
         flipStatus = 'Early Flip';
       } else if (breadth50Delta >= 20 && breadth50Now >= 55) {
         flipStatus = 'Broad Surge';
@@ -572,6 +592,10 @@ export async function getSubThemeRrgAndFlips(
         flipSpreadVsParent,
         flipStatus,
         flipScore,
+        lowLiquidity,
+        capRelaxed,
+        adtvFloorCr: wtRes.eligibleIndices.length >= minGroupSize ? wtRes.floorUsedCr : 0,
+        deltaBreadth20_10d,
         tail,
         leaders: leaders.slice(0, 8),
       });

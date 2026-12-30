@@ -22,7 +22,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YahooFinance from 'yahoo-finance2';
 import { prisma } from '../db/prisma.js';
-import { createGeminiClient, isGeminiConfigured } from './geminiClient.js';
+import { callStructuredJson, type JsonSchemaSpec } from './aiStructuredClient.js';
+import { isGeminiConfigured } from './geminiClient.js';
+import { upsertCompanyThemeProfile } from './themeProfileSearchService.js';
+
+function hasNimKey(): boolean {
+  const k = (process.env.NVIDIA_NIM_API_KEY || '').trim();
+  return Boolean(k && k !== 'dummy');
+}
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
 
 export interface RevenueMixHint {
@@ -94,12 +101,8 @@ const QUERY_EXPANSIONS_FILE = path.join(process.cwd(), 'data', 'theme_radar_quer
 
 const PROFILE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const EXPANSION_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
-const GEMINI_FALLBACK_MODEL = 'gemini-helium';
 const MAX_ENRICH_BATCH = 8;
 const ENRICH_CONCURRENCY = 2;
-
-const NIM_BASE_URL = 'https://integrate.api.nvidia.com/v1';
-const nimCooldownUntil = new Map<string, number>();
 
 let yfClient: any = null;
 function getYahooClient(): any {
@@ -114,21 +117,65 @@ let expansionStore: StoredMap<QueryExpansionResult> | null = null;
 const expansionInFlight = new Map<string, Promise<QueryExpansionResult>>();
 const profileInFlight = new Map<string, Promise<EnrichedCompanyProfile | null>>();
 
-function hasNimKey(): boolean {
-  const k = (process.env.NVIDIA_NIM_API_KEY || '').trim();
-  return Boolean(k && k !== 'dummy');
-}
+const QUERY_EXPANSION_SCHEMA: JsonSchemaSpec = {
+  name: 'theme_query_expansion',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['synonyms', 'upstreamMaterials', 'components', 'endMarkets', 'suggestedExcludes'],
+    properties: {
+      synonyms: { type: 'array', items: { type: 'string' } },
+      upstreamMaterials: { type: 'array', items: { type: 'string' } },
+      components: { type: 'array', items: { type: 'string' } },
+      endMarkets: { type: 'array', items: { type: 'string' } },
+      suggestedExcludes: { type: 'array', items: { type: 'string' } },
+    },
+  },
+};
 
-function getNimModels(): string[] {
-  const preferred = (process.env.NVIDIA_NIM_CONCALL_MODEL || '').trim();
-  const list = [
-    ...(preferred ? [preferred] : []),
-    'nvidia/nemotron-3.5-lightning-30b-a3b',
-    'nvidia/nemotron-3.5-super-vl-120b-a12b',
-    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-  ];
-  return Array.from(new Set(list));
-}
+const COMPANY_PROFILE_SCHEMA: JsonSchemaSpec = {
+  name: 'theme_company_profile',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'products',
+      'segments',
+      'markets',
+      'summary',
+      'materials',
+      'customers',
+      'endMarkets',
+      'valueChainRole',
+      'exposureHint',
+      'revenueMixHints',
+    ],
+    properties: {
+      products: { type: 'string' },
+      segments: { type: 'string' },
+      markets: { type: 'string' },
+      summary: { type: 'string' },
+      materials: { type: 'array', items: { type: 'string' } },
+      customers: { type: 'array', items: { type: 'string' } },
+      endMarkets: { type: 'array', items: { type: 'string' } },
+      valueChainRole: { type: 'string', enum: ['upstream', 'midstream', 'oem', 'service', 'unknown'] },
+      exposureHint: { type: 'string', enum: ['direct', 'indirect', 'unknown'] },
+      revenueMixHints: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['segment', 'sharePct', 'evidenceQuote'],
+          properties: {
+            segment: { type: 'string' },
+            sharePct: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+            evidenceQuote: { type: 'string' },
+          },
+        },
+      },
+    },
+  },
+};
 
 function normSym(raw: any): string {
   return String(raw || '')
@@ -291,94 +338,25 @@ function extractJsonObject(text: string): any | null {
 async function callNimJson(
   systemInstruction: string,
   userPrompt: string,
-  maxTokens = 1400
+  maxTokens = 1400,
+  jsonSchema?: JsonSchemaSpec,
+  label = 'product-enrichment'
 ): Promise<{ parsed: any; modelUsed: string; provider: 'nim' | 'gemini'; geminiCitations?: GroundedCitation[] }> {
-  const nimAvailable = hasNimKey();
-  const geminiAvailable = isGeminiConfigured();
-
-  if (!nimAvailable && !geminiAvailable) {
-    throw new Error('No AI provider key configured. Add NVIDIA_NIM_API_KEY in Settings > Secrets.');
-  }
-
-  let lastNimErr = '';
-  if (nimAvailable) {
-    const { default: OpenAI } = await import('openai');
-    const client = new OpenAI({
-      apiKey: process.env.NVIDIA_NIM_API_KEY!.trim(),
-      baseURL: NIM_BASE_URL,
-      timeout: 40_000,
-      maxRetries: 0,
-    });
-    const allModels = getNimModels();
-    const now = Date.now();
-    const ready = allModels.filter(m => (nimCooldownUntil.get(m) || 0) <= now);
-    const models = ready.length ? ready : allModels;
-
-    for (const model of models) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error(`NIM (${model}) timeout`)), 32_000);
-      try {
-        const stream: any = await client.chat.completions.create(
-          {
-            model,
-            messages: [
-              { role: 'system', content: systemInstruction },
-              { role: 'user', content: userPrompt },
-            ],
-            temperature: 0.15,
-            max_tokens: maxTokens,
-            stream: true,
-            response_format: { type: 'json_object' },
-            ...(/nemotron/i.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-          } as any,
-          { signal: controller.signal }
-        );
-        const parts: string[] = [];
-        for await (const ch of stream) {
-          const d = ch?.choices?.[0]?.delta?.content;
-          if (typeof d === 'string' && d) parts.push(d);
-        }
-        const rawText = parts.join('').trim();
-        const parsed = extractJsonObject(rawText);
-        if (parsed && typeof parsed === 'object') {
-          return { parsed, modelUsed: model, provider: 'nim' };
-        }
-        lastNimErr = `NIM (${model}) returned invalid JSON.`;
-      } catch (err: any) {
-        const status = Number(err?.status || err?.statusCode || 0);
-        lastNimErr = String(err?.message || err || `NIM ${model} error`);
-        if (status === 404 || status === 503 || /timeout|abort/i.test(lastNimErr)) {
-          nimCooldownUntil.set(model, Date.now() + 180_000);
-        }
-        console.info(`[ProductEnrichment] NIM model ${model} unavailable (${status || 'err'}), trying next.`);
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-  }
-
-  // Fallback to Gemini only if NIM is not configured or all NIM models failed
-  if (geminiAvailable) {
-    const ai = createGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: GEMINI_FALLBACK_MODEL,
-      store: false,
-      generation_config: { thinking_level: 'low' },
-      system_instruction: systemInstruction,
-      input: userPrompt,
-    });
-    const parsed = extractJsonObject(interaction.output_text || '');
-    if (parsed && typeof parsed === 'object') {
-      return {
-        parsed,
-        modelUsed: GEMINI_FALLBACK_MODEL,
-        provider: 'gemini',
-        geminiCitations: extractUrlCitations(interaction),
-      };
-    }
-  }
-
-  throw new Error(lastNimErr || 'NVIDIA NIM enrichment temporarily unavailable.');
+  const res = await callStructuredJson({
+    systemInstruction,
+    prompt: userPrompt,
+    jsonSchema,
+    maxTokens,
+    temperature: 0.15,
+    timeoutMs: 60_000,
+    idleTimeoutMs: 30_000,
+    label,
+  });
+  return {
+    parsed: res.parsed,
+    modelUsed: res.modelUsed,
+    provider: res.provider,
+  };
 }
 
 async function fetchGoogleNewsEvidence(
@@ -553,7 +531,7 @@ export async function expandProductQuery(
       '  "suggestedExcludes": ["ambiguous homonym words causing noisy NSE matches, e.g. tv, broadband for cable"]\n' +
       '}';
 
-    const { parsed, modelUsed, provider } = await callNimJson(systemInstruction, userPrompt, 900);
+    const { parsed, modelUsed, provider } = await callNimJson(systemInstruction, userPrompt, 900, QUERY_EXPANSION_SCHEMA, 'query-expansion');
 
     const result: QueryExpansionResult = {
       query: rawQuery.trim(),
@@ -635,7 +613,7 @@ async function enrichSingleCompanyGrounded(
       '  "revenueMixHints": [{ "segment": "...", "sharePct": number or null, "evidenceQuote": "short factual note" }]\n' +
       '}';
 
-    const { parsed, modelUsed, provider, geminiCitations } = await callNimJson(systemInstruction, userPrompt, 1200);
+    const { parsed, modelUsed, provider, geminiCitations } = await callNimJson(systemInstruction, userPrompt, 1200, COMPANY_PROFILE_SCHEMA, 'company-profile');
 
     const roleRaw = String(parsed.valueChainRole || '').toLowerCase();
     const valueChainRole: EnrichedCompanyProfile['valueChainRole'] =
@@ -704,6 +682,27 @@ async function enrichSingleCompanyGrounded(
 
     store[sym] = { ts: Date.now(), data: profile };
     persistProfiles();
+    // Keep PostgreSQL company_theme_profiles synchronized with filings_synced_at = NOW()
+    const revNotes = revenueMixHints
+      .map(h => [h.segment, h.sharePct != null ? `${h.sharePct}%` : '', h.evidenceQuote].filter(Boolean).join(' '))
+      .filter(Boolean)
+      .join('; ');
+    upsertCompanyThemeProfile({
+      symbol: sym,
+      companyName: profile.companyName,
+      valueChainRole: profile.valueChainRole,
+      products: profile.products,
+      rawMaterials: profile.materials,
+      endMarkets: profile.endMarkets,
+      keyCustomers: profile.customers,
+      revenueMixNotes: revNotes,
+      segments: profile.segments,
+      markets: profile.markets,
+      summary: profile.summary,
+      citations: profile.citations,
+      profileVersion: 2,
+      filingsSyncedAt: new Date(),
+    }).catch(err => console.info('[ProductEnrichment] PG upsert notice:', err?.message || err));
     return profile;
   })();
 

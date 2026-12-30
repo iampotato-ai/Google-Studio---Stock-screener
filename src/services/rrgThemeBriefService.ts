@@ -1,4 +1,7 @@
-import OpenAI from 'openai';
+import {
+  callStructuredJson,
+  sanitizeStructuredValue,
+} from './aiStructuredClient';
 import {
   createGeminiClient,
   FALLBACK_GEMINI_MODELS,
@@ -109,13 +112,8 @@ export interface GenerateRrgThemeBriefInput {
 }
 
 const NIM_BASE_URL = 'https://integrate.api.nvidia.com/v1';
-const NIM_CHAT_MODELS = [
-  'nvidia/nemotron-3.5-lightning-30b-a3b',
-  'nvidia/nemotron-3.5-super-vl-120b-a12b',
-  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-] as const;
 const GROUNDING_TIMEOUT_MS = 24_000;
-const SYNTHESIS_TIMEOUT_MS = 32_000;
+const SYNTHESIS_TIMEOUT_MS = 60_000;
 const DECISION_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 60;
@@ -560,88 +558,83 @@ function buildSynthesisPrompt(params: {
   ].join('\n');
 }
 
+const RRG_THEME_BRIEF_BULLET_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['title', 'detail', 'impact', 'citationIndices'],
+  properties: {
+    title: { type: 'string' },
+    detail: { type: 'string' },
+    impact: { type: 'string' },
+    citationIndices: { type: 'array', items: { type: 'integer' } },
+  },
+};
+
+const RRG_THEME_BRIEF_SCHEMA = {
+  name: 'rrg_theme_brief',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'headline',
+      'rotationThesis',
+      'policyTailwinds',
+      'marginCommodityDrivers',
+      'demandTrends',
+      'keyRisks',
+    ],
+    properties: {
+      headline: { type: 'string' },
+      rotationThesis: { type: 'string' },
+      policyTailwinds: { type: 'array', items: RRG_THEME_BRIEF_BULLET_SCHEMA },
+      marginCommodityDrivers: { type: 'array', items: RRG_THEME_BRIEF_BULLET_SCHEMA },
+      demandTrends: { type: 'array', items: RRG_THEME_BRIEF_BULLET_SCHEMA },
+      keyRisks: { type: 'array', items: RRG_THEME_BRIEF_BULLET_SCHEMA },
+    },
+  },
+};
+
 async function runStructuredSynthesis(prompt: string): Promise<{
   parsed: Record<string, any> | null;
   provider: string;
   model: string;
   errorNote: string;
 }> {
-  const errors: string[] = [];
-
-  // Primary: NVIDIA NIM Nemotron 3.5 Lightning + verified Nemotron backups when configured
-  if (isNimKeyConfigured()) {
-    const nimClient = new OpenAI({
-      apiKey: process.env.NVIDIA_NIM_API_KEY!.trim(),
-      baseURL: NIM_BASE_URL,
-      timeout: SYNTHESIS_TIMEOUT_MS,
-      maxRetries: 0,
+  try {
+    const res = await callStructuredJson<Record<string, any>>({
+      systemInstruction:
+        'You are an institutional NSE equity strategist. Return strictly valid JSON with no markdown wrappers.',
+      prompt,
+      jsonSchema: RRG_THEME_BRIEF_SCHEMA,
+      maxTokens: 2200,
+      temperature: 0.15,
+      timeoutMs: SYNTHESIS_TIMEOUT_MS,
+      idleTimeoutMs: 30_000,
+      label: 'rrg-theme-brief',
     });
-    for (const model of NIM_CHAT_MODELS) {
-      try {
-        const completion = await withTimeout(
-          nimClient.chat.completions.create({
-            model,
-            temperature: 0.2,
-            max_tokens: 2200,
-            response_format: { type: 'json_object' },
-            chat_template_kwargs: { enable_thinking: false },
-            messages: [
-              {
-                role: 'system',
-                content:
-                  'You are an institutional NSE equity strategist. Return strictly valid JSON with no markdown wrappers.',
-              },
-              { role: 'user', content: prompt },
-            ],
-          } as any),
-          SYNTHESIS_TIMEOUT_MS + 3_000,
-          `nim:${model}`
-        );
-        const raw = completion?.choices?.[0]?.message?.content || '';
-        const parsed = parseJsonObjectFromText(raw);
-        if (parsed && (parsed.headline || parsed.rotationThesis)) {
-          return { parsed, provider: 'nvidia_nim', model, errorNote: '' };
-        }
-        errors.push(`${model} returned non-JSON`);
-      } catch (err: any) {
-        errors.push(`${model} ${formatErrorHint(err)}`);
-      }
+    const parsed = sanitizeStructuredValue(res.parsed);
+    if (parsed && (parsed.headline || parsed.rotationThesis)) {
+      return {
+        parsed,
+        provider: res.provider === 'nim' ? 'nvidia_nim' : 'google_gemini',
+        model: res.modelUsed,
+        errorNote: '',
+      };
     }
+    return {
+      parsed: null,
+      provider: 'internal_fallback',
+      model: res.modelUsed,
+      errorNote: 'Synthesis JSON missing headline/rotationThesis',
+    };
+  } catch (err: any) {
+    return {
+      parsed: null,
+      provider: 'internal_fallback',
+      model: '',
+      errorNote: formatErrorHint(err),
+    };
   }
-
-  // Fallback: Latest Gemini generative models (never flash-lite)
-  if (isGeminiConfigured()) {
-    const ai = createGeminiClient();
-    for (const model of FALLBACK_GEMINI_MODELS) {
-      try {
-        const interaction: any = await withTimeout(
-          (ai as any).interactions.create({
-            model,
-            input: prompt,
-            store: false,
-          }),
-          30_000,
-          `synth:${model}`
-        );
-        const { text } = extractInteractionTextAndSources(interaction);
-        const parsed = parseJsonObjectFromText(text);
-        if (parsed && (parsed.headline || parsed.rotationThesis)) {
-          return { parsed, provider: 'google_gemini', model, errorNote: '' };
-        }
-        errors.push(`${model} returned non-JSON`);
-      } catch (err: any) {
-        errors.push(`${model} ${formatErrorHint(err)}`);
-        continue;
-      }
-    }
-  }
-
-  return {
-    parsed: null,
-    provider: 'internal_fallback',
-    model: '',
-    errorNote: errors.length ? errors.join('; ') : 'No synthesis model configured',
-  };
 }
 
 function normalizeNimAnswers(rawAnswers: Record<string, any>): Record<string, any> {

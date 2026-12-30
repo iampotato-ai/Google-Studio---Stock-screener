@@ -17,6 +17,7 @@ import {
   getEnrichedProfilesMap,
   getEnrichedProfileCount,
 } from './productFinderEnrichmentService.js';
+import { getThemeProfileStats } from './themeProfileSearchService.js';
 import { isThemeRadarNonEquity } from './themeRadarService.js';
 
 export interface WarmupSourceBreakdown {
@@ -41,6 +42,7 @@ export interface WarmupStatus {
   skipped: number;
   failed: number;
   profiledTotal: number;
+  staleCount?: number;
   lastSymbol: string | null;
   lastError: string | null;
   recentWarmed: string[];
@@ -81,6 +83,7 @@ const state: WarmupStatus = {
   skipped: 0,
   failed: 0,
   profiledTotal: 0,
+  staleCount: 0,
   lastSymbol: null,
   lastError: null,
   recentWarmed: [],
@@ -292,8 +295,19 @@ function buildWarmupCandidates(
   return { candidates: ordered, breakdown };
 }
 
+export async function refreshWarmupDbStats(): Promise<WarmupStatus> {
+  try {
+    const dbStats = await getThemeProfileStats();
+    state.profiledTotal = dbStats.totalCount || getEnrichedProfileCount();
+    state.staleCount = dbStats.staleCount;
+  } catch {
+    state.profiledTotal = getEnrichedProfileCount();
+  }
+  return getWarmupStatus();
+}
+
 export function getWarmupStatus(): WarmupStatus {
-  const cachedCount = getEnrichedProfileCount();
+  const cachedCount = state.profiledTotal || getEnrichedProfileCount();
   return {
     ...state,
     profiledTotal: cachedCount,
@@ -326,6 +340,7 @@ export function startProductProfileWarmup(
   const force = Boolean(opts.force);
   const { candidates, breakdown } = buildWarmupCandidates(universe, limit);
   const cachedSet = getRichCachedProfileSymbols(false);
+  // Queue will prioritize DB stale profiles immediately inside async runner
   const queue = force ? candidates : candidates.filter(c => !cachedSet.has(c.symbol));
 
   cancelFlag = false;
@@ -356,11 +371,31 @@ export function startProductProfileWarmup(
     let consecutiveFailures = 0;
     let sinceLastNotify = 0;
 
+    // Prioritize stale company_theme_profiles rows (pre-backfill or profile_version < 2) before new symbols
+    let workQueue = queue;
     try {
-      for (let i = 0; i < queue.length; i += BATCH_SIZE) {
+      const dbStats = await getThemeProfileStats();
+      state.profiledTotal = dbStats.totalCount || state.profiledTotal;
+      state.staleCount = dbStats.staleCount;
+      if (!force && dbStats.staleSymbols.length > 0) {
+        const staleSet = new Set(dbStats.staleSymbols);
+        const bySymCand = new Map(candidates.map(c => [c.symbol, c]));
+        const stalePriority: CandidateItem[] = [];
+        for (const sym of dbStats.staleSymbols) {
+          const hit = bySymCand.get(sym);
+          if (hit) stalePriority.push({ ...hit, priority: 0 });
+        }
+        const remaining = queue.filter(c => !staleSet.has(c.symbol));
+        workQueue = [...stalePriority, ...remaining].slice(0, limit);
+        state.totalCandidates = Math.max(state.totalCandidates, workQueue.length);
+      }
+    } catch { /* fallback to local queue */ }
+
+    try {
+      for (let i = 0; i < workQueue.length; i += BATCH_SIZE) {
         if (cancelFlag) break;
 
-        const batch = queue.slice(i, i + BATCH_SIZE);
+        const batch = workQueue.slice(i, i + BATCH_SIZE);
         state.lastSymbol = batch[0]?.symbol || state.lastSymbol;
 
         try {
@@ -412,7 +447,7 @@ export function startProductProfileWarmup(
           break;
         }
 
-        if (i + BATCH_SIZE < queue.length && !cancelFlag) {
+        if (i + BATCH_SIZE < workQueue.length && !cancelFlag) {
           const waitMs = consecutiveFailures > 0 ? 2500 : BATCH_DELAY_MS;
           await new Promise(resolve => setTimeout(resolve, waitMs));
         }
