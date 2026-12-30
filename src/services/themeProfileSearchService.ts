@@ -14,6 +14,7 @@ import path from 'node:path';
 import { prisma } from '../db/prisma.js';
 import {
   LOCAL_FALLBACK_EMBED_MODEL,
+  DENSE_EMBED_DIM,
   cosineSimilarity,
   deserializeFloat32Buffer,
   embedPassages,
@@ -199,8 +200,42 @@ export function loadV2CatalystTextBySymbol(): Map<string, string> {
   return out;
 }
 
+let pgVectorAvailable: boolean | null = null;
+
+/**
+ * Runtime feature-detection for pgvector (available on Google AI Studio / Cloud SQL,
+ * absent on local postgres:16-alpine). Checked once per process; zero errors when absent.
+ */
+export async function detectPgVectorAvailable(): Promise<boolean> {
+  if (pgVectorAvailable !== null) return pgVectorAvailable;
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ ok: number }>>(
+      `SELECT 1 AS ok FROM pg_available_extensions WHERE name = 'vector' LIMIT 1`
+    );
+    pgVectorAvailable = rows.length > 0;
+  } catch {
+    pgVectorAvailable = false;
+  }
+  return pgVectorAvailable;
+}
+
+function toPgVectorLiteral(vec: Float32Array | null | undefined): string | null {
+  if (!vec || vec.length !== DENSE_EMBED_DIM) return null;
+  const parts = new Array<string>(vec.length);
+  for (let i = 0; i < vec.length; i++) parts[i] = Number(vec[i]).toFixed(6);
+  return `[${parts.join(',')}]`;
+}
+
 export async function ensureThemeProfilesTable(): Promise<void> {
   if (tableReady) return;
+  const hasPgVec = await detectPgVectorAvailable();
+  if (hasPgVec) {
+    try {
+      await prisma.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS vector`);
+    } catch {
+      pgVectorAvailable = false;
+    }
+  }
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS company_theme_profiles (
       symbol TEXT PRIMARY KEY,
@@ -233,6 +268,19 @@ export async function ensureThemeProfilesTable(): Promise<void> {
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS idx_ctp_synced ON company_theme_profiles (filings_synced_at)
   `);
+  if (pgVectorAvailable) {
+    try {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE company_theme_profiles ADD COLUMN IF NOT EXISTS embedding_vec vector(${DENSE_EMBED_DIM})`
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE INDEX IF NOT EXISTS idx_ctp_vec ON company_theme_profiles USING hnsw (embedding_vec vector_cosine_ops)`
+      );
+    } catch {
+      // Non-fatal fallback: keep BYTEA Float32 scan if extension privilege or index build fails
+      pgVectorAvailable = false;
+    }
+  }
   tableReady = true;
 }
 
@@ -354,6 +402,15 @@ export async function upsertCompanyThemeProfile(
     syncedIso
   );
 
+  const vecLit = pgVectorAvailable ? toPgVectorLiteral(vecs[0]) : null;
+  if (pgVectorAvailable && vecLit) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE company_theme_profiles SET embedding_vec = $2::vector WHERE symbol = $1`,
+      sym,
+      vecLit
+    ).catch(() => {});
+  }
+
   vectorIndex = null;
 }
 
@@ -419,11 +476,129 @@ export async function getFreshProfileSymbolsFromDb(): Promise<Set<string>> {
   return fresh;
 }
 
+let autoHydrateInFlight: Promise<number> | null = null;
+let autoHydrateAttempted = false;
+
+/**
+ * Loads the union of profiles from data/theme_radar_enriched_profiles.json and
+ * PostgreSQL PersistentJsonCache ('theme_radar_enriched_profiles').
+ */
+export async function loadUnionRawEnrichedProfiles(): Promise<Array<{ sym: string; entry: any }>> {
+  const merged = new Map<string, any>();
+  const pickNewer = (sym: string, entry: any) => {
+    if (!sym || !entry || typeof entry !== 'object') return;
+    const prev = merged.get(sym);
+    if (!prev) {
+      merged.set(sym, entry);
+      return;
+    }
+    const prevTs = Number(prev?.ts || 0) || Date.parse(String(prev?.data?.enrichedAt || '')) || 0;
+    const curTs = Number(entry?.ts || 0) || Date.parse(String(entry?.data?.enrichedAt || '')) || 0;
+    if (curTs >= prevTs) merged.set(sym, entry);
+  };
+
+  try {
+    const file = path.join(process.cwd(), 'data', 'theme_radar_enriched_profiles.json');
+    if (fs.existsSync(file)) {
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const obj = raw?.profiles || raw || {};
+      for (const [k, v] of Object.entries<any>(obj)) {
+        const sym = normSym(v?.data?.symbol || k);
+        pickNewer(sym, v);
+      }
+    }
+  } catch { /* ignore file read error */ }
+
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ payload: any }>>(
+      `SELECT payload FROM "PersistentJsonCache" WHERE id = $1`,
+      'theme_radar_enriched_profiles'
+    );
+    const obj = rows?.[0]?.payload?.profiles || rows?.[0]?.payload || {};
+    for (const [k, v] of Object.entries<any>(obj)) {
+      const sym = normSym(v?.data?.symbol || k);
+      pickNewer(sym, v);
+    }
+  } catch { /* table may not exist yet */ }
+
+  return Array.from(merged.entries()).map(([sym, entry]) => ({ sym, entry }));
+}
+
+async function autoHydrateThemeProfilesIfEmpty(): Promise<number> {
+  if (autoHydrateAttempted) return 0;
+  if (autoHydrateInFlight) return autoHydrateInFlight;
+  autoHydrateInFlight = (async () => {
+    try {
+      await ensureThemeProfilesTable();
+      const cntRows = await prisma.$queryRawUnsafe<Array<{ cnt: number }>>(
+        `SELECT COUNT(*)::int AS cnt FROM company_theme_profiles`
+      );
+      if (Number(cntRows?.[0]?.cnt || 0) > 0) {
+        autoHydrateAttempted = true;
+        return 0;
+      }
+      const union = await loadUnionRawEnrichedProfiles();
+      if (!union.length) {
+        autoHydrateAttempted = true;
+        return 0;
+      }
+      const v2CatMap = loadV2CatalystTextBySymbol();
+      let written = 0;
+      const BATCH = 40;
+      for (let i = 0; i < union.length; i += BATCH) {
+        const slice = union.slice(i, i + BATCH);
+        for (const { sym, entry } of slice) {
+          const d = entry?.data;
+          if (!d || typeof d !== 'object') continue;
+          await upsertCompanyThemeProfile(
+            {
+              symbol: sym,
+              companyName: String(d.companyName || sym),
+              valueChainRole: d.valueChainRole || null,
+              products: d.products || null,
+              rawMaterials: Array.isArray(d.materials) ? d.materials : [],
+              endMarkets: Array.isArray(d.endMarkets) ? d.endMarkets : [],
+              keyCustomers: Array.isArray(d.customers) ? d.customers : [],
+              revenueMixNotes: Array.isArray(d.revenueMixHints)
+                ? d.revenueMixHints.map((h: any) => [h?.segment, h?.sharePct != null ? `${h.sharePct}%` : '', h?.evidenceQuote].filter(Boolean).join(' ')).join('; ')
+                : '',
+              summary: d.summary || d.products || '',
+              segments: d.segments || '',
+              citations: Array.isArray(d.citations) ? d.citations : [],
+              filingsSyncedAt: d.enrichedAt ? new Date(String(d.enrichedAt)) : new Date(Number(entry?.ts || Date.now())),
+              profileVersion: 1,
+            },
+            { allowRemoteEmbedding: false, v2CatText: v2CatMap.get(sym) || '' }
+          );
+          written++;
+        }
+      }
+      autoHydrateAttempted = true;
+      invalidateThemeProfileVectorIndex();
+      console.log(`[ThemeProfileSearch] Auto-hydrated ${written} profiles into empty company_theme_profiles table.`);
+      return written;
+    } catch (err: any) {
+      console.info('[ThemeProfileSearch] Auto-hydrate skipped:', err?.message || err);
+      return 0;
+    } finally {
+      autoHydrateInFlight = null;
+    }
+  })();
+  return autoHydrateInFlight;
+}
+
 async function ensureVectorIndex(): Promise<{ primaryModel: string; entries: VectorEntry[]; bySymbol: Map<string, VectorEntry> }> {
-  if (vectorIndex && Date.now() - vectorIndex.ts < VECTOR_INDEX_TTL_MS) {
+  if (vectorIndex && vectorIndex.entries.length > 0 && Date.now() - vectorIndex.ts < VECTOR_INDEX_TTL_MS) {
     return vectorIndex;
   }
   await ensureThemeProfilesTable();
+  // Non-blocking: only trigger empty-table hydration when zero rows exist (never block /search on upgrades)
+  const quickCnt = await prisma.$queryRawUnsafe<Array<{ cnt: number }>>(
+    `SELECT COUNT(*)::int AS cnt FROM company_theme_profiles`
+  ).catch(() => [{ cnt: 1 }]);
+  if (Number(quickCnt?.[0]?.cnt || 0) === 0) {
+    void autoHydrateThemeProfilesIfEmpty();
+  }
   const rows = await prisma.$queryRawUnsafe<Array<{
     symbol: string;
     company_name: string;
@@ -538,22 +713,47 @@ export async function hybridSearchThemeProfiles(
     }
   }
 
-  // 2. Fast in-memory Float32 cosine similarity scan (<5ms for 1,000-3,500 profiles)
+  // 2. Vector cosine similarity: pgvector HNSW when available + dense query vec, else in-memory Float32 scan
   const { vec: qVec, model: qModel } = await embedQuery(combinedQuery, {
     preferModel: idx.primaryModel,
   });
-  const vecCandidates: Array<{ symbol: string; score: number }> = [];
   const vecScoreMap = new Map<string, number>();
-  for (const e of idx.entries) {
-    if (!e.vec.length || e.vec.length !== qVec.length) continue;
-    const sim = cosineSimilarity(qVec, e.vec);
-    if (sim > 0.08) {
-      vecCandidates.push({ symbol: e.symbol, score: sim });
-      vecScoreMap.set(e.symbol, sim);
+  let vecRanked: string[] = [];
+  const qVecLit = pgVectorAvailable ? toPgVectorLiteral(qVec) : null;
+  if (pgVectorAvailable && qVecLit) {
+    try {
+      const pgVecRows = await prisma.$queryRawUnsafe<Array<{ symbol: string; sim: number }>>(
+        `SELECT symbol, (1 - (embedding_vec <=> $1::vector))::float8 AS sim
+         FROM company_theme_profiles
+         WHERE embedding_vec IS NOT NULL
+         ORDER BY embedding_vec <=> $1::vector ASC
+         LIMIT 200`,
+        qVecLit
+      );
+      for (const r of pgVecRows) {
+        const s = Number(r.sim) || 0;
+        if (s > 0.08) {
+          vecRanked.push(r.symbol);
+          vecScoreMap.set(r.symbol, s);
+        }
+      }
+    } catch {
+      vecRanked = [];
     }
   }
-  vecCandidates.sort((a, b) => b.score - a.score);
-  const vecRanked = vecCandidates.slice(0, 200).map(x => x.symbol);
+  if (!vecRanked.length) {
+    const vecCandidates: Array<{ symbol: string; score: number }> = [];
+    for (const e of idx.entries) {
+      if (!e.vec.length || e.vec.length !== qVec.length) continue;
+      const sim = cosineSimilarity(qVec, e.vec);
+      if (sim > 0.08) {
+        vecCandidates.push({ symbol: e.symbol, score: sim });
+        vecScoreMap.set(e.symbol, sim);
+      }
+    }
+    vecCandidates.sort((a, b) => b.score - a.score);
+    vecRanked = vecCandidates.slice(0, 200).map(x => x.symbol);
+  }
 
   // 3. Fuse via Reciprocal Rank Fusion (0.55 vector + 0.45 lexical, k = 60)
   const fused = computeHybridRrfScores(vecRanked, lexRanked, {

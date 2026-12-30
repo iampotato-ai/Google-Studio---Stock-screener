@@ -82,6 +82,7 @@ import {
 import {
   getThemeHeatHistoryStore,
   computeThemeHeatMomentum,
+  computeExCatalystScaledHeat,
   saveLiveThemeHeatSnapshot,
   backfillThemeHeatSnapshotsFromDailyBar,
   getThemeHistoryById,
@@ -225,6 +226,8 @@ import {
 } from './src/services/rrgThemeBriefService.js';
 import {
   getFreshMaterializedThemeRadar,
+  getStaleOrFreshMaterializedThemeRadar,
+  hydrateMaterializedThemeCacheFromPg,
   runThemeMaterializer,
   reloadMaterializedThemeCacheFromDisk,
   invalidateAllThemeRadarCaches,
@@ -26886,12 +26889,41 @@ app.get(['/api/theme-radar/overview', '/api/v1/theme-radar/overview'], async (re
     const windowDays = Math.max(7, Math.min(120, parseInt(String(req.query.days || '30'), 10) || 30));
     const force = String(req.query.force || '') === '1' || String(req.query.force || '') === 'true';
 
-    // Serve pre-computed schema_version: 2 materialized snapshot for default full-universe view
+    // Serve pre-computed schema_version: 3 materialized snapshot (SWR: return stale + background refresh)
     if (capTier === 'all' && minGroupSize === 3 && windowDays === 30) {
       if (!force) {
-        const cached = getFreshMaterializedThemeRadar();
-        if (cached?.overview) {
-          return res.json({ success: true, ...cached.overview, materializedAt: cached.generatedAt, cacheHit: true });
+        const swr = getStaleOrFreshMaterializedThemeRadar();
+        if (swr?.data?.overview) {
+          if (swr.isStale) {
+            void getUniverseCached()
+              .then(u => runThemeMaterializer(u, { force: false, reason: 'overview_swr_bg' }))
+              .catch(() => {});
+          }
+          return res.json({
+            success: true,
+            ...swr.data.overview,
+            materializedAt: swr.data.generatedAt,
+            cacheHit: true,
+            staleRevalidating: swr.isStale,
+          });
+        }
+        const pgOk = await hydrateMaterializedThemeCacheFromPg();
+        if (pgOk) {
+          const hydrated = getStaleOrFreshMaterializedThemeRadar();
+          if (hydrated?.data?.overview) {
+            if (hydrated.isStale) {
+              void getUniverseCached()
+                .then(u => runThemeMaterializer(u, { force: false, reason: 'overview_pg_swr_bg' }))
+                .catch(() => {});
+            }
+            return res.json({
+              success: true,
+              ...hydrated.data.overview,
+              materializedAt: hydrated.data.generatedAt,
+              cacheHit: true,
+              staleRevalidating: hydrated.isStale,
+            });
+          }
         }
       }
       const universe = await getUniverseCached();
@@ -26933,9 +26965,10 @@ app.get(['/api/theme-radar/overview', '/api/v1/theme-radar/overview'], async (re
       snapshotDays = store.days.length;
       const todayDate = getIstDateStr();
       enrichedThemes = overview.themes.map(t => {
-        const mom = computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || []);
+        const exCatHeat = computeExCatalystScaledHeat(t.heatBreakdown);
+        const mom = computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || [], 3, exCatHeat);
         if (mom.breadthThrust) breadthThrustCount++;
-        if (mom.heatDelta7d !== null && mom.heatDelta7d >= 10) heatSurgeCount++;
+        if (mom.heatDelta7d !== null && mom.heatDelta7d >= 15 && (mom.b50Delta7d ?? -999) >= 10) heatSurgeCount++;
 
         // Add heat roll-over exit caution when Δ7D drops sharply & breadth breaks <55%
         let crowdingRisk = t.crowdingRisk;
@@ -27016,11 +27049,39 @@ app.get(['/api/theme-radar/history/:themeId', '/api/v1/theme-radar/history/:them
   }
 });
 
+app.post(['/api/theme-radar/materialize', '/api/v1/theme-radar/materialize'], async (req, res) => {
+  try {
+    const force = req.body?.force !== false && String(req.query.force ?? '1') !== '0';
+    const universe = await getUniverseCached();
+    const mat = await runThemeMaterializer(universe, {
+      force,
+      reason: String(req.body?.reason || 'api_materialize'),
+    });
+    return res.json({
+      success: true,
+      schema_version: mat.schema_version,
+      generatedAt: mat.generatedAt,
+      durationMs: mat.durationMs,
+      stageTimingsMs: mat.stageTimingsMs,
+      themesCount: mat.overview?.themes?.length ?? 0,
+      rrgCount: mat.rrg?.items?.length ?? 0,
+      clustersCount: mat.clusters?.clusters?.length ?? 0,
+      confluenceCount: mat.confluence?.entries?.length ?? 0,
+      snapshotSaved: mat.snapshotSaved,
+      alertsTriggered: mat.alertsTriggered,
+    });
+  } catch (err: any) {
+    console.error('[Theme Radar Materialize] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to materialize Theme Radar' });
+  }
+});
+
 app.post(['/api/theme-radar/snapshots/backfill', '/api/v1/theme-radar/snapshots/backfill'], async (req, res) => {
   try {
-    const days = Math.max(5, Math.min(35, parseInt(String(req.body?.days || '22'), 10) || 22));
+    const days = Math.max(5, Math.min(40, parseInt(String(req.body?.days || '30'), 10) || 30));
+    const forceOverwritePreV3 = Boolean(req.body?.forceOverwritePreV3);
     const universe = await getUniverseCached();
-    const result = await backfillThemeHeatSnapshotsFromDailyBar(universe, days);
+    const result = await backfillThemeHeatSnapshotsFromDailyBar(universe, days, { forceOverwritePreV3 });
     // Refresh today's live snapshot too so live + history are immediately current
     const overview = getThemeRadarOverview(universe, { capTier: 'all', minGroupSize: 3, windowDays: 30, force: true });
     await saveLiveThemeHeatSnapshot(overview.themes, true);

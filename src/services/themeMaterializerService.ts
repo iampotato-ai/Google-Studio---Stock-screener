@@ -34,6 +34,7 @@ import {
 import {
   getThemePhraseSpikes,
   getNarrativeSignalsBySymbol,
+  invalidatePhraseSpikeCache,
 } from './phraseSpikeService.js';
 import {
   getThemeConfluence,
@@ -44,15 +45,18 @@ import {
   saveLiveThemeHeatSnapshot,
   getThemeHeatHistoryStore,
   computeThemeHeatMomentum,
+  computeExCatalystScaledHeat,
   getIstDateStr,
 } from './themeHeatSnapshotService.js';
 import { evaluateThemeAlerts } from './themeAlertService.js';
 import { nseSurveillanceService } from './nseSurveillanceService.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
+import { prisma } from '../db/prisma.js';
 
 export const THEME_MATERIALIZER_SCHEMA_VERSION = 3;
 export const THEME_MATERIALIZER_TTL_MS = 45 * 60 * 1000; // 45 min
-const CACHE_FILE = path.join(process.cwd(), 'data', 'theme_radar_materialized_v2.json');
+const PG_CACHE_ID = 'theme_radar_materialized_v3' as const;
+const CACHE_FILE = path.join(process.cwd(), 'data', 'theme_radar_materialized_v3.json');
 
 export interface MaterializedThemeRadarPayload {
   schema_version: number;
@@ -105,6 +109,30 @@ export function reloadMaterializedThemeCacheFromDisk(): boolean {
   }
 }
 
+export async function hydrateMaterializedThemeCacheFromPg(): Promise<boolean> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ payload: any }>>(
+      `SELECT payload FROM "PersistentJsonCache" WHERE id = $1`,
+      PG_CACHE_ID
+    );
+    const entry = rows?.[0]?.payload?.materialized;
+    const data = entry?.data;
+    const ts = Number(entry?.ts || 0);
+    if (
+      data &&
+      typeof data === 'object' &&
+      Number(data.schema_version) >= THEME_MATERIALIZER_SCHEMA_VERSION &&
+      ts > 0
+    ) {
+      ramSnapshot = { ts, data };
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function getFreshMaterializedThemeRadar(): MaterializedThemeRadarPayload | null {
   if (!ramSnapshot) return null;
   if (Number(ramSnapshot.data?.schema_version) < THEME_MATERIALIZER_SCHEMA_VERSION) return null;
@@ -112,12 +140,29 @@ export function getFreshMaterializedThemeRadar(): MaterializedThemeRadarPayload 
   return ramSnapshot.data;
 }
 
-export function invalidateAllThemeRadarCaches(): void {
+/**
+ * Stale-while-revalidate reader for Cloud Run & cold restarts:
+ * returns existing schema_version >= 3 snapshot even if TTL elapsed, paired with `isStale`.
+ */
+export function getStaleOrFreshMaterializedThemeRadar(): {
+  data: MaterializedThemeRadarPayload;
+  isStale: boolean;
+} | null {
+  if (!ramSnapshot) return null;
+  if (Number(ramSnapshot.data?.schema_version) < THEME_MATERIALIZER_SCHEMA_VERSION) return null;
+  return {
+    data: ramSnapshot.data,
+    isStale: Date.now() - ramSnapshot.ts >= THEME_MATERIALIZER_TTL_MS,
+  };
+}
+
+export function invalidateAllThemeRadarCaches(clearEmergentDisk = false): void {
   ramSnapshot = null;
   invalidateThemeCorpusCache();
   invalidateThemeRadarOverviewCache();
   invalidateSubThemeRrgCache();
   invalidatePriceClusterCache();
+  invalidatePhraseSpikeCache(clearEmergentDisk);
   invalidateThemeConfluenceCache();
 }
 
@@ -132,14 +177,15 @@ function enrichOverviewWithHeatHistory(
   const todayDate = getIstDateStr();
 
   const enrichedThemes = overview.themes.map(t => {
+    const exCatHeat = computeExCatalystScaledHeat(t.heatBreakdown);
     const mom = store
-      ? computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || [])
+      ? computeThemeHeatMomentum(t.heatScore, t.breadth50Pct, todayDate, store.byTheme.get(t.id) || [], 3, exCatHeat)
       : null;
 
     let crowdingRisk = t.crowdingRisk;
     if (mom) {
       if (mom.breadthThrust) breadthThrustCount++;
-      if (mom.heatDelta7d !== null && mom.heatDelta7d >= 10) heatSurgeCount++;
+      if (mom.heatDelta7d !== null && mom.heatDelta7d >= 15 && (mom.b50Delta7d ?? -999) >= 10) heatSurgeCount++;
       if (mom.heatDelta7d !== null && mom.heatDelta7d <= -10 && t.breadth50Pct < 55 && crowdingRisk) {
         const flags = crowdingRisk.flags.includes(`Heat Rolling Over (${mom.heatDelta7d} 7D)`)
           ? crowdingRisk.flags
@@ -225,16 +271,32 @@ export async function runThemeMaterializer(
     const reason = options?.reason || (force ? 'force' : 'lazy');
     console.log(`[ThemeMaterializer] Starting sequential run (reason=${reason}, universe=${universe.length})`);
 
+    // When force is requested, explicitly clear all module-level RAM sub-caches and emergent disk cache
+    if (force) {
+      invalidateSubThemeRrgCache();
+      invalidatePriceClusterCache();
+      invalidatePhraseSpikeCache(true);
+      invalidateThemeConfluenceCache();
+    }
+
     // 0. Load shared bounded 205-day NSE DailyBar matrix (1 DB query for the entire pipeline)
     let ts = Date.now();
     const corpus = await loadThemeCorpusMatrix({ force });
     stageTimingsMs.corpus = Date.now() - ts;
 
-    // 1. Overview (uses shared corpus + narrative + surveillance)
+    // 1. Phrase Spikes FIRST (runs exactly once so Overview reuses cached narrative signals)
+    ts = Date.now();
+    const spikes = await getThemePhraseSpikes(universe, { windowDays: 30, force }).catch(err => {
+      console.info('[ThemeMaterializer] Phrase spikes notice:', err?.message || err);
+      return null;
+    });
+    stageTimingsMs.phraseSpikes = Date.now() - ts;
+
+    // 2. Overview (uses shared corpus + just-built phraseSpikes cache + surveillance)
     ts = Date.now();
     let narrativeMap: Map<string, any> | undefined;
     try {
-      narrativeMap = await getNarrativeSignalsBySymbol(universe, 30);
+      narrativeMap = await getNarrativeSignalsBySymbol(universe, 30, false);
     } catch { /* optional */ }
     let surveillanceMap: Record<string, any> | undefined;
     try {
@@ -257,7 +319,7 @@ export async function runThemeMaterializer(
     const overview = enrichOverviewWithHeatHistory(rawOverview, histStore);
     stageTimingsMs.overview = Date.now() - ts;
 
-    // 2. Sub-Theme RRG & Breadth Flips (sequential, reuses corpus)
+    // 3. Sub-Theme RRG & Breadth Flips (sequential, reuses corpus)
     ts = Date.now();
     const rrg = await getSubThemeRrgAndFlips(universe, {
       benchmark: 'market',
@@ -268,7 +330,7 @@ export async function runThemeMaterializer(
     });
     stageTimingsMs.rrg = Date.now() - ts;
 
-    // 3. Price Correlation Clusters (sequential, reuses corpus)
+    // 4. Price Correlation Clusters (sequential, reuses corpus)
     ts = Date.now();
     const clusters = await getPriceCorrelationClusters(universe, {
       windowMode: 'blend',
@@ -276,14 +338,6 @@ export async function runThemeMaterializer(
       force,
     });
     stageTimingsMs.clusters = Date.now() - ts;
-
-    // 4. Phrase Spikes (sequential)
-    ts = Date.now();
-    const spikes = await getThemePhraseSpikes(universe, { windowDays: 30, force }).catch(err => {
-      console.info('[ThemeMaterializer] Phrase spikes notice:', err?.message || err);
-      return null;
-    });
-    stageTimingsMs.phraseSpikes = Date.now() - ts;
 
     // 5. Cross-Tab Confluence (sequential, reuses precomputed stages!)
     ts = Date.now();
@@ -345,7 +399,7 @@ export async function runThemeMaterializer(
     const envelope = { materialized: { ts: Date.now(), data: payload } };
     ramSnapshot = envelope.materialized;
     writeLocalAtomic(envelope);
-    schedulePgCachePersist('theme_radar_materialized_v2', envelope, 100);
+    schedulePgCachePersist(PG_CACHE_ID, envelope, 100);
 
     console.log(
       `[ThemeMaterializer] Completed in ${payload.durationMs}ms | themes=${overview.themes.length} | rrg=${rrg.items.length} | clusters=${clusters.clusters.length} | confluence=${confluence.entries.length} | stages=${JSON.stringify(stageTimingsMs)}`
@@ -361,5 +415,7 @@ export async function runThemeMaterializer(
   }
 }
 
-// Attempt instant non-blocking local read at module import (ignores schema_version < 2)
-reloadMaterializedThemeCacheFromDisk();
+// Postgres-first hydration (non-blocking), falling back to local disk for offline dev
+if (!reloadMaterializedThemeCacheFromDisk()) {
+  void hydrateMaterializedThemeCacheFromPg();
+}

@@ -193,11 +193,17 @@ export async function getThemeConfluence(
     if (cl) enginesEvaluated.push('Tape Clusters');
     if (sp) enginesEvaluated.push('Phrase Spikes');
 
-    // Universe lookup map
+    // Universe lookup map — mirror themeRadarService normSym(u.clean_ticker || u.ticker || u.symbol)
+    // plus hyphen/underscore variants (e.g. BAJAJ-AUTO <-> BAJAJ_AUTO)
     const uMap = new Map<string, any>();
     for (const u of universe) {
-      const sym = normSym(u.symbol);
-      if (sym && !uMap.has(sym)) uMap.set(sym, u);
+      const sym = normSym(u?.clean_ticker || u?.ticker || u?.symbol);
+      if (!sym) continue;
+      if (!uMap.has(sym)) uMap.set(sym, u);
+      const hy = sym.replace(/_/g, '-');
+      const un = sym.replace(/-/g, '_');
+      if (hy !== sym && !uMap.has(hy)) uMap.set(hy, u);
+      if (un !== sym && !uMap.has(un)) uMap.set(un, u);
     }
 
     // Mutable candidate accumulator
@@ -230,7 +236,7 @@ export async function getThemeConfluence(
       const sym = normSym(rawSym);
       let a = accMap.get(sym);
       if (!a) {
-        const u = uMap.get(sym);
+        const u = uMap.get(sym) || uMap.get(sym.replace(/-/g, '_')) || uMap.get(sym.replace(/_/g, '-'));
         const close = Number(u?.close ?? fallback?.close ?? 0);
         a = {
           symbol: sym,
@@ -241,7 +247,11 @@ export async function getThemeConfluence(
           ret1m: u?.ret1m != null ? Number(u.ret1m) : (fallback?.ret1m ?? null),
           ret3m: u?.ret3m != null ? Number(u.ret3m) : (fallback?.ret3m ?? null),
           rvol: u?.rvol != null ? Number(u.rvol) : (fallback?.rvol ?? null),
-          above50: u?.above50 ?? (u?.sma50 ? close > Number(u.sma50) : null),
+          above50: (() => {
+            if (typeof u?.above50 === 'boolean') return u.above50;
+            const s50 = Number(u?.SMA50 ?? u?.sma50 ?? 0);
+            return Number.isFinite(close) && close > 0 && Number.isFinite(s50) && s50 > 0 ? close > s50 : null;
+          })(),
           triggers: new Set<string>(),
           signals: new Map(),
           themeId: null,

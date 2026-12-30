@@ -12,9 +12,17 @@
 
 export const LOCAL_FALLBACK_EMBED_MODEL = 'local-tfidf-trigram-v1';
 export const LOCAL_EMBED_DIM = 256;
+export const DENSE_EMBED_DIM = 768;
 const NIM_EMBED_MODELS = ['nvidia/nemotron-3.5-embed-8b', 'nvidia/nemotron-3.5-embed-1b'] as const;
 const NIM_EMBED_URL = 'https://integrate.api.nvidia.com/v1/embeddings';
 const CIRCUIT_COOLDOWN_MS = 10 * 60 * 1000;
+const GEMINI_FREE_TIER_PACING_MS = 100;
+
+export function getGeminiEmbeddingModelOrder(): string[] {
+  const override = (process.env.GEMINI_EMBEDDING_MODEL || '').trim().replace(/^models\//i, '');
+  const list = [override || 'gemini-embedding-2', 'gemini-embedding-2', 'gemini-embedding-001'];
+  return Array.from(new Set(list.filter(Boolean)));
+}
 
 const modelCooldownUntil = new Map<string, number>();
 const queryCache = new Map<string, { ts: number; vec: Float32Array; model: string }>();
@@ -184,51 +192,85 @@ async function tryNimEmbeddings(
 
 async function tryGeminiEmbedding(
   text: string,
+  inputType: 'query' | 'passage' = 'query',
   timeoutMs = 8_000
 ): Promise<{ vec: Float32Array; model: string } | null> {
   const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key || key === 'dummy') return null;
-  const model = 'text-embedding-004';
-  if ((modelCooldownUntil.get(model) || 0) > Date.now()) return null;
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(key)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: { parts: [{ text: text.slice(0, 2000) }] } }),
-        signal: AbortSignal.timeout(timeoutMs),
+  const models = getGeminiEmbeddingModelOrder();
+  const prefix = inputType === 'query' ? 'task: search result | query: ' : 'title: none | text: ';
+  const taskType = inputType === 'query' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT';
+
+  for (const model of models) {
+    if ((modelCooldownUntil.get(model) || 0) > Date.now()) continue;
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: { parts: [{ text: `${prefix}${text}`.slice(0, 2000) }] },
+            taskType,
+            outputDimensionality: DENSE_EMBED_DIM,
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        }
+      );
+      if (!res.ok) {
+        modelCooldownUntil.set(model, Date.now() + CIRCUIT_COOLDOWN_MS);
+        console.info(`[embeddingClient] Gemini ${model} HTTP ${res.status} — cooling down 10m.`);
+        continue;
       }
-    );
-    if (!res.ok) {
+      const json: any = await res.json();
+      const vals = json?.embedding?.values;
+      if (Array.isArray(vals) && vals.length > 0) {
+        return { vec: l2Normalize(vals), model: `gemini/${model}` };
+      }
+    } catch {
       modelCooldownUntil.set(model, Date.now() + CIRCUIT_COOLDOWN_MS);
-      return null;
     }
-    const json: any = await res.json();
-    const vals = json?.embedding?.values;
-    if (Array.isArray(vals) && vals.length > 0) {
-      return { vec: l2Normalize(vals), model: `gemini/${model}` };
-    }
-  } catch {
-    modelCooldownUntil.set(model, Date.now() + CIRCUIT_COOLDOWN_MS);
   }
   return null;
 }
 
 /**
- * Generates batched passage embeddings with seamless fallback to local TF+char-trigram vectors.
+ * Generates batched passage embeddings (1 text per Gemini embedContent call with RPM pacing)
+ * with seamless fallback: NIM -> gemini-embedding-2 -> gemini-embedding-001 -> local-tfidf-trigram-v1.
  */
 export async function embedPassages(
   texts: string[],
-  opts?: { allowRemote?: boolean }
+  opts?: { allowRemote?: boolean; pacingMs?: number; preferGemini?: boolean }
 ): Promise<{ vecs: Float32Array[]; model: string; isDense: boolean }> {
   if (!texts.length) return { vecs: [], model: LOCAL_FALLBACK_EMBED_MODEL, isDense: false };
   const allowRemote = opts?.allowRemote !== false;
+  const pacingMs = Math.max(0, opts?.pacingMs ?? GEMINI_FREE_TIER_PACING_MS);
 
-  if (allowRemote && texts.length <= 32) {
+  if (allowRemote && !opts?.preferGemini && texts.length <= 32) {
     const nim = await tryNimEmbeddings(texts, 'passage');
     if (nim) return { vecs: nim.vecs, model: nim.model, isDense: true };
   }
+
+  if (allowRemote && (process.env.GEMINI_API_KEY || '').trim() && texts.length <= 32) {
+    const vecs: Float32Array[] = [];
+    let usedModel = '';
+    for (let i = 0; i < texts.length; i++) {
+      if (i > 0 && pacingMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, pacingMs));
+      }
+      const g = await tryGeminiEmbedding(texts[i], 'passage');
+      if (!g) {
+        vecs.length = 0;
+        break;
+      }
+      if (!usedModel) usedModel = g.model;
+      vecs.push(g.vec);
+    }
+    if (vecs.length === texts.length && usedModel) {
+      return { vecs, model: usedModel, isDense: true };
+    }
+  }
+
   return {
     vecs: texts.map(t => computeLocalSemanticVector(t)),
     model: LOCAL_FALLBACK_EMBED_MODEL,
@@ -259,16 +301,16 @@ export async function embedQuery(
   if (existing) return existing;
 
   const task = (async () => {
+    const gem = await tryGeminiEmbedding(normQ, 'query');
+    if (gem) {
+      queryCache.set(normQ, { ts: Date.now(), ...gem });
+      return gem;
+    }
     const nim = await tryNimEmbeddings([normQ], 'query');
     if (nim?.vecs?.[0]) {
       const out = { vec: nim.vecs[0], model: nim.model };
       queryCache.set(normQ, { ts: Date.now(), ...out });
       return out;
-    }
-    const gem = await tryGeminiEmbedding(normQ);
-    if (gem) {
-      queryCache.set(normQ, { ts: Date.now(), ...gem });
-      return gem;
     }
     const out = { vec: computeLocalSemanticVector(normQ), model: LOCAL_FALLBACK_EMBED_MODEL };
     queryCache.set(normQ, { ts: Date.now(), ...out });

@@ -10,6 +10,13 @@
  */
 
 import { prisma } from '../db/prisma.js';
+import {
+  empiricalBayesShrink,
+  computeCrossSectionalHeatScores,
+  classifyLifecycleRegime,
+} from './themeScoringEngine.js';
+
+export const CURRENT_HEAT_SCORE_VERSION = 3;
 
 export interface ThemeHeatPoint {
   date: string;
@@ -69,6 +76,7 @@ interface StoredSnapshotRow {
   highVolPct: number;
   lifecycle: string;
   source: string;
+  scoreVersion?: number;
 }
 
 const TABLE_NAME = 'ThemeHeatSnapshot';
@@ -151,10 +159,14 @@ export async function ensureThemeHeatTable(): Promise<boolean> {
           "highVolPct" INT NOT NULL,
           "lifecycle" TEXT NOT NULL,
           "source" TEXT NOT NULL DEFAULT 'live',
+          "scoreVersion" INT NOT NULL DEFAULT 1,
           "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           PRIMARY KEY ("tradeDate", "themeId")
         )
       `);
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE "${TABLE_NAME}" ADD COLUMN IF NOT EXISTS "scoreVersion" INT NOT NULL DEFAULT 1`
+      );
       await prisma.$executeRawUnsafe(`
         CREATE INDEX IF NOT EXISTS "idx_theme_heat_snapshot_theme_date"
         ON "${TABLE_NAME}" ("themeId", "tradeDate" DESC)
@@ -174,11 +186,14 @@ export async function ensureThemeHeatTable(): Promise<boolean> {
 async function upsertSnapshotBatch(
   tradeDate: string,
   rows: ThemeSnapshotRowInput[],
-  source: 'live' | 'backfill'
+  source: 'live' | 'backfill',
+  opts?: { scoreVersion?: number; forceOverwritePreV3?: boolean }
 ): Promise<number> {
   if (!rows.length) return 0;
   const ok = await ensureThemeHeatTable();
   if (!ok) return 0;
+  const scoreVersion = opts?.scoreVersion ?? CURRENT_HEAT_SCORE_VERSION;
+  const forceOverwritePreV3 = Boolean(opts?.forceOverwritePreV3);
 
   let written = 0;
   const BATCH_SIZE = 50;
@@ -189,7 +204,7 @@ async function upsertSnapshotBatch(
     let p = 1;
     for (const r of chunk) {
       valuesSql.push(
-        `($${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, NOW())`
+        `($${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, NOW())`
       );
       params.push(
         tradeDate,
@@ -205,11 +220,13 @@ async function upsertSnapshotBatch(
         r.medianRet1m !== null && Number.isFinite(Number(r.medianRet1m)) ? round1(Number(r.medianRet1m)) : null,
         Math.max(0, Math.min(100, Math.round(Number(r.highVolPct) || 0))),
         String(r.lifecycle || 'Cooling').slice(0, 32),
-        source
+        source,
+        scoreVersion
       );
     }
 
-    // Never overwrite a verified 'live' snapshot with a 'backfill' estimate
+    // Never overwrite a verified same-version 'live' snapshot with a 'backfill' estimate,
+    // UNLESS forceOverwritePreV3 is set and the existing row is pre-v3 (< 3).
     const conflictClause =
       source === 'backfill'
         ? `ON CONFLICT ("tradeDate", "themeId") DO UPDATE SET
@@ -225,8 +242,9 @@ async function upsertSnapshotBatch(
             "highVolPct" = EXCLUDED."highVolPct",
             "lifecycle" = EXCLUDED."lifecycle",
             "source" = EXCLUDED."source",
+            "scoreVersion" = EXCLUDED."scoreVersion",
             "updatedAt" = NOW()
-           WHERE "${TABLE_NAME}"."source" <> 'live'`
+           WHERE ${forceOverwritePreV3 ? `("${TABLE_NAME}"."source" <> 'live' OR COALESCE("${TABLE_NAME}"."scoreVersion", 1) < ${CURRENT_HEAT_SCORE_VERSION})` : `"${TABLE_NAME}"."source" <> 'live'`}`
         : `ON CONFLICT ("tradeDate", "themeId") DO UPDATE SET
             "themeName" = EXCLUDED."themeName",
             "parentSector" = EXCLUDED."parentSector",
@@ -240,13 +258,14 @@ async function upsertSnapshotBatch(
             "highVolPct" = EXCLUDED."highVolPct",
             "lifecycle" = EXCLUDED."lifecycle",
             "source" = 'live',
+            "scoreVersion" = EXCLUDED."scoreVersion",
             "updatedAt" = NOW()`;
 
     await prisma.$executeRawUnsafe(
       `INSERT INTO "${TABLE_NAME}" (
         "tradeDate", "themeId", "themeName", "parentSector", "stockCount",
         "heatScore", "breadth20Pct", "breadth50Pct", "breadth200Pct",
-        "medianRet1w", "medianRet1m", "highVolPct", "lifecycle", "source", "updatedAt"
+        "medianRet1w", "medianRet1m", "highVolPct", "lifecycle", "source", "scoreVersion", "updatedAt"
       ) VALUES ${valuesSql.join(', ')} ${conflictClause}`,
       ...params
     );
@@ -271,7 +290,9 @@ export async function saveLiveThemeHeatSnapshot(
   }
 
   try {
-    const written = await upsertSnapshotBatch(tradeDate, themes, 'live');
+    const written = await upsertSnapshotBatch(tradeDate, themes, 'live', {
+      scoreVersion: CURRENT_HEAT_SCORE_VERSION,
+    });
     lastLiveSaveKey = key;
     lastLiveSaveTs = Date.now();
     historyCache = null;
@@ -301,7 +322,8 @@ export async function getThemeHeatHistoryStore(
       const rows: any[] = await prisma.$queryRawUnsafe(
         `SELECT "tradeDate", "themeId", "themeName", "parentSector", "stockCount",
                 "heatScore", "breadth20Pct", "breadth50Pct", "breadth200Pct",
-                "medianRet1w", "medianRet1m", "highVolPct", "lifecycle", "source"
+                "medianRet1w", "medianRet1m", "highVolPct", "lifecycle", "source",
+                COALESCE("scoreVersion", 1)::int AS "scoreVersion"
          FROM "${TABLE_NAME}"
          WHERE "tradeDate" >= $1
          ORDER BY "tradeDate" ASC`,
@@ -333,6 +355,7 @@ export async function getThemeHeatHistoryStore(
           highVolPct: Number(r.highVolPct) || 0,
           lifecycle: String(r.lifecycle || 'Cooling'),
           source: String(r.source || 'live'),
+          scoreVersion: Number(r.scoreVersion) || 1,
         });
       }
     } catch (err: any) {
@@ -386,21 +409,49 @@ function pickClosestSnapshot(
   return best;
 }
 
+/**
+ * Computes ex-catalyst (3 price-only pillars rescaled / 0.85 onto [0..100]) heat so
+ * live themes compare apples-to-apples against strictly causal backfilled snapshots.
+ */
+export function computeExCatalystScaledHeat(heatBreakdown: {
+  breadth?: number | null;
+  momentumVol?: number | null;
+  rsVol?: number | null;
+  triggers?: number | null;
+} | null | undefined): number | null {
+  if (!heatBreakdown) return null;
+  const b = Number(heatBreakdown.breadth ?? 0);
+  const mv = Number(heatBreakdown.momentumVol ?? heatBreakdown.rsVol ?? 0);
+  const tr = Number(heatBreakdown.triggers ?? 0);
+  if (!Number.isFinite(b) || !Number.isFinite(mv) || !Number.isFinite(tr)) return null;
+  return Math.round(Math.max(0, Math.min(100, (0.45 * b + 0.30 * mv + 0.10 * tr) / 0.85)));
+}
+
 export function computeThemeHeatMomentum(
   currentHeat: number,
   currentB50: number,
   todayDate: string,
-  rows: StoredSnapshotRow[]
+  rows: StoredSnapshotRow[],
+  targetScoreVersion: number = CURRENT_HEAT_SCORE_VERSION,
+  priceOnlyHeat?: number | null
 ): ThemeHeatMomentum {
-  const cleanRows = (rows || []).filter(r => r.tradeDate <= todayDate);
+  // Never diff snapshots computed on different scoring scales (e.g. v1/v2 avg ~24 vs v3 pct avg ~46)
+  const cleanRows = (rows || []).filter(
+    r => r.tradeDate <= todayDate && (r.scoreVersion ?? 1) === targetScoreVersion
+  );
   const prevRows = cleanRows.filter(r => r.tradeDate < todayDate);
 
   // Target ~7 calendar days (~5 trading sessions) and ~14 calendar days (~10 trading sessions)
   const snap7 = pickClosestSnapshot(prevRows, todayDate, 7, 4, 11);
   const snap14 = pickClosestSnapshot(prevRows, todayDate, 14, 11, 22);
 
-  const heatDelta7d = snap7 ? Math.round(currentHeat - snap7.heatScore) : null;
-  const heatDelta14d = snap14 ? Math.round(currentHeat - snap14.heatScore) : null;
+  // When comparing against a causal 'backfill' baseline (no catalyst pillar), compare ex-catalyst live heat
+  const hasExCat = priceOnlyHeat !== null && priceOnlyHeat !== undefined && Number.isFinite(Number(priceOnlyHeat));
+  const liveFor7 = snap7?.source === 'backfill' && hasExCat ? Number(priceOnlyHeat) : currentHeat;
+  const liveFor14 = snap14?.source === 'backfill' && hasExCat ? Number(priceOnlyHeat) : currentHeat;
+
+  const heatDelta7d = snap7 ? Math.round(liveFor7 - snap7.heatScore) : null;
+  const heatDelta14d = snap14 ? Math.round(liveFor14 - snap14.heatScore) : null;
   const b50Delta7d = snap7 ? Math.round(currentB50 - snap7.breadth50Pct) : null;
   const b50Delta14d = snap14 ? Math.round(currentB50 - snap14.breadth50Pct) : null;
 
@@ -455,15 +506,17 @@ export function computeThemeHeatMomentum(
  */
 export async function backfillThemeHeatSnapshotsFromDailyBar(
   universe: any[],
-  tradingDays = 22
+  tradingDays = 30,
+  options?: { forceOverwritePreV3?: boolean }
 ): Promise<{ datesWritten: number; rowsWritten: number; minDate: string | null; maxDate: string | null }> {
   if (backfillInFlight) return backfillInFlight;
+  const forceOverwritePreV3 = Boolean(options?.forceOverwritePreV3);
 
   const task = (async () => {
     const ok = await ensureThemeHeatTable();
     if (!ok) return { datesWritten: 0, rowsWritten: 0, minDate: null, maxDate: null };
 
-    const targetSessions = Math.max(5, Math.min(35, Math.round(tradingDays) || 22));
+    const targetSessions = Math.max(5, Math.min(40, Math.round(tradingDays) || 30));
     // 1. Identify full trading dates (>= 1000 stocks) via bounded GROUP BY
     const recentCut = new Date(Date.now() - 80 * 86400_000).toISOString().slice(0, 10);
     const fullDatesRows: Array<{ tradeDate: string; cnt: number }> = await prisma.$queryRawUnsafe(
@@ -614,86 +667,118 @@ export async function backfillThemeHeatSnapshotsFromDailyBar(
       }
     }
 
-    // 5. Compute heatScore + lifecycle per theme per day and upsert
-    let datesWritten = 0;
-    let rowsWritten = 0;
-    for (const dt of targetDates) {
-      const dayMap = byDate.get(dt);
-      if (!dayMap || !dayMap.size) continue;
+      const prevDayB20 = new Map<string, number>();
+      // Compute v3 45/30/15/10 cross-sectional percentile Heat scores per day
+      let datesWritten = 0;
+      let rowsWritten = 0;
+      const b20ByDate = new Map<string, Map<string, number>>();
+      for (const dt of targetDates) {
+        const dm = byDate.get(dt);
+        if (!dm) continue;
+        const m = new Map<string, number>();
+        for (const [id, agg] of dm.entries()) {
+          if (agg.n >= 3) m.set(id, (agg.a20 / agg.n) * 100);
+        }
+        b20ByDate.set(dt, m);
+      }
 
-      const rawList = Array.from(dayMap.values())
-        .filter(a => a.n >= 3)
-        .map(a => {
-          const med1w = median(a.r1w);
-          const med1m = median(a.r1m);
-          const med3m = median(a.r3m);
-          const blendedRs = (med1m ?? 0) * 0.55 + (med3m ?? 0) * 0.45;
-          const parentSector = Array.from(a.sectorFreq.entries()).sort((x, y) => y[1] - x[1])[0]?.[0] || 'General';
+      for (let dIdx = 0; dIdx < targetDates.length; dIdx++) {
+        const dt = targetDates[dIdx];
+        const dayMap = byDate.get(dt);
+        if (!dayMap || !dayMap.size) continue;
+        const refDt = targetDates[Math.max(0, dIdx - 10)];
+        const refB20Map = b20ByDate.get(refDt) || prevDayB20;
+
+        const rawList = Array.from(dayMap.values())
+          .filter(a => a.n >= 3)
+          .map(a => {
+            const med1w = median(a.r1w);
+            const med1m = median(a.r1m);
+            const parentSector = Array.from(a.sectorFreq.entries()).sort((x, y) => y[1] - x[1])[0]?.[0] || 'General';
+            return {
+              ...a,
+              parentSector,
+              breadth20Pct: Math.round((a.a20 / a.n) * 100),
+              breadth50Pct: Math.round((a.a50 / a.n) * 100),
+              breadth200Pct: a.a200Denom > 0 ? Math.round((a.a200 / a.a200Denom) * 100) : 0,
+              highVolPct: Math.round((a.hv / a.n) * 100),
+              medianRet1w: round1(med1w),
+              medianRet1m: round1(med1m),
+            };
+          });
+
+        if (!rawList.length) continue;
+        const totalStocks = rawList.reduce((s, x) => s + x.n, 0) || 1;
+        const mktB50Rate = rawList.reduce((s, x) => s + x.a50, 0) / totalStocks;
+        const mktTrigRate = rawList.reduce((s, x) => s + x.breakouts, 0) / totalStocks;
+        const benchRet20d = median(rawList.map(x => x.medianRet1m ?? 0)) ?? 0;
+
+        const heatInputs = rawList.map(g => {
+          const shrunkB50 = empiricalBayesShrink(g.a50, g.n, mktB50Rate) * 100;
+          const prevB20 = refB20Map.get(g.id) ?? g.breadth20Pct;
+          const deltaB20 = g.breadth20Pct - prevB20;
+          const excessRet20d = (g.medianRet1m ?? 0) - benchRet20d;
+          const rupeeVolRatio = 0.8 + (g.highVolPct / 100) * 1.1;
+          const shrunkTrig = empiricalBayesShrink(g.breakouts, g.n, mktTrigRate);
           return {
-            ...a,
-            parentSector,
-            breadth20Pct: Math.round((a.a20 / a.n) * 100),
-            breadth50Pct: Math.round((a.a50 / a.n) * 100),
-            breadth200Pct: a.a200Denom > 0 ? Math.round((a.a200 / a.a200Denom) * 100) : 0,
-            highVolPct: Math.round((a.hv / a.n) * 100),
-            medianRet1w: round1(med1w),
-            medianRet1m: round1(med1m),
-            blendedRs,
+            id: g.id,
+            shrunkBreadth50Pct: shrunkB50,
+            deltaBreadth20_10d: deltaB20,
+            medianExcessRet20d: excessRet20d,
+            medianRupeeVolRatio: rupeeVolRatio,
+            shrunkTriggerDensity: shrunkTrig,
+            catalystVelocity: 0, // strictly causal from DailyBar (no future text leakage)
           };
         });
 
-      const sortedRs = [...rawList].sort((x, y) => x.blendedRs - y.blendedRs);
-      const rsRankMap = new Map<string, number>();
-      sortedRs.forEach((g, idx) => {
-        rsRankMap.set(g.id, sortedRs.length <= 1 ? 50 : Math.round((idx / (sortedRs.length - 1)) * 100));
-      });
+        const heatOutputs = computeCrossSectionalHeatScores(heatInputs);
+        const heatById = new Map(heatOutputs.map(h => [h.id, h]));
 
-      const snaps: ThemeSnapshotRowInput[] = rawList.map(g => {
-        const rsPctRank = rsRankMap.get(g.id) ?? 50;
-        const breadthScore = Math.round(0.65 * g.breadth50Pct + 0.35 * g.breadth20Pct);
-        const trigScore = Math.round(Math.min(100, (g.breakouts / g.n) * 180 + Math.min(25, g.breakouts * 4)));
-        const rsVolScore = Math.round(0.70 * rsPctRank + 0.30 * g.highVolPct);
-        const rawLag = Math.min(100, (g.unext / g.n) * 120 + Math.min(25, g.unext * 5));
-        const alive = Math.min(1, (breadthScore * 0.5 + trigScore * 0.5) / 45);
-        const lagScore = Math.round(rawLag * alive);
+        // Rescale the 3 price-only pillars (0.45 + 0.30 + 0.10 = 0.85) onto the full [0..100] v3 scale
+        // so backfilled snapshots share the exact same ~48-pt mean as live 4-pillar v3 snapshots
+        // (preventing a systematic +11pt fake upward jump when catalystVelocity=0 historically).
+        const snaps: ThemeSnapshotRowInput[] = rawList.map(g => {
+          const ho = heatById.get(g.id);
+          const inp = heatInputs.find(x => x.id === g.id)!;
+          const scaledHeat = ho ? Math.round(Math.max(0, Math.min(100, ho.heatScore / 0.85))) : 0;
+          const lifecycle = classifyLifecycleRegime({
+            shrunkBreadth50Pct: inp.shrunkBreadth50Pct,
+            excessRet20d: inp.medianExcessRet20d,
+            deltaBreadth20_10d: inp.deltaBreadth20_10d,
+            medianExtFrom50Dma: g.medianRet1m ?? 0,
+            triggeredCount: g.breakouts,
+            catalystScore: 0,
+          });
+          return {
+            id: g.id,
+            name: g.name,
+            parentSector: g.parentSector,
+            stockCount: g.n,
+            heatScore: scaledHeat,
+            breadth20Pct: g.breadth20Pct,
+            breadth50Pct: g.breadth50Pct,
+            breadth200Pct: g.breadth200Pct,
+            medianRet1w: g.medianRet1w,
+            medianRet1m: g.medianRet1m,
+            highVolPct: g.highVolPct,
+            lifecycle,
+          };
+        });
 
-        const heatScore = Math.round(
-          Math.max(0, Math.min(100, 0.33 * breadthScore + 0.27 * trigScore + 0.30 * rsVolScore + 0.10 * lagScore))
-        );
+        const cnt = await upsertSnapshotBatch(dt, snaps, 'backfill', {
+          scoreVersion: CURRENT_HEAT_SCORE_VERSION,
+          forceOverwritePreV3,
+        });
+        datesWritten++;
+        rowsWritten += cnt;
+      }
 
-        const m1 = g.medianRet1m ?? 0;
-        let lifecycle = 'Cooling';
-        if (g.breadth50Pct >= 72 && m1 >= 14) lifecycle = 'Crowded';
-        else if (g.breadth50Pct >= 50 && (g.breakouts >= 1 || rsPctRank >= 62)) lifecycle = 'Accelerating';
-        else if (g.breakouts >= 1 && g.breadth50Pct >= 25 && g.breadth50Pct < 60 && m1 >= -5 && m1 <= 15) lifecycle = 'Emerging';
-
-        return {
-          id: g.id,
-          name: g.name,
-          parentSector: g.parentSector,
-          stockCount: g.n,
-          heatScore,
-          breadth20Pct: g.breadth20Pct,
-          breadth50Pct: g.breadth50Pct,
-          breadth200Pct: g.breadth200Pct,
-          medianRet1w: g.medianRet1w,
-          medianRet1m: g.medianRet1m,
-          highVolPct: g.highVolPct,
-          lifecycle,
-        };
-      });
-
-      const cnt = await upsertSnapshotBatch(dt, snaps, 'backfill');
-      datesWritten++;
-      rowsWritten += cnt;
-    }
-
-    historyCache = null;
-    console.log(
-      `[ThemeHeatSnapshot] Backfilled ${datesWritten} trading days (${rowsWritten} rows, ${firstTargetDate}..${lastTargetDate}).`
-    );
-    return { datesWritten, rowsWritten, minDate: firstTargetDate, maxDate: lastTargetDate };
-  })();
+      historyCache = null;
+      console.log(
+        `[ThemeHeatSnapshot] Backfilled ${datesWritten} v${CURRENT_HEAT_SCORE_VERSION} trading days (${rowsWritten} rows, ${firstTargetDate}..${lastTargetDate}, forceOverwritePreV3=${forceOverwritePreV3}).`
+      );
+      return { datesWritten, rowsWritten, minDate: firstTargetDate, maxDate: lastTargetDate };
+    })();
 
   backfillInFlight = task;
   try {

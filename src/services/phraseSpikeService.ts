@@ -129,6 +129,88 @@ interface TextDoc {
   text: string;
 }
 
+export const INDEX_TICKERS = new Set([
+  'NIFTY', 'NIFTY50', 'NIFTY100', 'NIFTY200', 'NIFTY500', 'BANKNIFTY', 'FINNIFTY',
+  'MIDCPNIFTY', 'SENSEX', 'NSEBANK', 'NSEI', 'BSESN', 'CNXSMALLCAP', 'CNXMIDCAP',
+]);
+
+const EXCHANGE_LISTING_CTX_RE = /\b(on|at|with|listed\s+on|filed\s+with|submitted\s+to|informed|to)\s+(the\s+)?(bse|nse)\b|\bbse\s*[,/&]\s*nse\b|\bnse\s*[,/&]\s*bse\b|\b(bse|nse)\s*(limited|ltd\.?|india)\s*(and|,|&)\s*(nse|bse)\b/gi;
+
+const SCREENER_UI_CHROME_RE = /\b(transcript|ai\s+summary|summary\s+ppt|ppt|rec|audio|webcast|recording|concall|investor\s+presentation|press\s+release|financial\s+results|earnings\s+call|analyst\s+meet)\b/gi;
+const SCREENER_DATE_PREFIX_RE = /\b\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/gi;
+
+/**
+ * Strips Screener.in UI chrome buttons ("Transcript", "AI Summary", "Summary PPT", "PPT", "REC")
+ * and leading day+month date prefixes before emergent n-gram/acronym extraction.
+ */
+export function stripScreenerChrome(text: string): string {
+  return String(text || '')
+    .replace(SCREENER_UI_CHROME_RE, ' ')
+    .replace(SCREENER_DATE_PREFIX_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Returns true when an exchange ticker ("BSE" / "NSE") appears solely inside exchange-listing
+ * boilerplate ("listed on BSE, NSE", "filed with BSE", etc.) rather than as the subject company.
+ */
+export function isExchangeListingContext(symbol: string, text: string): boolean {
+  const sym = normSym(symbol);
+  if (sym !== 'BSE' && sym !== 'NSE') return false;
+  const raw = String(text || '');
+  if (!raw) return false;
+  if (!EXCHANGE_LISTING_CTX_RE.test(raw)) {
+    EXCHANGE_LISTING_CTX_RE.lastIndex = 0;
+    return false;
+  }
+  EXCHANGE_LISTING_CTX_RE.lastIndex = 0;
+  const stripped = raw.replace(EXCHANGE_LISTING_CTX_RE, ' ');
+  return !new RegExp(`\\b${sym}\\b`, 'i').test(stripped);
+}
+
+/**
+ * Post-LLM deduplication for emergent spikes: merges any two entries sharing the same normalized
+ * label OR having >= 0.70 Jaccard overlap on their matched symbol lists, keeping the higher zBurst.
+ */
+export function dedupeEmergentSpikesPostLlm<T extends {
+  id: string;
+  label: string;
+  zBurst?: number | null;
+  matchedSymbols: string[];
+}>(items: T[]): T[] {
+  const sorted = [...items].sort((a, b) => (b.zBurst ?? 0) - (a.zBurst ?? 0));
+  const kept: T[] = [];
+  const normLbl = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const symJaccard = (a: string[], b: string[]): number => {
+    const sa = new Set(a);
+    const sb = new Set(b);
+    if (!sa.size || !sb.size) return 0;
+    let inter = 0;
+    for (const x of sa) if (sb.has(x)) inter++;
+    return inter / (sa.size + sb.size - inter);
+  };
+  for (const cand of sorted) {
+    const cl = normLbl(cand.label);
+    const dup = kept.some(k => {
+      if (cl && cl === normLbl(k.label)) return true;
+      return symJaccard(k.matchedSymbols, cand.matchedSymbols) >= 0.7;
+    });
+    if (!dup) kept.push(cand);
+  }
+  return kept;
+}
+
+export function invalidatePhraseSpikeCache(clearEmergentDiskCache = false): void {
+  resultCache.clear();
+  if (clearEmergentDiskCache) {
+    try {
+      const p = getEmergentCachePath();
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } catch { /* non-fatal */ }
+  }
+}
+
 const EMERGENT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const EMERGENT_STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'across', 'their', 'limited', 'india',
@@ -136,12 +218,15 @@ const EMERGENT_STOP_WORDS = new Set([
   'will', 'was', 'were', 'are', 'its', 'our', 'your', 'about', 'after', 'before', 'under', 'over',
   'between', 'during', 'through', 'per', 'via', 'not', 'but', 'all', 'any', 'new', 'more', 'most',
   'high', 'low', 'top', 'year', 'years', 'quarter', 'month', 'months', 'days', 'day', 'date',
-  'board', 'meeting', 'outcome', 'intimation', 'regulation', 'sebi', 'nse', 'bse', 'stock', 'exchange',
+  'board', 'meeting', 'outcome', 'intimation', 'regulation', 'regulatory', 'action', 'penalty', 'tax',
+  'sebi', 'nse', 'bse', 'nifty', 'sensex', 'banknifty', 'stock', 'exchange',
   'shares', 'equity', 'share', 'results', 'financial', 'unaudited', 'audited', 'standalone', 'consolidated',
-  'ended', 'september', 'december', 'march', 'june', 'april', 'july', 'october', 'january', 'august',
-  'february', 'november', 'may', 'crore', 'lakh', 'million', 'billion', 'percent', 'rs', 'inr', 'usd',
+  'ended', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+  'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+  'crore', 'lakh', 'million', 'billion', 'percent', 'rs', 'inr', 'usd',
   'window', 'trading', 'closure', 'dividend', 'record', 'allotment', 'postal', 'ballot', 'agm', 'egm',
   'general', 'annual', 'report', 'press', 'release', 'investor', 'presentation', 'transcript', 'call',
+  'rec', 'ppt', 'pdf', 'summary', 'notes', 'audio', 'webcast', 'recording', 'concall',
   'earnings', 'filing', 'disclosure', 'announcement', 'update', 'updates', 'listing', 'obligations',
   'requirements', 'pursuant', 'submitted', 'submission', 'copy', 'attached', 'herewith', 'please',
   'kindly', 'inform', 'informed', 'further', 'notice', 'subject', 'approved', 'held', 'dated', 'reg',
@@ -193,13 +278,13 @@ function tokenJaccard(a: string, b: string): number {
 
 function extractEmergentTerms(text: string): string[] {
   const out = new Set<string>();
-  const raw = String(text || '');
+  const raw = stripScreenerChrome(text);
   if (!raw || raw.length < 10) return [];
   // Uppercase acronyms (BESS, HVDC, CDMO, LFP, EMS, PCB, etc.)
   const acros = raw.match(/\b[A-Z]{2,6}\b/g) || [];
   for (const ac of acros) {
     const low = ac.toLowerCase();
-    if (EMERGENT_STOP_WORDS.has(low) || /^(pdf|xml|url|ltd|pvt|inc|mrs|smt|shri|ceo|cfo|coo|cmd|esop|nod|agm|egm|ipo|qip|ncd|fpo|adr|gdr|mou|roc|mca|rbi|gst|pan|cin|din|isin)$/.test(low)) continue;
+    if (EMERGENT_STOP_WORDS.has(low) || INDEX_TICKERS.has(ac) || /^(pdf|xml|url|ltd|pvt|inc|mrs|smt|shri|ceo|cfo|coo|cmd|esop|nod|agm|egm|ipo|qip|ncd|fpo|adr|gdr|mou|roc|mca|rbi|gst|pan|cin|din|isin|rec|ppt|nav)$/.test(low)) continue;
     out.add(ac);
   }
   const cleanTokens = raw
@@ -224,6 +309,7 @@ async function discoverEmergentCandidates(params: {
   recentCutoffMs: number;
   curatedRegexes: RegExp[];
   windowDays: number;
+  force?: boolean;
 }): Promise<Array<{
   key: string;
   label: string;
@@ -233,8 +319,9 @@ async function discoverEmergentCandidates(params: {
   cRec: number;
   cBase: number;
   regex: RegExp;
+  matchedSymbols: string[];
 }>> {
-  const { allDocs, recentCutoffMs, curatedRegexes } = params;
+  const { allDocs, recentCutoffMs, curatedRegexes, force } = params;
   const recentBucketMap = new Map<string, Set<string>>();
   const baseBucketMap = new Map<string, Set<string>>();
   const allRecentBuckets = new Set<string>();
@@ -289,19 +376,21 @@ async function discoverEmergentCandidates(params: {
   if (!merged.length) return [];
 
   // Daily cached single LLM labeling call (24h TTL) to drop generic corporate/macro noise
-  const sig = `v2:${merged.map(m => m.key).sort().join('|')}`;
+  const sig = `v3:${merged.map(m => m.key).sort().join('|')}`;
   let labeledMap = new Map<string, { keep: boolean; label: string; category: string; search_query: string }>();
   const cachePath = getEmergentCachePath();
   let cacheHit = false;
-  try {
-    if (fs.existsSync(cachePath)) {
-      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-      if (cached && cached.sig === sig && Date.now() - Number(cached.ts || 0) < EMERGENT_CACHE_TTL_MS && Array.isArray(cached.themes)) {
-        for (const t of cached.themes) labeledMap.set(String(t.candidate_key || '').toLowerCase(), t);
-        cacheHit = true;
+  if (!force) {
+    try {
+      if (fs.existsSync(cachePath)) {
+        const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+        if (cached && cached.sig === sig && Date.now() - Number(cached.ts || 0) < EMERGENT_CACHE_TTL_MS && Array.isArray(cached.themes)) {
+          for (const t of cached.themes) labeledMap.set(String(t.candidate_key || '').toLowerCase(), t);
+          cacheHit = true;
+        }
       }
-    }
-  } catch { /* refresh */ }
+    } catch { /* refresh */ }
+  }
 
   if (!cacheHit) {
     try {
@@ -329,6 +418,7 @@ async function discoverEmergentCandidates(params: {
   }
 
   const surviving: Array<{
+    id: string;
     key: string;
     label: string;
     category: string;
@@ -337,6 +427,7 @@ async function discoverEmergentCandidates(params: {
     cRec: number;
     cBase: number;
     regex: RegExp;
+    matchedSymbols: string[];
   }> = [];
 
   for (const m of merged) {
@@ -350,7 +441,12 @@ async function discoverEmergentCandidates(params: {
       .join(' ');
     const finalLabel = lbl?.label || fallbackLabel;
     if (EMERGENT_GENERIC_BLOCKLIST_RE.test(m.key) || EMERGENT_GENERIC_BLOCKLIST_RE.test(finalLabel)) continue;
+    const recSet = recentBucketMap.get(m.key);
+    const matchedSymbols = recSet
+      ? Array.from(new Set(Array.from(recSet).map(x => x.split('|')[0]).filter(Boolean)))
+      : [];
     surviving.push({
+      id: `emergent-${m.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`,
       key: m.key,
       label: finalLabel,
       category: lbl?.category || 'Emergent',
@@ -359,9 +455,10 @@ async function discoverEmergentCandidates(params: {
       cRec: m.cRec,
       cBase: m.cBase,
       regex,
+      matchedSymbols,
     });
   }
-  return surviving.slice(0, 12);
+  return dedupeEmergentSpikesPostLlm(surviving).slice(0, 12);
 }
 
 const RESULT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
@@ -746,9 +843,10 @@ export async function getThemePhraseSpikes(
     const filings: TextDoc[] = [];
     for (const row of rawFilings) {
       const sym = normSym(row.symbol);
-      if (!sym) continue;
+      if (!sym || INDEX_TICKERS.has(sym)) continue;
       const combined = `${row.headline || ''} ${row.summary || ''}`.trim();
       if (combined.length < 12) continue;
+      if (isExchangeListingContext(sym, combined)) continue;
       if (BOILERPLATE_FILING_RE.test(combined) && !/\b(order|capex|expansion|acquisition|commission|joint venture|contract|approval)\b/i.test(combined)) {
         continue;
       }
@@ -784,6 +882,7 @@ export async function getThemePhraseSpikes(
           });
         } else {
           for (const sym of comps.slice(0, 6)) {
+            if (INDEX_TICKERS.has(sym) || isExchangeListingContext(sym, text)) continue;
             newsDocs.push({
               symbol: sym,
               dateMs,
@@ -802,12 +901,25 @@ export async function getThemePhraseSpikes(
     const auditDocs = loadAuditAndBriefDocs();
 
     // 4. Evaluate Tier-1 curated phrases + Tier-2 unsupervised emergent Monroe bursts
+    const allEvalDocs = [...filings, ...newsDocs, ...auditDocs];
+    const recentBucketsAll = new Set<string>();
+    const baseBucketsAll = new Set<string>();
+    for (const d of allEvalDocs) {
+      if (!d.symbol) continue;
+      const bk = `${d.symbol}|${Math.floor(d.dateMs / (14 * 86400_000))}`;
+      if (d.dateMs >= recentCutoffMs) recentBucketsAll.add(bk);
+      else baseBucketsAll.add(bk);
+    }
+    const nRecAll = Math.max(10, recentBucketsAll.size);
+    const nBaseAll = Math.max(10, baseBucketsAll.size);
+
     const v2CatalystsScanned = auditDocs.filter(d => d.isV2Catalyst).length;
     const emergentDefs = await discoverEmergentCandidates({
-      allDocs: [...filings, ...newsDocs, ...auditDocs],
+      allDocs: allEvalDocs,
       recentCutoffMs,
       curatedRegexes: PHRASE_CATALOG.map(p => p.regex),
       windowDays,
+      force: options?.force,
     });
     const combinedCatalog: Array<PhraseDef & { tier: 'curated' | 'emergent'; zBurst: number | null }> = [
       ...PHRASE_CATALOG.map(p => ({ ...p, tier: 'curated' as const, zBurst: null })),
@@ -940,6 +1052,10 @@ export async function getThemePhraseSpikes(
 
       const recentMonthlyFilingRate = recentFilingCos.size / recentMonths;
       const baselineMonthlyFilingRate = priorFilingCos.size / baselineMonths;
+      // Compute Monroe log-odds zBurst for BOTH curated and emergent tiers on the same scale
+      const computedZBurst = phrase.zBurst != null
+        ? phrase.zBurst
+        : computeMonroeBurstZ(allRecentCos.size, nRecAll, priorFilingCos.size, nBaseAll, 1.5);
       const smoothedSpikeRatio =
         recentFilingCos.size > 0
           ? round2(recentMonthlyFilingRate / ((priorFilingCos.size + 1) / baselineMonths))
@@ -1067,7 +1183,7 @@ export async function getThemePhraseSpikes(
         v2CatalystCount,
         totalRecentCos,
         tier: phrase.tier,
-        zBurst: phrase.zBurst,
+        zBurst: computedZBurst,
         crossSourceCount,
         avgRet1m,
         medianRet1m,
@@ -1272,9 +1388,10 @@ export interface NarrativeSignalInfo {
  */
 export async function getNarrativeSignalsBySymbol(
   universe: any[],
-  windowDays: PhraseWindowDays = 30
+  windowDays: PhraseWindowDays = 30,
+  force = false
 ): Promise<Map<string, NarrativeSignalInfo>> {
-  const result = await getThemePhraseSpikes(universe, { windowDays });
+  const result = await getThemePhraseSpikes(universe, { windowDays, force });
   const map = new Map<string, NarrativeSignalInfo>();
 
   const weightForVerdict = (v: PhraseVerdict): number => {

@@ -232,6 +232,7 @@ model DailyBar {
   @@unique([symbol, exchange, tradeDate])
   @@index([symbol, tradeDate])
   @@index([tradeDate])
+  @@index([exchange, tradeDate], map: "idx_dailybar_exchange_tradedate")
 }
 
 // 10. Fundamentals (Earnings Reports)

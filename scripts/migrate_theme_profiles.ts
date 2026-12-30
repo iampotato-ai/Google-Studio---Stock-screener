@@ -15,6 +15,7 @@ import {
   ensureThemeProfilesTable,
   buildSearchDocument,
   loadV2CatalystTextBySymbol,
+  loadUnionRawEnrichedProfiles,
   getThemeProfileStats,
   invalidateThemeProfileVectorIndex,
 } from '../src/services/themeProfileSearchService.js';
@@ -41,12 +42,12 @@ async function main() {
   await ensurePrismaConnected();
   await ensureThemeProfilesTable();
 
-  if (!fs.existsSync(LEGACY_FILE)) {
-    throw new Error(`Legacy backup not found: ${LEGACY_FILE}`);
+  const unionEntries = await loadUnionRawEnrichedProfiles();
+  if (!unionEntries.length) {
+    throw new Error(`No profiles found in ${LEGACY_FILE} or PersistentJsonCache`);
   }
-
-  const rawJson = JSON.parse(fs.readFileSync(LEGACY_FILE, 'utf8'));
-  const entries = Object.entries<any>(rawJson || {});
+  console.log(`[MigrateThemeProfiles] Loaded ${unionEntries.length} union profiles (JSON + PersistentJsonCache).`);
+  const entries = unionEntries.map(x => [x.sym, x.entry] as [string, any]);
   const v2CatMap = loadV2CatalystTextBySymbol();
 
   // Check existing rows so re-running the script is an idempotent no-op for unchanged profiles

@@ -2215,9 +2215,14 @@ function countMatches(res: RegExp[], text: string): number {
   return total;
 }
 
+const LEXICAL_STOP_WORDS = new Set([
+  'and', 'or', 'of', 'in', 'to', 'for', 'the', 'a', 'an', 'on', 'with', 'by', 'at', 'from', 'vs',
+]);
+
 function parseQueryAndNegatives(rawQuery: string, explicitExcludes?: string[]): {
   positiveTerms: string[];
   negativeTerms: string[];
+  exactPhrases: string[];
 } {
   const parts = String(rawQuery || '')
     .split(/[,;/|]+|\s+OR\s+/i)
@@ -2226,6 +2231,7 @@ function parseQueryAndNegatives(rawQuery: string, explicitExcludes?: string[]): 
 
   const posSet = new Set<string>();
   const negSet = new Set<string>();
+  const exactPhrases = new Set<string>();
 
   for (const rawPart of parts) {
     // Support inline "-tv" / "-broadband" tokens mixed inside a phrase or standalone
@@ -2239,7 +2245,17 @@ function parseQueryAndNegatives(rawQuery: string, explicitExcludes?: string[]): 
       cleaned = rawPart.replace(/(?:^|\s)-[a-z0-9][a-z0-9\-/]{1,28}/gi, ' ').replace(/\s+/g, ' ').trim();
     }
     const low = cleaned.toLowerCase();
-    if (low.length >= 2) posSet.add(low);
+    if (low.length < 2) continue;
+
+    // Split multi-word queries ("HVDC transformer") into individual tokens so lexical fallback
+    // scores full-token AND matches highest and partial OR matches below instead of returning 0.
+    const words = low.split(/\s+/).filter(w => w.length >= 2 && !LEXICAL_STOP_WORDS.has(w));
+    if (words.length >= 2) {
+      exactPhrases.add(low);
+      for (const w of words) posSet.add(w);
+    } else {
+      posSet.add(low);
+    }
   }
 
   for (const rawNeg of explicitExcludes || []) {
@@ -2248,8 +2264,9 @@ function parseQueryAndNegatives(rawQuery: string, explicitExcludes?: string[]): 
   }
 
   return {
-    positiveTerms: Array.from(posSet).slice(0, 12),
+    positiveTerms: Array.from(posSet).slice(0, 14),
     negativeTerms: Array.from(negSet).slice(0, 16),
+    exactPhrases: Array.from(exactPhrases).slice(0, 4),
   };
 }
 
@@ -2268,7 +2285,8 @@ export function searchThemeRadarProducts(
 ): ThemeRadarSearchResult {
   const query = String(rawQuery || '').trim();
   const smartFilter = options?.smartFilter !== false;
-  const { positiveTerms: baseTerms, negativeTerms } = parseQueryAndNegatives(query, options?.excludeTerms);
+  const { positiveTerms: baseTerms, negativeTerms, exactPhrases } = parseQueryAndNegatives(query, options?.excludeTerms);
+  const exactPhraseRes = exactPhrases.map(p => new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'i'));
   const extraClean = Array.from(
     new Set(
       (options?.extraTerms || [])
@@ -2535,8 +2553,16 @@ export function searchThemeRadarProducts(
     if (hasIndustryAffinity && (hasStrongProfileHit || hasIndustryOrNameHit || filingHitCount > 0)) {
       score += 6;
     }
-    // Bonus for matching multiple distinct terms
+    // Bonus for matching multiple distinct terms; boost full-token AND matches and exact phrases highest
     score += (hitTerms.length - 1) * 5;
+    if (baseTerms.length >= 2) {
+      const allBaseHit = baseTerms.every(bt => hitTerms.includes(bt));
+      if (allBaseHit) score += 12;
+      if (exactPhraseRes.length) {
+        const fullHay = `${row.name} ${row.industry} ${prodSegFields} ${bodyFields} ${filingText}`;
+        if (exactPhraseRes.some(re => re.test(fullHay))) score += 8;
+      }
+    }
     // Small cap on repeated profile mentions so deep profiles rank ahead of incidental hits
     if (profileMentionTotal >= 3) score += 2;
 
