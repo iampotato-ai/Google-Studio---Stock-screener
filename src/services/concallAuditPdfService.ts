@@ -15,10 +15,12 @@ import PDFDocument from 'pdfkit';
 import type {
   AiConcallAuditResult,
   ChartFundamentalDossier,
+  ConcallFlagRisk,
   ConcallGuidanceRow,
   ConcallKeyTakeaway,
   ConcallMetricRow,
   ConcallSpeakerQuote,
+  ConcallThematicSection,
   ConcallTopicChapter,
   DossierQuarterRow,
 } from './chartProDossierService.js';
@@ -86,12 +88,13 @@ interface ReportSection {
   kind:
     | 'takeaways'
     | 'chapter'
+    | 'thematicSection'
     | 'guidanceTable'
     | 'metricsTable'
     | 'bullets'
+    | 'flagsRisks'
     | 'credibility'
     | 'pvd'
-    | 'latestCall'
     | 'financials'
     | 'profile'
     | 'triggers'
@@ -116,7 +119,14 @@ interface HeaderMeta {
   marketCapText: string;
   callLabel: string;
   callDate: string;
-  credibilityShort: string;
+  deliveryVerdict: string;
+  deliveryTone: 'green' | 'amber' | 'red' | 'blue';
+  trustScoreText: string;
+  trustTone: 'green' | 'amber' | 'red';
+  callTone: string;
+  callToneColor: 'green' | 'amber' | 'red' | 'blue';
+  auditBadge: string;
+  entityBasis: string;
   generatedOn: string;
   providerNote: string;
 }
@@ -125,10 +135,20 @@ interface HeaderMeta {
  * Sanitize text for PDFKit standard Helvetica (WinAnsiEncoding)
  * so Indian Rupee signs, smart quotes, dashes, and arrows render cleanly.
  */
-function safeText(raw: unknown): string {
+export function safeText(raw: unknown): string {
   if (raw === null || raw === undefined) return '';
   let s = String(raw);
   s = s
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/[\u2248\u223C\u02DC\u2053\uFF5E]/g, '~')
+    .replace(/\bdb_snapshot\b/gi, 'Financials Snapshot')
+    .replace(/\bq1_promise_ledger\b/gi, 'prior concall')
+    .replace(/\bq0_transcript\b/gi, 'latest concall transcript')
+    .replace(/\bq0_ppt\b/gi, 'investor presentation')
+    .replace(/\bNOT_AVAILABLE\b/gi, 'unavailable')
+    .replace(/\bvs\s+Q1-:/gi, 'vs Q-1:')
     .replace(/\u20B9/g, 'INR ')
     .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
     .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
@@ -143,11 +163,24 @@ function safeText(raw: unknown): string {
     .replace(/\u00B1/g, '+/-')
     .replace(/\u00A0/g, ' ')
     .replace(/[\u200B-\u200F\uFEFF]/g, '')
-    // Replace remaining non-WinAnsi chars cleanly (keep printable ASCII + Latin-1)
+    // Replace remaining non-WinAnsi chars cleanly (keep printable ASCII including '~' + Latin-1)
     .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, ' ')
     .replace(/[ \t]+/g, ' ')
     .trim();
   return s;
+}
+
+export function sanitizePdfDataDeep<T>(val: T, skipKeys = new Set(['url', 'call_url', 'pdfUrl', 'source_url', 'model_used', 'provider', 'audit_mode', 'schema_mode', 'slot', 'kind', 'generated_at'])): T {
+  if (typeof val === 'string') return safeText(val) as unknown as T;
+  if (Array.isArray(val)) return val.map(x => sanitizePdfDataDeep(x, skipKeys)) as unknown as T;
+  if (val && typeof val === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val as Record<string, any>)) {
+      out[k] = skipKeys.has(k) ? v : sanitizePdfDataDeep(v, skipKeys);
+    }
+    return out as T;
+  }
+  return val;
 }
 
 function formatGeneratedTimestamp(iso?: string): string {
@@ -176,9 +209,13 @@ function formatMarketCap(cr?: number | null): string {
   return `INR ${n.toLocaleString('en-IN')} Cr`;
 }
 
-function formatCallLabel(q?: string | null): string {
+function formatCallLabel(q?: string | null, isPresentationOnly = false): string {
   const clean = safeText(q);
-  if (!clean) return 'Latest ConCall';
+  if (!clean) return isPresentationOnly ? 'Latest Presentation' : 'Latest ConCall';
+  if (isPresentationOnly) {
+    if (/presentation/i.test(clean)) return clean;
+    return `${clean} Presentation`;
+  }
   if (/concall|call/i.test(clean)) return clean;
   return `${clean} ConCall`;
 }
@@ -222,7 +259,52 @@ function buildHeaderMeta(
   const callDate =
     safeText(audit.latest_call?.call_date || dossier?.latestCallMeta?.dateLabel) ||
     formatGeneratedTimestamp(audit.generated_at).split(',')[0];
-  const credibilityShort = safeText(audit.credibility_verdict || 'Audited').slice(0, 22);
+  const deliveryVerdict = safeText(
+    audit.concall_delivery_verdict || audit.credibility_verdict || 'Unverifiable (Single Quarter)',
+  );
+  const dvLow = deliveryVerdict.toLowerCase();
+  const deliveryTone: 'green' | 'amber' | 'red' | 'blue' =
+    dvLow.includes('high')
+      ? 'green'
+      : dvLow.includes('slip')
+        ? 'red'
+        : dvLow.includes('unverif')
+          ? 'blue'
+          : 'amber';
+
+  const trustScoreNum = dossier?.trust?.score;
+  const trustScoreText =
+    typeof trustScoreNum === 'number' && Number.isFinite(trustScoreNum)
+      ? `${Math.round(trustScoreNum)}/100`
+      : 'N/A';
+  const trustTone: 'green' | 'amber' | 'red' =
+    dossier?.trust?.tierTone === 'high'
+      ? 'green'
+      : dossier?.trust?.tierTone === 'caution'
+        ? 'red'
+        : 'amber';
+
+  const callTone = safeText(audit.call_tone || audit.latest_call?.tone || 'Balanced');
+  const ctLow = callTone.toLowerCase();
+  const callToneColor: 'green' | 'amber' | 'red' | 'blue' =
+    ctLow.includes('confident') || ctLow.includes('optim') || ctLow.includes('construct')
+      ? 'green'
+      : ctLow.includes('defens') || ctLow.includes('cautious')
+        ? 'red'
+        : 'blue';
+
+  const entityBasis = safeText(audit.entity_basis || dossier?.entityBasis || 'Consolidated');
+  const auditBadge = safeText(
+    audit.audit_badge ||
+      (audit.audit_mode === '2-quarter-transcript'
+        ? '2-QUARTER CONCALL AUDIT'
+        : audit.audit_mode === 'single-quarter-transcript'
+          ? 'SINGLE-QUARTER CONCALL AUDIT'
+          : audit.audit_mode === 'presentation-only'
+            ? 'PRESENTATION AUDIT (NO TRANSCRIPT FILED)'
+            : 'FINANCIALS & FILINGS ONLY'),
+  );
+
   const providerLabel =
     audit.provider === 'nvidia-nim'
       ? `NVIDIA NIM${audit.model_used ? ` (${safeText(audit.model_used).split('/').pop()?.slice(0, 26)})` : ''}`
@@ -231,24 +313,29 @@ function buildHeaderMeta(
         : 'AI Engine';
   const pdfCount = Array.isArray(audit.sources_read) ? audit.sources_read.length : 0;
   const pageCount = Number(audit.total_pages_read || 0);
-  const modeTag =
-    audit.audit_mode === 'full-map-reduce'
-      ? `FULL TRANSCRIPT${audit.chunks_processed ? ` · ${audit.chunks_processed} CHUNKS` : ''}`
-      : audit.audit_mode === 'full-single-pass'
-        ? 'FULL TRANSCRIPT'
-        : '';
+  const totalAvail = Number(audit.total_pages_available || pageCount || 0);
+  const pageTag =
+    pageCount > 0 ? `${pageCount}/${Math.max(pageCount, totalAvail)} pages read` : `${pdfCount} PDF`;
   const providerNote =
     pdfCount > 0
-      ? `${modeTag ? `${modeTag}  |  ` : ''}${providerLabel}  |  ${pageCount ? `${pageCount} pages` : `${pdfCount} PDF`}`
-      : `${providerLabel}  |  Financial & filing disclosures`;
+      ? `${entityBasis} Basis  |  ${providerLabel}  |  ${pageTag}`
+      : `${entityBasis} Basis  |  ${providerLabel}  |  Financial & filing disclosures`;
 
+  const isPresOnly = audit.audit_mode === 'presentation-only';
   return {
     symbol: safeText(symbol).toUpperCase(),
     companyName,
     marketCapText: formatMarketCap(dossier?.marketCapCr),
-    callLabel: formatCallLabel(rawQuarter),
+    callLabel: formatCallLabel(rawQuarter, isPresOnly),
     callDate,
-    credibilityShort,
+    deliveryVerdict,
+    deliveryTone,
+    trustScoreText,
+    trustTone,
+    callTone,
+    callToneColor,
+    auditBadge,
+    entityBasis,
     generatedOn: formatGeneratedTimestamp(audit.generated_at),
     providerNote,
   };
@@ -281,17 +368,23 @@ function buildReportSections(
     });
   }
 
-  // 2. Credibility Assessment & Promise vs Delivery (MomentumScan edge!)
-  if (audit.credibility_verdict || audit.credibility_rationale) {
+  // 2. Concall Delivery Assessment & Promise vs Delivery (strictly separated from deterministic Trust Score)
+  const deliveryVerdict = safeText(audit.concall_delivery_verdict || audit.credibility_verdict || '');
+  const deliveryRationale = safeText(audit.concall_delivery_rationale || audit.credibility_rationale || '');
+  if (deliveryVerdict || deliveryRationale) {
     sections.push({
       id: 'credibility',
-      title: 'Credibility Assessment',
+      title: 'Concall Delivery Assessment',
       icon: 'shield',
-      accent: COLORS.green,
+      accent: deliveryVerdict.toLowerCase().includes('high')
+        ? COLORS.green
+        : deliveryVerdict.toLowerCase().includes('slip')
+          ? COLORS.red
+          : COLORS.amber,
       kind: 'credibility',
       payload: {
-        verdict: safeText(audit.credibility_verdict || 'Audited'),
-        rationale: safeText(audit.credibility_rationale || ''),
+        verdict: deliveryVerdict || 'Unverifiable (Single Quarter)',
+        rationale: deliveryRationale,
       },
     });
   }
@@ -307,8 +400,37 @@ function buildReportSections(
     });
   }
 
-  // 3. Deep Topic Chapters (full-transcript coverage with speaker pull-quotes)
-  if (Array.isArray(audit.topic_chapters) && audit.topic_chapters.length > 0) {
+  // 3. Sector-Adapted Thematic Sections (preferred v2) or legacy Topic Chapters
+  if (Array.isArray(audit.thematic_sections) && audit.thematic_sections.length > 0) {
+    audit.thematic_sections.forEach((sec, idx) => {
+      if (!sec || !Array.isArray(sec.bullets) || sec.bullets.length === 0) return;
+      const tLow = String(sec.title || '').toLowerCase();
+      const chAccent =
+        tLow.includes('margin') || tLow.includes('profit') || tLow.includes('risk') || tLow.includes('q&a')
+          ? COLORS.amber
+          : tLow.includes('demand') || tLow.includes('capacity') || tLow.includes('growth') || tLow.includes('store') || tLow.includes('retail')
+            ? COLORS.green
+            : COLORS.primaryBright;
+      const chIcon: SectionIconKind =
+        tLow.includes('margin') || tLow.includes('profit')
+          ? 'chart'
+          : tLow.includes('demand')
+            ? 'trend'
+            : tLow.includes('capacity') || tLow.includes('store') || tLow.includes('manufactur')
+              ? 'building'
+              : tLow.includes('risk') || tLow.includes('q&a')
+                ? 'alert'
+                : 'mic';
+      sections.push({
+        id: `theme-${idx + 1}`,
+        title: safeText(sec.title) || `Section ${idx + 1}`,
+        icon: chIcon,
+        accent: chAccent,
+        kind: 'thematicSection',
+        payload: sec,
+      });
+    });
+  } else if (Array.isArray(audit.topic_chapters) && audit.topic_chapters.length > 0) {
     audit.topic_chapters.forEach((ch, idx) => {
       if (!ch || !Array.isArray(ch.bullets) || ch.bullets.length === 0) return;
       const tLow = String(ch.title || '').toLowerCase();
@@ -339,23 +461,29 @@ function buildReportSections(
     });
   }
 
-  // 4. Structured Guidance & Commitments Table
+  // 4. Structured Guidance & Commitments Table (hide vs Q-1 boilerplate outside 2-quarter mode)
   if (Array.isArray(audit.guidance_commitments) && audit.guidance_commitments.length > 0) {
+    const isTwoQuarter = audit.audit_mode === '2-quarter-transcript';
+    const cleanedGuidance = audit.guidance_commitments.map((g) => ({
+      ...g,
+      audit_vs_q1: isTwoQuarter ? g.audit_vs_q1 : undefined,
+      status: !isTwoQuarter && String(g.status || '').toLowerCase() === 'reiterated' ? 'New' : g.status,
+    }));
     sections.push({
       id: 'guidance-commitments',
       title: 'Guidance & Commitments',
       icon: 'check',
       accent: COLORS.primaryBright,
       kind: 'guidanceTable',
-      payload: audit.guidance_commitments,
+      payload: cleanedGuidance,
     });
   }
 
-  // 5. Key Metrics Table (structured KPI extraction from the full call)
+  // 5. Compact 3-Column Operating Key Metrics Table
   if (Array.isArray(audit.key_metrics) && audit.key_metrics.length > 0) {
     sections.push({
       id: 'key-metrics',
-      title: 'Key Metrics',
+      title: 'Key Operating Metrics',
       icon: 'chart',
       accent: COLORS.cyan,
       kind: 'metricsTable',
@@ -363,45 +491,19 @@ function buildReportSections(
     });
   }
 
-  // 6. Latest Call Commentary Snapshot (kept when no topic_chapters or concise summary helpful)
-  if (audit.latest_call && audit.latest_call.summary) {
+  // Note: redundant "Latest Call Commentary" section intentionally removed; call_tone lives in the cover header bar.
+
+  // 6. Flags, Risks & Challenges (structured v2 with severity + page_ref, or legacy string bullets)
+  if (Array.isArray(audit.flags_risks) && audit.flags_risks.length > 0) {
     sections.push({
-      id: 'latest-call',
-      title: 'Latest Call Commentary',
-      icon: 'mic',
-      accent: COLORS.primary,
-      kind: 'latestCall',
-      payload: audit.latest_call,
+      id: 'risks',
+      title: 'Flags, Risks & Challenges',
+      icon: 'alert',
+      accent: COLORS.red,
+      kind: 'flagsRisks',
+      payload: audit.flags_risks,
     });
-  }
-
-  // Skip Growth Catalysts when it only repeats Key Takeaways verbatim (keeps legacy reports intact)
-  if (Array.isArray(audit.key_growth_triggers) && audit.key_growth_triggers.length > 0) {
-    const takeawayNormSet = new Set(
-      (audit.key_takeaways || []).map((t) =>
-        safeText(`${t.title ? `${t.title}: ` : ''}${t.detail}`).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 64),
-      ),
-    );
-    const distinctTriggers = audit.key_growth_triggers
-      .map((x) => safeText(x))
-      .filter((txt) => {
-        if (!txt) return false;
-        const k = txt.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 64);
-        return !takeawayNormSet.has(k);
-      });
-    if (distinctTriggers.length > 0) {
-      sections.push({
-        id: 'catalysts',
-        title: 'Growth Catalysts & Initiatives',
-        icon: 'trend',
-        accent: COLORS.green,
-        kind: 'bullets',
-        payload: distinctTriggers,
-      });
-    }
-  }
-
-  if (Array.isArray(audit.key_risks) && audit.key_risks.length > 0) {
+  } else if (Array.isArray(audit.key_risks) && audit.key_risks.length > 0) {
     sections.push({
       id: 'risks',
       title: 'Flags, Risks & Challenges',
@@ -474,16 +576,20 @@ function buildReportSections(
     });
   }
 
-  // 8. Speaker-Attributed Verbatim Quotes — only render standalone card for quotes NOT already displayed inside Topic Chapters
-  const chapterQuoteSet = new Set(
-    (audit.topic_chapters || [])
+  // 8. Standalone Speaker Quotes — skip entirely for presentation-only runs or when all quotes already sit inside thematic sections
+  const isPresOnly = audit.audit_mode === 'presentation-only';
+  const sectionQuoteSet = new Set([
+    ...(audit.thematic_sections || [])
+      .map((sec) => safeText(sec?.pull_quote?.verbatim_quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60))
+      .filter(Boolean),
+    ...(audit.topic_chapters || [])
       .map((ch) => safeText(ch?.quote?.quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60))
       .filter(Boolean),
-  );
-  if (Array.isArray(audit.speaker_quotes) && audit.speaker_quotes.length > 0) {
+  ]);
+  if (!isPresOnly && Array.isArray(audit.speaker_quotes) && audit.speaker_quotes.length > 0) {
     const distinctQuotes = audit.speaker_quotes.filter((q) => {
       const k = safeText(q?.quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
-      return k && !chapterQuoteSet.has(k);
+      return k && !sectionQuoteSet.has(k);
     });
     if (distinctQuotes.length > 0) {
       sections.push({
@@ -493,21 +599,6 @@ function buildReportSections(
         accent: COLORS.primary,
         kind: 'speakerQuotes',
         payload: distinctQuotes,
-      });
-    }
-  } else if (Array.isArray(audit.evidence_quotes) && audit.evidence_quotes.length > 0) {
-    const distinctLegacy = audit.evidence_quotes.filter((q) => {
-      const k = safeText(q?.quote).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
-      return k && !chapterQuoteSet.has(k);
-    });
-    if (distinctLegacy.length > 0) {
-      sections.push({
-        id: 'evidence',
-        title: 'Cited Evidence',
-        icon: 'quote',
-        accent: COLORS.primary,
-        kind: 'quotes',
-        payload: distinctLegacy,
       });
     }
   }
@@ -745,16 +836,19 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
     .fillColor(COLORS.white)
     .text(meta.generatedOn.toUpperCase(), PAGE_W - MARGIN_X - 180, 38, { width: 180, align: 'right', lineBreak: false });
 
-  // Kicker: Amber square + AI CONCALL ANALYSIS
+  // Kicker: Amber square + dynamic honest audit badge + right-aligned call_tone pill
   doc.rect(MARGIN_X, 78, 7, 7).fill(COLORS.primary);
   doc
     .font('Courier-Bold')
-    .fontSize(7.8)
+    .fontSize(7.6)
     .fillColor(COLORS.primaryBright)
-    .text('AI CONCALL AUDIT REPORT', MARGIN_X + 14, 77.5, {
-      characterSpacing: 1.0,
+    .text(meta.auditBadge, MARGIN_X + 14, 77.5, {
+      width: CONTENT_W - 155,
+      characterSpacing: 0.9,
       lineBreak: false,
+      ellipsis: true,
     });
+  drawStatusBadge(doc, `TONE: ${meta.callTone.toUpperCase()}`, PAGE_W - MARGIN_X, 73.5, meta.callToneColor);
 
   // Main Company Title (auto-shrink if long)
   const titleText = meta.companyName;
@@ -769,12 +863,18 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
     .fillColor(COLORS.white)
     .text(titleText, MARGIN_X, 96, { width: CONTENT_W, lineBreak: false, ellipsis: true });
 
-  // Ticker subtitle clean inline terminal line
+  // Ticker subtitle clean inline terminal line (auto-shrink so full page count never clips)
+  const subLine = `${meta.symbol} IN  |  ${meta.callLabel} (${meta.callDate})  |  ${meta.providerNote}`;
+  let subSize = 7.4;
+  doc.font('Courier').fontSize(subSize);
+  if (doc.widthOfString(subLine) > CONTENT_W) subSize = 6.7;
+  doc.font('Courier').fontSize(subSize);
+  if (doc.widthOfString(subLine) > CONTENT_W) subSize = 6.1;
   doc
     .font('Courier')
-    .fontSize(8)
+    .fontSize(subSize)
     .fillColor(COLORS.coverLabel)
-    .text(`${meta.symbol} IN  |  ${meta.providerNote}`, MARGIN_X, 126, { width: CONTENT_W, lineBreak: false, ellipsis: true });
+    .text(subLine, MARGIN_X, 126, { width: CONTENT_W, lineBreak: false, ellipsis: true });
 
   // Subtle horizontal divider rule
   doc
@@ -784,12 +884,14 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
     .lineTo(PAGE_W - MARGIN_X, 144)
     .stroke();
 
-  // 4-Column metadata strip separated by vertical hairlines
+  // 4-Column metadata strip with TWO distinct credibility badges: CONCALL DELIVERY & TRUST SCORE
+  const toneHex = (t: 'green' | 'amber' | 'red' | 'blue') =>
+    t === 'green' ? COLORS.green : t === 'red' ? COLORS.red : t === 'blue' ? COLORS.cyan : COLORS.primaryBright;
   const cols = [
-    { label: 'MARKET CAP', value: meta.marketCapText, w: CONTENT_W * 0.24 },
-    { label: 'EARNINGS CALL', value: meta.callLabel, w: CONTENT_W * 0.27 },
-    { label: 'CALL DATE', value: meta.callDate, w: CONTENT_W * 0.23 },
-    { label: 'CREDIBILITY', value: meta.credibilityShort, w: CONTENT_W * 0.26 },
+    { label: 'MARKET CAP', value: meta.marketCapText, color: COLORS.white, w: CONTENT_W * 0.22 },
+    { label: 'CALL / BASIS', value: `${meta.callLabel} (${meta.entityBasis.slice(0, 6)})`, color: COLORS.white, w: CONTENT_W * 0.25 },
+    { label: 'CONCALL DELIVERY', value: meta.deliveryVerdict, color: toneHex(meta.deliveryTone), w: CONTENT_W * 0.31 },
+    { label: 'TRUST SCORE', value: meta.trustScoreText, color: toneHex(meta.trustTone), w: CONTENT_W * 0.22 },
   ];
 
   let cx = MARGIN_X;
@@ -805,18 +907,23 @@ function drawCoverBanner(doc: Doc, meta: HeaderMeta): number {
     const padL = idx === 0 ? 0 : 12;
     doc
       .font('Courier-Bold')
-      .fontSize(6.5)
+      .fontSize(6.4)
       .fillColor(COLORS.muted)
       .text(col.label, cx + padL, 156, {
         width: col.w - padL - 6,
-        characterSpacing: 0.6,
+        characterSpacing: 0.5,
         lineBreak: false,
       });
+    let valSize = 9.4;
+    doc.font('Courier-Bold').fontSize(valSize);
+    if (doc.widthOfString(col.value) > col.w - padL - 8) valSize = 8.1;
+    doc.font('Courier-Bold').fontSize(valSize);
+    if (doc.widthOfString(col.value) > col.w - padL - 8) valSize = 7.2;
     doc
       .font('Courier-Bold')
-      .fontSize(10)
-      .fillColor(idx === 3 ? COLORS.primaryBright : COLORS.white)
-      .text(col.value, cx + padL, 168, {
+      .fontSize(valSize)
+      .fillColor(col.color)
+      .text(col.value, cx + padL, 169, {
         width: col.w - padL - 6,
         lineBreak: false,
         ellipsis: true,
@@ -1179,10 +1286,20 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
     const items = sec.payload as ConcallKeyTakeaway[];
     const textW = CONTENT_W - 42;
     const rows: CardRow[] = items.map((t) => {
-      const lead = safeText(t.title);
-      const detail = safeText(t.detail);
-      const dotColor = t.tone === 'positive' ? COLORS.green : t.tone === 'risk' ? COLORS.red : COLORS.primaryBright;
-      const bodyColor = t.tone === 'positive' ? COLORS.body : t.tone === 'risk' ? '#FECACA' : COLORS.body;
+      const isWatch = Boolean(t.is_watch_item);
+      const rawLead = safeText(t.headline || t.title).replace(/[:\s—–-]+$/g, '');
+      const lead = isWatch ? '' : rawLead;
+      const ref = safeText(t.page_ref);
+      let baseDetail = safeText(t.detail);
+      if (isWatch && /^what to watch next quarter:\s*/i.test(baseDetail)) {
+        const rest = baseDetail.replace(/^what to watch next quarter:\s*/i, '').trim();
+        baseDetail = `What to watch next quarter: ${rest}`;
+      } else if (isWatch && rawLead && !/^what to watch next quarter$/i.test(rawLead) && !baseDetail.toLowerCase().includes(rawLead.toLowerCase().slice(0, 18))) {
+        baseDetail = `What to watch next quarter: ${rawLead} — ${baseDetail}`;
+      }
+      const detail = ref && !baseDetail.includes(ref) ? `${baseDetail} [${ref}]` : baseDetail;
+      const dotColor = isWatch ? COLORS.amber : t.tone === 'positive' ? COLORS.green : t.tone === 'risk' ? COLORS.red : COLORS.primaryBright;
+      const bodyColor = isWatch ? COLORS.primaryBright : t.tone === 'risk' ? '#FECACA' : COLORS.body;
       const fullStr = lead ? `${lead}: ${detail}` : detail;
       doc.font('Helvetica').fontSize(8.5);
       const th = doc.heightOfString(fullStr, { width: textW, lineGap: 2.3 });
@@ -1190,6 +1307,7 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
         height: th + 16,
         draw: (d, x, y) => {
           d.save();
+          if (isWatch) d.rect(x + 1, y, CONTENT_W - 2, th + 16).fill('#1F190F');
           d.rect(x + 16, y + 10.5, 4, 4).fill(dotColor);
           if (lead) {
             d.font('Helvetica-Bold')
@@ -1200,10 +1318,119 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
               .fillColor(bodyColor)
               .text(detail, { width: textW, lineGap: 2.3 });
           } else {
-            d.font('Helvetica')
+            d.font(isWatch ? 'Helvetica-Bold' : 'Helvetica')
               .fontSize(8.5)
               .fillColor(bodyColor)
               .text(detail, x + 26, y + 8, { width: textW, lineGap: 2.3 });
+          }
+          d.restore();
+        },
+      };
+    });
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
+
+  if (sec.kind === 'thematicSection') {
+    const ch = sec.payload as ConcallThematicSection;
+    const textW = CONTENT_W - 42;
+    const rows: CardRow[] = ch.bullets.map((b) => {
+      const lead = safeText(b.headline);
+      const ref = safeText(b.page_ref);
+      const rawDetail = safeText(b.detail);
+      const detail = ref && !rawDetail.includes(ref) ? `${rawDetail} [${ref}]` : rawDetail;
+      const isRisk = /risk|headwind|pressure|decline|delay|miss|drop|weak|compress/i.test(`${lead} ${rawDetail}`);
+      const dotColor = isRisk ? COLORS.red : sec.accent;
+      const detailColor = isRisk ? '#FCA5A5' : COLORS.body;
+      const fullStr = lead ? `${lead}: ${detail}` : detail;
+      doc.font('Helvetica').fontSize(8.4);
+      const bh = doc.heightOfString(fullStr, { width: textW, lineGap: 2.2 });
+      return {
+        height: bh + 13,
+        draw: (d, x, y) => {
+          d.save();
+          d.circle(x + 18, y + 11.5, 2.1).fill(dotColor);
+          if (lead) {
+            d.font('Helvetica-Bold')
+              .fontSize(8.4)
+              .fillColor(COLORS.ink)
+              .text(`${lead}: `, x + 26, y + 6.5, { width: textW, lineGap: 2.2, continued: true })
+              .font('Helvetica')
+              .fillColor(detailColor)
+              .text(detail, { width: textW, lineGap: 2.2 });
+          } else {
+            d.font('Helvetica')
+              .fontSize(8.4)
+              .fillColor(detailColor)
+              .text(detail, x + 26, y + 6.5, { width: textW, lineGap: 2.2 });
+          }
+          d.restore();
+        },
+      };
+    });
+    if (ch.pull_quote && ch.pull_quote.verbatim_quote) {
+      const qTxt = `"${safeText(ch.pull_quote.verbatim_quote)}"`;
+      const spk = [
+        safeText(ch.pull_quote.speaker || 'Management'),
+        safeText(ch.pull_quote.role),
+        safeText(ch.pull_quote.page_ref),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const qw = CONTENT_W - 52;
+      doc.font('Helvetica-Oblique').fontSize(8.1);
+      const qh = doc.heightOfString(qTxt, { width: qw, lineGap: 2.1 });
+      rows.push({
+        height: qh + 26,
+        draw: (d, x, y, w) => {
+          d.save();
+          d.rect(x + 16, y + 5, w - 32, qh + 16).fill(COLORS.iceHeader);
+          d.rect(x + 16, y + 5, 2.6, qh + 16).fill(COLORS.primary);
+          d.font('Courier-Bold')
+            .fontSize(7.1)
+            .fillColor(COLORS.primaryBright)
+            .text(`${spk}: `, x + 26, y + 10, { width: qw, continued: true, lineGap: 2.1 })
+            .font('Helvetica-Oblique')
+            .fontSize(8.0)
+            .fillColor(COLORS.ink)
+            .text(qTxt, { width: qw, lineGap: 2.1 });
+          d.restore();
+        },
+      });
+    }
+    renderCardWithRows(cur, sec, rows, onStart);
+    return;
+  }
+
+  if (sec.kind === 'flagsRisks') {
+    const items = sec.payload as ConcallFlagRisk[];
+    const textW = CONTENT_W - 104;
+    const rows: CardRow[] = items.map((r) => {
+      const head = safeText(r.headline || 'Risk');
+      const ref = safeText(r.page_ref);
+      const rawDet = safeText(r.detail);
+      const detail = ref && !rawDet.includes(ref) ? `${rawDet} [${ref}]` : rawDet;
+      const sev = safeText(r.severity || 'Medium').toUpperCase();
+      const tone: 'red' | 'amber' | 'blue' =
+        sev.includes('HIGH') ? 'red' : sev.includes('LOW') ? 'blue' : 'amber';
+      doc.font('Helvetica').fontSize(8.2);
+      const dh = detail ? doc.heightOfString(detail, { width: CONTENT_W - 32, lineGap: 2.1 }) : 0;
+      const rh = 24 + (dh ? dh + 9 : 4);
+      return {
+        height: rh,
+        draw: (d, x, y, w) => {
+          d.save();
+          d.font('Helvetica-Bold').fontSize(8.6).fillColor(COLORS.ink).text(head, x + 16, y + 8, {
+            width: textW,
+            lineBreak: false,
+            ellipsis: true,
+          });
+          drawStatusBadge(d, sev, x + w - 16, y + 6.5, tone);
+          if (detail) {
+            d.font('Helvetica').fontSize(8.2).fillColor(COLORS.body).text(detail, x + 16, y + 23, {
+              width: w - 32,
+              lineGap: 2.1,
+            });
           }
           d.restore();
         },
@@ -1309,18 +1536,20 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
       },
       ...items.map((g, idx) => {
         const comm = safeText(g.commitment);
-        const spec = safeText(g.specifics);
-        const tl = safeText(g.timeline || 'Ongoing');
-        const st = safeText(g.status || 'Guided').toUpperCase();
+        const specBase = safeText(g.specifics);
+        const auditQ1 = safeText(g.audit_vs_q1);
+        const spec = auditQ1 ? `${specBase}\nvs Q-1: ${auditQ1}` : specBase;
+        const tl = safeText(g.timeline || 'FY27+');
+        const st = safeText(g.status || 'New').toUpperCase();
         const stColor =
-          st.includes('RAIS') || st.includes('TRACK')
+          st.includes('RAIS') || st.includes('REIT') || st.includes('TRACK')
             ? COLORS.green
-            : st.includes('LOW') || st.includes('WATCH')
+            : st.includes('LOW') || st.includes('DELAY') || st.includes('WATCH')
               ? COLORS.red
-              : COLORS.primaryBright;
+              : COLORS.cyan;
         doc.font('Helvetica-Bold').fontSize(7.9);
         const h1 = doc.heightOfString(comm, { width: c1 - 8, lineGap: 1.8 });
-        doc.font('Helvetica').fontSize(7.9);
+        doc.font('Helvetica').fontSize(7.8);
         const h2 = doc.heightOfString(spec, { width: c2 - 8, lineGap: 1.8 });
         doc.font('Courier').fontSize(7.2);
         const h3 = doc.heightOfString(tl, { width: c3 - 6, lineGap: 1.8 });
@@ -1334,15 +1563,22 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
               width: c1 - 8,
               lineGap: 1.8,
             });
-            d.font('Helvetica').fontSize(7.9).fillColor(COLORS.body).text(spec, x + padX + c1, y + 6, {
+            d.font('Helvetica').fontSize(7.8).fillColor(COLORS.body).text(specBase, x + padX + c1, y + 6, {
               width: c2 - 8,
               lineGap: 1.8,
             });
+            if (auditQ1) {
+              const bh = d.heightOfString(specBase, { width: c2 - 8, lineGap: 1.8 });
+              d.font('Helvetica-Oblique').fontSize(7.1).fillColor(COLORS.muted).text(`vs Q-1: ${auditQ1}`, x + padX + c1, y + 6 + bh + 2, {
+                width: c2 - 8,
+                lineGap: 1.5,
+              });
+            }
             d.font('Courier').fontSize(7.2).fillColor(COLORS.cyan).text(tl, x + padX + c1 + c2, y + 6.5, {
               width: c3 - 6,
               lineGap: 1.8,
             });
-            d.font('Courier-Bold').fontSize(6.6).fillColor(stColor).text(st, x + padX + c1 + c2 + c3, y + 7, {
+            d.font('Courier-Bold').fontSize(6.5).fillColor(stColor).text(st, x + padX + c1 + c2 + c3, y + 7, {
               width: c4,
               align: 'right',
               lineBreak: false,
@@ -1359,21 +1595,28 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
   if (sec.kind === 'metricsTable') {
     const items = sec.payload as ConcallMetricRow[];
     const padX = 14;
-    const c1 = 152;
-    const c2 = CONTENT_W - padX * 2 - c1;
+    const c1 = 158; // Metric
+    const c2 = 96;  // Q0 Value (nowrap for short numeric/percentage tokens)
+    const c3 = CONTENT_W - padX * 2 - c1 - c2; // YoY / QoQ Context & Ref
     const rows: CardRow[] = [
       {
         height: 22,
         draw: (d, x, y, w) => {
           d.save();
           d.rect(x + 1, y, w - 2, 22).fill(COLORS.iceHeader);
-          d.font('Courier-Bold').fontSize(6.5).fillColor(COLORS.cyan).text('METRIC', x + padX, y + 7.5, {
-            width: c1,
+          d.font('Courier-Bold').fontSize(6.4).fillColor(COLORS.cyan).text('METRIC', x + padX, y + 7.5, {
+            width: c1 - 8,
             characterSpacing: 0.4,
             lineBreak: false,
           });
-          d.font('Courier-Bold').fontSize(6.5).fillColor(COLORS.cyan).text('VALUE / DETAIL', x + padX + c1, y + 7.5, {
-            width: c2,
+          d.font('Courier-Bold').fontSize(6.4).fillColor(COLORS.cyan).text('Q0 VALUE', x + padX + c1, y + 7.5, {
+            width: c2 - 10,
+            align: 'right',
+            characterSpacing: 0.4,
+            lineBreak: false,
+          });
+          d.font('Courier-Bold').fontSize(6.4).fillColor(COLORS.cyan).text('YOY / QOQ CONTEXT & REF', x + padX + c1 + c2 + 4, y + 7.5, {
+            width: c3 - 4,
             characterSpacing: 0.4,
             lineBreak: false,
           });
@@ -1382,37 +1625,45 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
       },
       ...items.map((m, idx) => {
         const label = safeText(m.metric);
-        const val = safeText(m.value);
-        const ctx = safeText(m.context).replace(/^\[([^\]]+)\]$/, '$1').trim();
-        const combined = ctx ? `${val}  (${ctx})` : val;
-        doc.font('Helvetica').fontSize(7.9);
-        const h1 = doc.heightOfString(label, { width: c1 - 10, lineGap: 1.8 });
-        const h2 = doc.heightOfString(combined, { width: c2 - 4, lineGap: 1.8 });
-        const rh = Math.max(20, Math.max(h1, h2) + 10);
+        const val = safeText(m.q0_value || m.value);
+        const ctxBase = safeText(m.context_yoy_qoq || m.context).replace(/^\[([^\]]+)\]$/, '$1').trim();
+        const ref = safeText(m.page_ref);
+        const ctx = ref && !ctxBase.includes(ref) ? (ctxBase ? `${ctxBase} [${ref}]` : `[${ref}]`) : ctxBase;
+
+        // Keep short numeric/percentage values strictly on a single line (shrink slightly if tight)
+        let valFontSize = 7.6;
+        doc.font('Courier-Bold').fontSize(valFontSize);
+        const maxValW = c2 - 10;
+        if (doc.widthOfString(val) > maxValW) valFontSize = 6.9;
+        doc.font('Courier-Bold').fontSize(valFontSize);
+        const canNoWrap = doc.widthOfString(val) <= maxValW || val.length <= 14;
+
+        doc.font('Helvetica-Bold').fontSize(7.8);
+        const h1 = doc.heightOfString(label, { width: c1 - 10, lineGap: 1.7 });
+        doc.font('Courier-Bold').fontSize(valFontSize);
+        const h2 = canNoWrap ? valFontSize + 3 : doc.heightOfString(val, { width: maxValW, lineGap: 1.6 });
+        doc.font('Helvetica').fontSize(7.7);
+        const h3 = ctx ? doc.heightOfString(ctx, { width: c3 - 6, lineGap: 1.7 }) : 0;
+        const rh = Math.max(21, Math.max(h1, h2, h3) + 10);
         return {
           height: rh,
           draw: (d: Doc, x: number, y: number, w: number) => {
             d.save();
             if (idx % 2 === 1) d.rect(x + 1, y, w - 2, rh).fill(COLORS.rowAlt);
-            d.font('Helvetica-Bold').fontSize(7.9).fillColor(COLORS.ink).text(label, x + padX, y + 5.5, {
+            d.font('Helvetica-Bold').fontSize(7.8).fillColor(COLORS.ink).text(label, x + padX, y + 5.5, {
               width: c1 - 10,
-              lineGap: 1.8,
+              lineGap: 1.7,
             });
-            if (ctx) {
-              d.font('Courier-Bold')
-                .fontSize(7.6)
-                .fillColor(COLORS.primaryBright)
-                .text(val, x + padX + c1, y + 5.5, { width: c2 - 4, continued: true, lineGap: 1.8 })
-                .font('Helvetica')
-                .fontSize(7.8)
-                .fillColor(COLORS.body)
-                .text(`  (${ctx})`, { width: c2 - 4, lineGap: 1.8 });
-            } else {
-              d.font('Courier-Bold').fontSize(7.6).fillColor(COLORS.primaryBright).text(val, x + padX + c1, y + 5.5, {
-                width: c2 - 4,
-                lineGap: 1.8,
-              });
-            }
+            d.font('Courier-Bold').fontSize(valFontSize).fillColor(COLORS.primaryBright).text(val, x + padX + c1, y + 5.5, {
+              width: maxValW,
+              align: 'right',
+              lineBreak: !canNoWrap,
+              ellipsis: canNoWrap,
+            });
+            d.font('Helvetica').fontSize(7.7).fillColor(COLORS.body).text(ctx || '-', x + padX + c1 + c2 + 4, y + 5.5, {
+              width: c3 - 6,
+              lineGap: 1.7,
+            });
             d.restore();
           },
         };
@@ -1461,8 +1712,14 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
   if (sec.kind === 'credibility') {
     const { verdict, rationale } = sec.payload as { verdict: string; rationale: string };
     const low = verdict.toLowerCase();
-    const tone: 'green' | 'amber' | 'red' =
-      low.includes('high') || low.includes('strong') ? 'green' : low.includes('caut') || low.includes('low') ? 'red' : 'amber';
+    const tone: 'green' | 'amber' | 'red' | 'blue' =
+      low.includes('high') || low.includes('strong')
+        ? 'green'
+        : low.includes('slip') || low.includes('caut') || low.includes('low')
+          ? 'red'
+          : low.includes('unverif')
+            ? 'blue'
+            : 'amber';
     const textW = CONTENT_W - 32;
     doc.font('Helvetica').fontSize(8.9);
     const th = rationale ? doc.heightOfString(rationale, { width: textW, lineGap: 2.8 }) : 0;
@@ -1471,7 +1728,7 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
         height: 28 + (th ? th + 14 : 6),
         draw: (d, x, y, w) => {
           d.save();
-          d.font('Helvetica-Bold').fontSize(7.4).fillColor(COLORS.muted).text('VERDICT', x + 16, y + 12, {
+          d.font('Helvetica-Bold').fontSize(7.4).fillColor(COLORS.muted).text('CONCALL DELIVERY VERDICT', x + 16, y + 12, {
             characterSpacing: 0.7,
             lineBreak: false,
           });
@@ -1495,32 +1752,40 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
     const textW = CONTENT_W - 32;
     const rows: CardRow[] = items.map((p) => {
       const area = safeText(p.area);
-      const status = safeText(p.delivery_status || 'On Track');
-      const commitment = safeText(p.commitment);
-      const evidence = safeText(p.evidence);
+      const status = safeText(p.status || p.delivery_status || 'On Track');
+      const commitment = safeText(p.q1_commitment || p.commitment);
+      const evBase = safeText(p.q0_evidence || p.evidence);
+      const ref = safeText(p.page_ref);
+      const evidence = ref && !evBase.includes(ref) ? `${evBase} [${ref}]` : evBase;
       const stLow = status.toLowerCase();
-      const tone: 'green' | 'amber' | 'red' =
-        stLow.includes('delivered') || stLow.includes('track') ? 'green' : stLow.includes('watch') ? 'red' : 'amber';
+      const tone: 'green' | 'amber' | 'red' | 'blue' =
+        stLow.includes('delivered') || stLow.includes('beat') || stLow.includes('raised')
+          ? 'green'
+          : stLow.includes('miss') || stLow.includes('dropped')
+            ? 'red'
+            : stLow.includes('track')
+              ? 'blue'
+              : 'amber';
       doc.font('Helvetica').fontSize(8.3);
-      const ch = commitment ? doc.heightOfString(`Commitment: ${commitment}`, { width: textW, lineGap: 2 }) : 0;
-      const eh = evidence ? doc.heightOfString(`Evidence: ${evidence}`, { width: textW, lineGap: 2 }) : 0;
+      const ch = commitment ? doc.heightOfString(`Q-1 Commitment: ${commitment}`, { width: textW, lineGap: 2 }) : 0;
+      const eh = evidence ? doc.heightOfString(`Q0 Evidence: ${evidence}`, { width: textW, lineGap: 2 }) : 0;
       const h = 28 + (ch ? ch + 3 : 0) + (eh ? eh + 4 : 0) + 6;
       return {
         height: h,
         draw: (d, x, y, w) => {
           d.save();
           d.font('Helvetica-Bold').fontSize(9.1).fillColor(COLORS.ink).text(area, x + 16, y + 9, {
-            width: w - 110,
+            width: w - 130,
             lineBreak: false,
             ellipsis: true,
           });
-          drawStatusBadge(d, status, x + w - 16, y + 7, tone);
+          drawStatusBadge(d, status.toUpperCase(), x + w - 16, y + 7, tone);
           let cy = y + 25;
           if (commitment) {
             d.font('Helvetica-Bold')
               .fontSize(8.2)
               .fillColor(COLORS.muted)
-              .text('Commitment: ', x + 16, cy, { continued: true, width: textW })
+              .text('Q-1 Commitment: ', x + 16, cy, { continued: true, width: textW })
               .font('Helvetica')
               .fillColor(COLORS.body)
               .text(commitment, { width: textW, lineGap: 2 });
@@ -1530,7 +1795,7 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
             d.font('Helvetica-Bold')
               .fontSize(8.2)
               .fillColor(COLORS.primary)
-              .text('Evidence: ', x + 16, cy, { continued: true, width: textW })
+              .text('Q0 Evidence: ', x + 16, cy, { continued: true, width: textW })
               .font('Helvetica')
               .fillColor(COLORS.body)
               .text(evidence, { width: textW, lineGap: 2 });
@@ -1539,79 +1804,6 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
         },
       };
     });
-    renderCardWithRows(cur, sec, rows, onStart);
-    return;
-  }
-
-  if (sec.kind === 'latestCall') {
-    const lc = sec.payload as NonNullable<AiConcallAuditResult['latest_call']>;
-    const toneStr = safeText(lc.tone || 'Neutral');
-    const toneLow = toneStr.toLowerCase();
-    const toneColor: 'green' | 'amber' | 'red' | 'blue' =
-      toneLow.includes('confident') || toneLow.includes('constructive')
-        ? 'green'
-        : toneLow.includes('cautious')
-          ? 'red'
-          : toneLow.includes('mixed')
-            ? 'amber'
-            : 'blue';
-    const summaryText = safeText(lc.summary);
-    const kvItems = [
-      { label: 'Growth Drivers', value: safeText(lc.growth_drivers || 'Not discussed') },
-      {
-        label: 'Growth Guidance',
-        value: safeText(
-          `${lc.growth_guidance || 'Not discussed'}${lc.guidance_status ? ` (${lc.guidance_status})` : ''}`,
-        ),
-      },
-      { label: 'Capacity', value: safeText(lc.capacity || 'Not discussed') },
-      { label: 'Order Book', value: safeText(lc.order_book || 'Not discussed') },
-    ];
-
-    const rows: CardRow[] = [];
-    const sumW = CONTENT_W - 32;
-    doc.font('Helvetica').fontSize(8.8);
-    const sumH = doc.heightOfString(summaryText, { width: sumW, lineGap: 2.5 });
-    rows.push({
-      height: 30 + sumH + 10,
-      draw: (d, x, y, w) => {
-        d.save();
-        const metaStr = [safeText(lc.quarter), safeText(lc.call_date)].filter(Boolean).join('  -  ');
-        d.font('Helvetica-Bold').fontSize(8.3).fillColor(COLORS.primary).text(metaStr || 'Latest Call', x + 16, y + 11, {
-          width: w - 120,
-          lineBreak: false,
-        });
-        drawStatusBadge(d, `Tone: ${toneStr}`, x + w - 16, y + 8, toneColor);
-        d.font('Helvetica')
-          .fontSize(8.8)
-          .fillColor(COLORS.body)
-          .text(summaryText, x + 16, y + 29, { width: sumW, lineGap: 2.5 });
-        d.restore();
-      },
-    });
-
-    const labelW = 104;
-    const valW = CONTENT_W - 32 - labelW - 10;
-    kvItems.forEach((kv) => {
-      doc.font('Helvetica').fontSize(8.5);
-      const vh = doc.heightOfString(kv.value, { width: valW, lineGap: 2.2 });
-      rows.push({
-        height: Math.max(24, vh + 13),
-        draw: (d, x, y) => {
-          d.save();
-          d.font('Helvetica-Bold').fontSize(8.2).fillColor(COLORS.muted).text(kv.label, x + 16, y + 7.5, {
-            width: labelW,
-            lineBreak: false,
-          });
-          d.font('Helvetica')
-            .fontSize(8.5)
-            .fillColor(COLORS.ink)
-            .text(kv.value, x + 16 + labelW + 10, y + 7, { width: valW, lineGap: 2.2 });
-          d.restore();
-        },
-      });
-    });
-
     renderCardWithRows(cur, sec, rows, onStart);
     return;
   }
@@ -1886,36 +2078,43 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
   if (sec.kind === 'sources') {
     const list = sec.payload as NonNullable<AiConcallAuditResult['sources_read']>;
     const rows: CardRow[] = list.map((s) => {
-      const label = safeText(s.label || s.quarter || 'Filing PDF');
+      const displayType = safeText(
+        s.displayType ||
+          (s.kind === 'presentation'
+            ? `${s.quarter || 'Latest'} Presentation`
+            : `${s.quarter || 'Latest'} Transcript`),
+      );
+      const label = safeText(s.label || displayType);
       const url = safeHttpUrl(s.url);
+      const total = Number(s.pageCount || s.pagesSelected || 0);
+      const read = Number(s.pagesSelected || total || 0);
       const meta = [
-        safeText(s.kind).toUpperCase(),
-        s.pageCount ? `${s.pageCount} pages` : '',
-        s.pagesSelected ? `(${s.pagesSelected} read)` : '',
+        displayType,
+        total > 0 ? `${read}/${total} pages read` : '',
       ]
         .filter(Boolean)
-        .join('  -  ');
+        .join('  |  ');
       return {
         height: 30,
         draw: (d, x, y, w) => {
           d.save();
           d.font('Helvetica-Bold')
-            .fontSize(8.4)
+            .fontSize(8.3)
             .fillColor(url ? COLORS.primary : COLORS.ink)
             .text(label, x + 16, y + 6.5, {
-              width: w - 216,
+              width: w - 236,
               lineBreak: false,
               ellipsis: true,
               link: url || undefined,
               underline: Boolean(url),
             });
-          d.font('Helvetica').fontSize(7.4).fillColor(COLORS.muted).text(meta, x + w - 202, y + 8, {
-            width: 186,
+          d.font('Courier-Bold').fontSize(7.1).fillColor(COLORS.cyan).text(meta, x + w - 216, y + 8, {
+            width: 200,
             align: 'right',
             lineBreak: false,
           });
           if (url) {
-            d.font('Helvetica').fontSize(7).fillColor(COLORS.subtle).text(url, x + 16, y + 18.5, {
+            d.font('Helvetica').fontSize(6.9).fillColor(COLORS.subtle).text(url, x + 16, y + 18.5, {
               width: w - 32,
               lineBreak: false,
               ellipsis: true,
@@ -1934,14 +2133,18 @@ function renderSection(cur: LayoutCursor, sec: ReportSection, onStart?: (pageNum
 
 export async function generateConcallAuditPdfBuffer(
   symbol: string,
-  audit: AiConcallAuditResult,
-  dossier?: ChartFundamentalDossier | null,
+  rawAudit: AiConcallAuditResult,
+  rawDossier?: ChartFundamentalDossier | null,
 ): Promise<{ buffer: Buffer; filename: string }> {
+  // Recursively sanitize every string across both audit and dossier before rendering
+  const audit = sanitizePdfDataDeep(rawAudit);
+  const dossier = rawDossier ? sanitizePdfDataDeep(rawDossier) : null;
   const meta = buildHeaderMeta(symbol, audit, dossier);
   const sections = buildReportSections(audit, dossier);
   const summaryText = safeText(
-    audit.active_story_summary ||
-      audit.latest_call?.summary ||
+    audit.executive_summary ||
+      audit.active_story_summary ||
+      audit.concall_delivery_rationale ||
       audit.credibility_rationale ||
       `${meta.companyName} concall analysis summary.`,
   );

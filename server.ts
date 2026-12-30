@@ -11370,7 +11370,7 @@ async function handleConcallAuditPdfRequest(req: any, res: any) {
     }
 
     const bodyAudit = req.body?.audit && typeof req.body.audit === 'object' ? req.body.audit : null;
-    const audit = getCachedAiConcallAudit(cleanTicker) || (bodyAudit && (bodyAudit.credibility_verdict || bodyAudit.active_story_summary || bodyAudit.latest_call) ? bodyAudit : null);
+    const audit = getCachedAiConcallAudit(cleanTicker) || (bodyAudit && (bodyAudit.concall_delivery_verdict || bodyAudit.executive_summary || bodyAudit.credibility_verdict || bodyAudit.active_story_summary || bodyAudit.latest_call) ? bodyAudit : null);
     if (!audit) {
       return res.status(404).json({ success: false, error: 'No AI Concall Audit found for this symbol. Run the audit first.' });
     }

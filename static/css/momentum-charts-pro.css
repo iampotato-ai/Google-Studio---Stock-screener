@@ -1530,9 +1530,93 @@ body[data-astryx-theme="daylight"] .mc-call-box {
 }
 
 .mc-trig-pvd-stat.status-delivered,
-.mc-trig-pvd-stat.status-on-track { color: var(--mc-green); }
-.mc-trig-pvd-stat.status-mixed { color: var(--mc-amber); }
-.mc-trig-pvd-stat.status-watch { color: var(--mc-red); }
+.mc-trig-pvd-stat.status-beat-raised { color: var(--mc-green); }
+.mc-trig-pvd-stat.status-on-track { color: #38bdf8; }
+.mc-trig-pvd-stat.status-mixed,
+.mc-trig-pvd-stat.status-delayed { color: var(--mc-amber); }
+.mc-trig-pvd-stat.status-watch,
+.mc-trig-pvd-stat.status-missed,
+.mc-trig-pvd-stat.status-quietly-dropped { color: var(--mc-red); }
+
+.mc-trig-ai-badge-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+}
+
+.mc-trig-ai-mode-badge,
+.mc-trig-ai-tone-pill,
+.mc-trig-ai-trust-pill,
+.mc-trig-sev-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: var(--mc-font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    border: 1px solid var(--mc-border);
+    background: rgba(148, 163, 184, 0.1);
+    color: var(--mc-text-secondary);
+}
+
+.mc-trig-ai-mode-badge {
+    border-color: rgba(255, 167, 38, 0.38);
+    background: rgba(255, 140, 0, 0.12);
+    color: #ffa726;
+}
+
+.mc-trig-ai-tone-pill.tone-confident,
+.mc-trig-ai-tone-pill.tone-cautiously-optimistic,
+.mc-trig-ai-trust-pill.tone-high {
+    border-color: rgba(0, 200, 83, 0.38);
+    background: rgba(0, 200, 83, 0.1);
+    color: var(--mc-green);
+}
+
+.mc-trig-ai-tone-pill.tone-defensive,
+.mc-trig-ai-tone-pill.tone-cautious,
+.mc-trig-ai-trust-pill.tone-caution,
+.mc-trig-sev-pill.sev-high {
+    border-color: rgba(255, 61, 87, 0.42);
+    background: rgba(255, 61, 87, 0.12);
+    color: var(--mc-red);
+}
+
+.mc-trig-sev-pill.sev-med {
+    border-color: rgba(255, 167, 38, 0.38);
+    background: rgba(255, 167, 38, 0.1);
+    color: var(--mc-amber);
+}
+
+.mc-trig-sev-pill.sev-low {
+    border-color: rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.1);
+    color: #38bdf8;
+}
+
+.mc-trig-ai-verdict.verdict-mixed-delivery { color: var(--mc-amber); }
+.mc-trig-ai-verdict.verdict-slipping { color: var(--mc-red); }
+.mc-trig-ai-verdict.verdict-unverifiable-single-quarter { color: #38bdf8; }
+
+.mc-trig-ai-takeaways li.is-watch {
+    color: #ffa726;
+    font-weight: 600;
+}
+
+.mc-trig-ai-ref {
+    font-family: var(--mc-font-mono);
+    font-size: 9px;
+    color: var(--mc-text-muted);
+}
+
+.mc-trig-num-nowrap {
+    white-space: nowrap;
+}
 
 .mc-trig-pvd-ev {
     font-size: 10.5px;
@@ -2250,6 +2334,34 @@ body[data-astryx-theme="daylight"] .mc-pro-tp-pts.warn { color: #dc2626; }
     background: rgba(255, 167, 38, 0.1);
     border-color: rgba(255, 167, 38, 0.35);
 }
+.mc-trig-guid-score.mc-guid-7 {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.mc-trig-guid-score .gs-cell.st-beat-raised { border-top-color: #10b981; }
+.mc-trig-guid-score .gs-cell.st-beat-raised b { color: #10b981; }
+.mc-trig-guid-score .gs-cell.st-delayed { border-top-color: #fb923c; }
+.mc-trig-guid-score .gs-cell.st-delayed b { color: #fb923c; }
+.mc-trig-cat-card.st-beat-raised { border-left-color: #10b981; }
+.mc-trig-cat-card.st-delayed,
+.mc-trig-cat-card.st-commissioning { border-left-color: #fb923c; }
+.mc-trig-cat-card.st-announced { border-left-color: #ffa726; }
+.mc-trig-rp-badge.st-beat-raised {
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.4);
+}
+.mc-trig-rp-badge.st-delayed,
+.mc-trig-rp-badge.st-commissioning {
+    color: #fb923c;
+    background: rgba(251, 146, 60, 0.12);
+    border-color: rgba(251, 146, 60, 0.4);
+}
+.mc-trig-rp-badge.st-announced {
+    color: #ffa726;
+    background: rgba(255, 167, 38, 0.12);
+    border-color: rgba(255, 167, 38, 0.4);
+}
+
 .mc-trig-rp-badge.st-missed {
     color: #ff3d57;
     background: rgba(255, 61, 87, 0.1);
@@ -2381,5 +2493,23 @@ body[data-astryx-theme="daylight"] .mc-trig-guid-score .gs-cell.st-missed b,
 body[data-theme="light"] .mc-trig-rp-badge.st-missed,
 body[data-astryx-theme="daylight"] .mc-trig-rp-badge.st-missed {
     color: #dc2626;
+}
+body[data-theme="light"] .mc-trig-guid-score .gs-cell.st-beat-raised b,
+body[data-astryx-theme="daylight"] .mc-trig-guid-score .gs-cell.st-beat-raised b,
+body[data-theme="light"] .mc-trig-rp-badge.st-beat-raised,
+body[data-astryx-theme="daylight"] .mc-trig-rp-badge.st-beat-raised {
+    color: #059669;
+}
+body[data-theme="light"] .mc-trig-guid-score .gs-cell.st-delayed b,
+body[data-astryx-theme="daylight"] .mc-trig-guid-score .gs-cell.st-delayed b,
+body[data-theme="light"] .mc-trig-rp-badge.st-delayed,
+body[data-theme="light"] .mc-trig-rp-badge.st-commissioning,
+body[data-astryx-theme="daylight"] .mc-trig-rp-badge.st-delayed,
+body[data-astryx-theme="daylight"] .mc-trig-rp-badge.st-commissioning {
+    color: #c2410c;
+}
+body[data-theme="light"] .mc-trig-rp-badge.st-announced,
+body[data-astryx-theme="daylight"] .mc-trig-rp-badge.st-announced {
+    color: #b45309;
 }
 

@@ -606,13 +606,13 @@
                 reanchorDossierCircuitWithCandles(proState.dossier);
                 proState.dossierCache.set(sym, { ts: Date.now(), dossier: proState.dossier });
             }
-            if (json?.cachedAudit && !proState.aiAuditCache.has(sym)) {
+            if (json?.cachedAudit && Number(json.cachedAudit.schema_version || 0) >= 2 && !proState.aiAuditCache.has(sym)) {
                 proState.aiAuditCache.set(sym, json.cachedAudit);
             }
-            if (json?.cachedCatalysts && !proState.catalystsCache.has(sym)) {
+            if (json?.cachedCatalysts && Number(json.cachedCatalysts.schema_version || 0) >= 2 && !proState.catalystsCache.has(sym)) {
                 proState.catalystsCache.set(sym, json.cachedCatalysts);
             }
-            if (json?.cachedGuidance && !proState.guidanceCache.has(sym)) {
+            if (json?.cachedGuidance && Number(json.cachedGuidance.schema_version || 0) >= 2 && !proState.guidanceCache.has(sym)) {
                 proState.guidanceCache.set(sym, json.cachedGuidance);
             }
             renderAllProSurfaces();
@@ -1448,7 +1448,9 @@
         }
 
         // AI Concall Audit button & unified Research Reports tabs (CNCL · CTLS · GUID)
-        const cachedAudit = proState.aiAuditCache.get(sym);
+        const rawCachedAudit = proState.aiAuditCache.get(sym);
+        const cachedAudit = rawCachedAudit && Number(rawCachedAudit.schema_version || 0) >= 2 ? rawCachedAudit : null;
+        if (rawCachedAudit && !cachedAudit) proState.aiAuditCache.delete(sym);
         const cachedCatalysts = proState.catalystsCache.get(sym);
         const cachedGuidance = proState.guidanceCache.get(sym);
         const activeTab = proState.activeReportTab || 'concall';
@@ -1499,81 +1501,116 @@
                 const providerLabel = cachedAudit.provider === 'nvidia-nim' ? 'NVIDIA NIM' : (cachedAudit.provider === 'gemini' ? 'Gemini' : 'AI');
                 const srcList = Array.isArray(cachedAudit.sources_read) ? cachedAudit.sources_read : [];
                 const totalPages = Number(cachedAudit.total_pages_read || 0);
+                const totalAvail = Number(cachedAudit.total_pages_available || totalPages || 0);
                 const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
                 const srcLinksHtml = srcList
                     .filter(s => safeLink(s?.url))
-                    .map(s => `<a class="mc-trig-pdf-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.label || s.quarter || 'PDF')} ↗</a>`)
+                    .map(s => {
+                        const dt = s.displayType || s.label || s.quarter || 'PDF';
+                        const pgTxt = s.pageCount ? ` (${s.pagesSelected || s.pageCount}/${s.pageCount}p)` : '';
+                        return `<a class="mc-trig-pdf-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(dt + pgTxt)} ↗</a>`;
+                    })
                     .join(' · ');
+                const badgeLabel = cachedAudit.audit_badge
+                    || (cachedAudit.audit_mode === '2-quarter-transcript' ? '2-QUARTER CONCALL AUDIT'
+                        : cachedAudit.audit_mode === 'single-quarter-transcript' ? 'SINGLE-QUARTER CONCALL AUDIT'
+                            : cachedAudit.audit_mode === 'presentation-only' ? 'PRESENTATION AUDIT (NO TRANSCRIPT FILED)'
+                                : 'FINANCIALS & FILINGS ONLY');
                 const metaParts = [escapeHtml(providerLabel)];
-                if (cachedAudit.audit_mode === 'full-map-reduce') {
-                    metaParts.push(`Full transcript${cachedAudit.chunks_processed ? ` (${cachedAudit.chunks_processed} chunks)` : ''}`);
-                } else if (cachedAudit.audit_mode === 'full-single-pass') {
-                    metaParts.push('Full transcript');
-                }
+                if (cachedAudit.entity_basis) metaParts.push(`${escapeHtml(cachedAudit.entity_basis)} Basis`);
                 if (srcList.length > 0) {
-                    metaParts.push(`${srcList.length} PDF${srcList.length === 1 ? '' : 's'}${totalPages ? ` (${totalPages} pg)` : ''}`);
+                    metaParts.push(`${totalPages}/${Math.max(totalPages, totalAvail)} pg read`);
                 } else {
                     metaParts.push('Financials &amp; filings only');
                 }
                 const metaLineHtml = `<div class="mc-trig-ai-meta">${metaParts.join(' · ')}${srcLinksHtml ? ` · ${srcLinksHtml}` : ''}</div>`;
 
+                const deliveryVerdict = cachedAudit.concall_delivery_verdict || cachedAudit.credibility_verdict || 'Unverifiable (Single Quarter)';
+                const deliveryRationale = cachedAudit.concall_delivery_rationale || cachedAudit.credibility_rationale || '';
+                const dvSlug = String(deliveryVerdict).toLowerCase().replace(/[^a-z]+/g, '-');
+                const callTone = cachedAudit.call_tone || cachedAudit.latest_call?.tone || 'Balanced';
+                const ctSlug = String(callTone).toLowerCase().replace(/[^a-z]+/g, '-');
+                const trustScore = d?.trust?.score;
+                const trustBadgeHtml = typeof trustScore === 'number'
+                    ? `<span class="mc-trig-ai-trust-pill tone-${escapeHtml(d.trust.tierTone || 'moderate')}">Trust ${Math.round(trustScore)}/100</span>`
+                    : '';
+
+                const execSummaryHtml = cachedAudit.executive_summary
+                    ? `<p class="mc-trig-ai-rat"><strong>Executive Summary:</strong> ${escapeHtml(cachedAudit.executive_summary)}</p>`
+                    : '';
+
                 const takeawaysHtml = Array.isArray(cachedAudit.key_takeaways) && cachedAudit.key_takeaways.length
                     ? `<div class="mc-trig-ai-sub">Key Takeaways</div><ul class="mc-trig-ai-ul mc-trig-ai-takeaways">${cachedAudit.key_takeaways.map(t => {
-                        const cls = t?.tone === 'positive' ? 'tone-pos' : (t?.tone === 'risk' ? 'tone-risk' : 'tone-neu');
-                        return `<li class="${cls}">${t?.title ? `<strong>${escapeHtml(t.title)}:</strong> ` : ''}${escapeHtml(t?.detail || '')}</li>`;
+                        const isWatch = Boolean(t?.is_watch_item);
+                        const cls = isWatch ? 'is-watch' : (t?.tone === 'risk' ? 'tone-risk' : 'tone-pos');
+                        const head = isWatch ? '' : (t?.headline || t?.title || '');
+                        const ref = t?.page_ref ? ` <span class="mc-trig-ai-ref">[${escapeHtml(t.page_ref)}]</span>` : '';
+                        return `<li class="${cls}">${head ? `<strong>${escapeHtml(head)}:</strong> ` : ''}${escapeHtml(t?.detail || '')}${ref}</li>`;
                     }).join('')}</ul>`
                     : '';
 
-                const chaptersHtml = Array.isArray(cachedAudit.topic_chapters) && cachedAudit.topic_chapters.length
-                    ? `<div class="mc-trig-ai-sub">Transcript Chapters</div><div class="mc-trig-ai-chapters">${cachedAudit.topic_chapters.map((ch, idx) => {
-                        const bullets = (ch?.bullets || []).map(b => {
-                            const cls = b?.tone === 'positive' ? 'tone-pos' : (b?.tone === 'risk' ? 'tone-risk' : 'tone-neu');
-                            return `<li class="${cls}">${b?.lead ? `<strong>${escapeHtml(b.lead)}:</strong> ` : ''}${escapeHtml(b?.detail || '')}</li>`;
+                const isPresOnly = cachedAudit.audit_mode === 'presentation-only';
+                const thematicList = Array.isArray(cachedAudit.thematic_sections) && cachedAudit.thematic_sections.length
+                    ? cachedAudit.thematic_sections
+                    : null;
+                const chaptersHtml = thematicList
+                    ? `<div class="mc-trig-ai-sub">Thematic Deep Dive</div><div class="mc-trig-ai-chapters">${thematicList.map((sec, idx) => {
+                        const bullets = (sec?.bullets || []).map(b => {
+                            const ref = b?.page_ref ? ` <span class="mc-trig-ai-ref">[${escapeHtml(b.page_ref)}]</span>` : '';
+                            return `<li class="tone-neu">${b?.headline ? `<strong>${escapeHtml(b.headline)}:</strong> ` : ''}${escapeHtml(b?.detail || '')}${ref}</li>`;
                         }).join('');
-                        const q = ch?.quote && ch.quote.quote
-                            ? `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(ch.quote.quote)}&rdquo; <span class="mc-trig-ai-cite">— ${escapeHtml([ch.quote.speaker, ch.quote.role, ch.quote.page].filter(Boolean).join(', '))}</span></blockquote>`
+                        const pq = !isPresOnly && sec?.pull_quote && sec.pull_quote.verbatim_quote ? sec.pull_quote : null;
+                        const q = pq
+                            ? `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(pq.verbatim_quote)}&rdquo; <span class="mc-trig-ai-cite">— ${escapeHtml([pq.speaker, pq.role, pq.page_ref].filter(Boolean).join(', '))}</span></blockquote>`
                             : '';
-                        return `<details class="mc-trig-ai-chapter"${idx < 2 ? ' open' : ''}><summary>${escapeHtml(ch?.title || 'Topic')}</summary><ul class="mc-trig-ai-ul">${bullets}</ul>${q}</details>`;
+                        return `<details class="mc-trig-ai-chapter"${idx < 2 ? ' open' : ''}><summary>${escapeHtml(sec?.title || 'Section')}</summary><ul class="mc-trig-ai-ul">${bullets}</ul>${q}</details>`;
                     }).join('')}</div>`
                     : '';
 
+                const isTwoQuarter = cachedAudit.audit_mode === '2-quarter-transcript';
                 const guidanceHtml = Array.isArray(cachedAudit.guidance_commitments) && cachedAudit.guidance_commitments.length
                     ? `<div class="mc-trig-ai-sub">Guidance &amp; Commitments</div><div class="mc-trig-ai-table-wrap"><table class="mc-trig-ai-table"><thead><tr><th>Commitment</th><th>Specifics</th><th>Timeline</th></tr></thead><tbody>${cachedAudit.guidance_commitments.map(g => {
-                        const st = String(g?.status || '').toLowerCase();
-                        const stCls = st.includes('rais') || st.includes('track') ? 'tone-pos' : (st.includes('low') || st.includes('watch') ? 'tone-risk' : '');
-                        return `<tr><td><strong>${escapeHtml(g?.commitment || '')}</strong>${g?.status ? `<div class="mc-trig-ai-tag ${stCls}">${escapeHtml(g.status)}</div>` : ''}</td><td>${escapeHtml(g?.specifics || '')}</td><td class="mc-mono">${escapeHtml(g?.timeline || '')}</td></tr>`;
+                        const stRaw = (!isTwoQuarter && String(g?.status || '').toLowerCase() === 'reiterated') ? 'New' : (g?.status || '');
+                        const st = String(stRaw).toLowerCase();
+                        const stCls = st.includes('rais') || st.includes('reit') ? 'tone-pos' : (st.includes('low') || st.includes('delay') ? 'tone-risk' : '');
+                        const vsQ1 = (isTwoQuarter && g?.audit_vs_q1) ? `<div class="mc-trig-ai-mctx">vs Q-1: ${escapeHtml(g.audit_vs_q1)}</div>` : '';
+                        return `<tr><td><strong>${escapeHtml(g?.commitment || '')}</strong>${stRaw ? `<div class="mc-trig-ai-tag ${stCls}">${escapeHtml(stRaw)}</div>` : ''}</td><td>${escapeHtml(g?.specifics || '')}${vsQ1}</td><td class="mc-mono">${escapeHtml(g?.timeline || '')}</td></tr>`;
                     }).join('')}</tbody></table></div>`
                     : '';
 
                 const metricsHtml = Array.isArray(cachedAudit.key_metrics) && cachedAudit.key_metrics.length
-                    ? `<div class="mc-trig-ai-sub">Key Metrics</div><div class="mc-trig-ai-table-wrap"><table class="mc-trig-ai-table"><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>${cachedAudit.key_metrics.map(m =>
-                        `<tr><td><strong>${escapeHtml(m?.metric || '')}</strong></td><td><span class="mc-mono">${escapeHtml(m?.value || '')}</span>${m?.context ? `<div class="mc-trig-ai-mctx">${escapeHtml(m.context)}</div>` : ''}</td></tr>`
-                    ).join('')}</tbody></table></div>`
+                    ? `<div class="mc-trig-ai-sub">Key Operating Metrics</div><div class="mc-trig-ai-table-wrap"><table class="mc-trig-ai-table"><thead><tr><th>Metric</th><th style="text-align:right;white-space:nowrap;">Q0 Value</th><th>YoY / QoQ Context &amp; Ref</th></tr></thead><tbody>${cachedAudit.key_metrics.map(m => {
+                        const val = m?.q0_value || m?.value || '';
+                        const ctxBase = m?.context_yoy_qoq || m?.context || '';
+                        const ref = m?.page_ref && !ctxBase.includes(m.page_ref) ? ` [${m.page_ref}]` : '';
+                        return `<tr><td><strong>${escapeHtml(m?.metric || '')}</strong></td><td class="mc-mono mc-trig-num-nowrap" style="text-align:right;">${escapeHtml(val)}</td><td>${escapeHtml(ctxBase + ref)}</td></tr>`;
+                    }).join('')}</tbody></table></div>`
                     : '';
 
-                const pvdRows = (cachedAudit.promise_vs_delivery || []).map(p => `
+                const pvdRows = (cachedAudit.promise_vs_delivery || []).map(p => {
+                    const st = p.status || p.delivery_status || 'On Track';
+                    const stSlug = String(st).toLowerCase().replace(/[^a-z]+/g, '-');
+                    const ev = p.q0_evidence || p.evidence || p.q1_commitment || p.commitment || '';
+                    const ref = p.page_ref && !ev.includes(p.page_ref) ? ` [${p.page_ref}]` : '';
+                    return `
                     <div class="mc-trig-pvd-row">
                         <div class="mc-trig-pvd-top">
                             <span class="mc-trig-pvd-area">${escapeHtml(p.area)}</span>
-                            <span class="mc-trig-pvd-stat status-${String(p.delivery_status || '').toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(p.delivery_status)}</span>
+                            <span class="mc-trig-pvd-stat status-${stSlug}">${escapeHtml(st)}</span>
                         </div>
-                        <div class="mc-trig-pvd-ev">${escapeHtml(p.evidence || p.commitment)}</div>
-                    </div>
-                `).join('');
-                const transcriptHtml = !takeawaysHtml ? (cachedAudit.transcript_highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('') : '';
-                const spkQuotes = Array.isArray(cachedAudit.speaker_quotes) && cachedAudit.speaker_quotes.length ? cachedAudit.speaker_quotes : null;
-                const quotesHtml = spkQuotes
-                    ? spkQuotes.map(q => {
-                        const who = [q.speaker, q.role].filter(Boolean).join(', ');
-                        const cite = [q.source, q.page].filter(Boolean).join(', ');
-                        return `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(q.quote)}&rdquo; <span class="mc-trig-ai-cite">— ${escapeHtml([who, cite].filter(Boolean).join(' · '))}</span></blockquote>`;
-                    }).join('')
-                    : (cachedAudit.evidence_quotes || []).map(q => {
-                        const cite = [q.source, q.page].filter(Boolean).join(', ');
-                        return `<blockquote class="mc-trig-ai-quote">&ldquo;${escapeHtml(q.quote)}&rdquo;${cite ? ` <span class="mc-trig-ai-cite">— ${escapeHtml(cite)}</span>` : ''}</blockquote>`;
-                    }).join('');
-                const triggersHtml = (cachedAudit.key_growth_triggers || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
-                const risksHtml = (cachedAudit.key_risks || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                        <div class="mc-trig-pvd-ev">${escapeHtml(ev + ref)}</div>
+                    </div>`;
+                }).join('');
+
+                const flagsHtml = Array.isArray(cachedAudit.flags_risks) && cachedAudit.flags_risks.length
+                    ? `<div class="mc-trig-ai-sub warn">Flags, Risks &amp; Challenges</div><ul class="mc-trig-ai-ul mc-trig-ai-risks">${cachedAudit.flags_risks.map(r => {
+                        const sev = String(r?.severity || 'Medium').toUpperCase();
+                        const sevCls = sev === 'HIGH' ? 'sev-high' : (sev === 'LOW' ? 'sev-low' : 'sev-med');
+                        const ref = r?.page_ref ? ` <span class="mc-trig-ai-ref">[${escapeHtml(r.page_ref)}]</span>` : '';
+                        return `<li><span class="mc-trig-sev-pill ${sevCls}">${escapeHtml(sev)}</span> <strong>${escapeHtml(r?.headline || '')}:</strong> ${escapeHtml(r?.detail || '')}${ref}</li>`;
+                    }).join('')}</ul>`
+                    : '';
+
                 const pdfBtnHtml = `
                     <button type="button" class="mc-trig-ai-pdf-btn" id="mc-trig-ai-pdf-btn" ${proState.aiPdfDownloading ? 'disabled' : ''} title="Download formatted Bloomberg-theme AI Concall Audit PDF report">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1586,24 +1623,27 @@
                 `;
                 aiBox.innerHTML = `
                     ${errBannerHtml}
+                    <div class="mc-trig-ai-badge-bar">
+                        <span class="mc-trig-ai-mode-badge">${escapeHtml(badgeLabel)}</span>
+                        <span class="mc-trig-ai-tone-pill tone-${escapeHtml(ctSlug)}">${escapeHtml(callTone)}</span>
+                        ${trustBadgeHtml}
+                    </div>
                     <div class="mc-trig-ai-hdr">
-                        <span class="mc-trig-ai-title">AI Concall &amp; Delivery Audit</span>
+                        <span class="mc-trig-ai-title">Concall Delivery Audit</span>
                         <span class="mc-trig-ai-hdr-right">
-                            <span class="mc-trig-ai-verdict">${escapeHtml(cachedAudit.credibility_verdict)}</span>
+                            <span class="mc-trig-ai-verdict verdict-${escapeHtml(dvSlug)}">${escapeHtml(deliveryVerdict)}</span>
                             ${pdfBtnHtml}
                         </span>
                     </div>
                     ${metaLineHtml}
-                    <p class="mc-trig-ai-rat">${escapeHtml(cachedAudit.credibility_rationale)}</p>
+                    ${execSummaryHtml}
+                    ${deliveryRationale ? `<p class="mc-trig-ai-rat">${escapeHtml(deliveryRationale)}</p>` : ''}
                     ${takeawaysHtml}
-                    ${pvdRows ? `<div class="mc-trig-pvd-list">${pvdRows}</div>` : ''}
+                    ${pvdRows ? `<div class="mc-trig-ai-sub">Promise vs Delivery</div><div class="mc-trig-pvd-list">${pvdRows}</div>` : ''}
                     ${chaptersHtml}
                     ${guidanceHtml}
                     ${metricsHtml}
-                    ${transcriptHtml ? `<div class="mc-trig-ai-sub">Transcript &amp; Guidance Highlights</div><ul class="mc-trig-ai-ul">${transcriptHtml}</ul>` : ''}
-                    ${quotesHtml ? `<div class="mc-trig-ai-sub">Speaker Quotes &amp; Evidence</div><div class="mc-trig-ai-quotes">${quotesHtml}</div>` : ''}
-                    ${triggersHtml ? `<div class="mc-trig-ai-sub">Growth Catalysts</div><ul class="mc-trig-ai-ul">${triggersHtml}</ul>` : ''}
-                    ${risksHtml ? `<div class="mc-trig-ai-sub warn">Watchpoints &amp; Risks</div><ul class="mc-trig-ai-ul">${risksHtml}</ul>` : ''}
+                    ${flagsHtml}
                 `;
                 aiBox.querySelector('#mc-trig-ai-pdf-btn')?.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -1677,10 +1717,10 @@
                 ? `<a class="mc-call-link" href="${escapeHtml(callUrl)}" target="_blank" rel="noopener noreferrer">Call page →</a>`
                 : '';
 
-            if (lc && lc.summary) {
-                const statusTag = lc.guidance_status
-                    ? `<span class="mc-call-status-tag">${escapeHtml(lc.guidance_status)}</span>`
-                    : '';
+            if (lc && (lc.summary || cachedAudit?.executive_summary)) {
+                const execSum = cachedAudit?.executive_summary || lc.summary;
+                const displayTone = cachedAudit?.call_tone || tone;
+                const displayToneClass = displayTone ? `tone-${displayTone.toLowerCase().replace(/[^a-z]+/g, '-')}` : '';
                 callCard.innerHTML = `
                     <div class="mc-call-hdr">
                         <span class="mc-call-hdr-left">
@@ -1688,26 +1728,16 @@
                             <strong>Stock's latest call</strong>
                             <span class="mc-call-sym">${escapeHtml(sym)}</span>
                         </span>
-                        <button type="button" class="mc-call-refresh-btn" id="mc-call-analyze-btn" title="Re-read latest concall transcript">↻</button>
+                        <button type="button" class="mc-call-refresh-btn" id="mc-call-analyze-btn" title="Re-read latest concall PDFs">↻</button>
                     </div>
                     <div class="mc-call-meta-row">
                         <span class="mc-call-qtr">${escapeHtml(quarter)}</span>
                         ${callDate ? `<span class="mc-call-date">${escapeHtml(callDate)}</span>` : ''}
-                        ${tone ? `<span class="mc-call-tone ${toneClass}">${escapeHtml(tone)}</span>` : ''}
+                        ${displayTone ? `<span class="mc-call-tone ${displayToneClass}">${escapeHtml(displayTone)}</span>` : ''}
                         ${callLinkHtml}
                     </div>
                     <div class="mc-call-box">
-                        <p class="mc-call-summary">${escapeHtml(lc.summary)}</p>
-                        <dl class="mc-call-kv">
-                            <dt>Growth drivers</dt>
-                            <dd>${escapeHtml(lc.growth_drivers || 'Not discussed')}</dd>
-                            <dt>Growth</dt>
-                            <dd>${escapeHtml(lc.growth_guidance || 'Not discussed')}${statusTag ? `<div>${statusTag}</div>` : ''}</dd>
-                            <dt>Capacity</dt>
-                            <dd>${escapeHtml(lc.capacity || 'Not discussed')}</dd>
-                            <dt>Order book</dt>
-                            <dd>${escapeHtml(lc.order_book || 'Not discussed')}</dd>
-                        </dl>
+                        <p class="mc-call-summary">${escapeHtml(execSum)}</p>
                     </div>
                     ${updatedDateStr ? `<div class="mc-call-foot">Data ${escapeHtml(updatedDateStr)}</div>` : ''}
                 `;
@@ -1766,7 +1796,8 @@
     async function triggerAiConcallAudit(force = false) {
         const sym = proState.activeSymbol;
         if (!sym || proState.aiAuditLoading) return;
-        if (!force && proState.aiAuditCache.has(sym)) {
+        const existing = proState.aiAuditCache.get(sym);
+        if (!force && existing && Number(existing.schema_version || 0) >= 2) {
             renderTriggersDrawer();
             return;
         }
@@ -1776,7 +1807,7 @@
 
         try {
             const ac = typeof AbortController === 'function' ? new AbortController() : null;
-            const timeoutId = ac ? setTimeout(() => ac.abort(), 120000) : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 210000) : null;
             let res;
             try {
                 res = await fetch('/api/chart/ai-concall-audit', {
@@ -1797,7 +1828,7 @@
             }
         } catch (err) {
             proState.aiAuditError = err?.name === 'AbortError'
-                ? 'Audit timed out after 2 minutes. Please retry.'
+                ? 'Audit timed out after 3.5 minutes. Please retry.'
                 : (err?.message || 'Unable to run AI Concall Audit right now.');
         } finally {
             proState.aiAuditLoading = false;
@@ -1848,8 +1879,11 @@
         if (!list.length) return '';
         const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
         const items = list.map((s) => {
-            const lbl = escapeHtml(s?.label || s?.kind || 'Source');
-            const badge = s?.textStatus === 'scanned-or-empty' ? ' (scanned)' : (s?.pagesRead ? ` (${s.pagesRead}p)` : '');
+            const lbl = escapeHtml(s?.displayType || s?.label || s?.kind || 'Source');
+            const total = Number(s?.pageCount || s?.pagesRead || 0);
+            const badge = s?.textStatus === 'scanned-or-empty'
+                ? ' (scanned)'
+                : (s?.pagesRead ? ` (${s.pagesRead}/${Math.max(s.pagesRead, total)}p)` : '');
             if (safeLink(s?.url)) {
                 return `<a class="mc-trig-pdf-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${lbl}${escapeHtml(badge)} ↗</a>`;
             }
@@ -1858,13 +1892,15 @@
         return `<div class="mc-trig-rp-sources">${items.join(' · ')}</div>`;
     }
 
-    function renderCatalystsPanel(aiBox, sym, report) {
+    function renderCatalystsPanel(aiBox, sym, rawReport) {
+        const report = rawReport && Number(rawReport.schema_version || 0) >= 2 ? rawReport : null;
+        if (rawReport && !report) proState.catalystsCache.delete(sym);
         aiBox.classList.remove('hidden');
         if (proState.catalystsLoading) {
             aiBox.innerHTML = `
                 <div class="mc-trig-ai-loading">
                     <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
-                    <span>Synthesizing Growth Catalysts across last 3 transcripts &amp; material NSE filings...</span>
+                    <span>Synthesizing forward Growth Catalysts across full transcripts, PPT &amp; NSE filings...</span>
                 </div>
             `;
             return;
@@ -1890,7 +1926,7 @@
                         <strong>Growth Catalysts</strong>
                         <span class="mc-trig-rtab-code">CTLS</span>
                     </div>
-                    <p>Ranked, dated, ₹ Cr-standardized forward growth drivers extracted across the last 3 concall transcripts and material NSE filings.</p>
+                    <p>Strictly forward-looking, quantified catalysts extracted across full transcripts, latest presentation, and material exchange filings.</p>
                     <button type="button" class="mc-trig-rp-cta" id="mc-trig-cat-run-btn">Generate Growth Catalysts</button>
                 </div>
             `;
@@ -1911,26 +1947,28 @@
         const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
 
         const cardsHtml = cats.map((c) => {
-            const stCls = String(c?.status || '').toLowerCase().replace(/\s+/g, '-');
+            const stCls = String(c?.status || '').toLowerCase().replace(/[^a-z]+/g, '-');
+            const srcLbl = c.source_ref || c.source_label || c.source_date || 'Filing';
             const srcHtml = safeLink(c?.source_url)
-                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(c.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.source_label || c.source_date || 'Filing')} ↗</a>`
-                : `<span>${escapeHtml([c.source_label, c.source_date].filter(Boolean).join(' · '))}</span>`;
+                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(c.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(srcLbl)} ↗</a>`
+                : `<span>${escapeHtml(srcLbl)}</span>`;
             return `
                 <div class="mc-trig-cat-card st-${stCls}">
                     <div class="mc-trig-cat-top">
                         <span class="mc-trig-cat-rank mc-mono">${escapeHtml(String(c.rank || ''))}</span>
                         <strong class="mc-trig-cat-title">${escapeHtml(c.title || '')}</strong>
-                        <span class="mc-trig-rp-badge st-${stCls}">${escapeHtml(c.status || 'Active')}</span>
+                        <span class="mc-trig-rp-badge st-${stCls}">${escapeHtml(c.status || 'ANNOUNCED')}</span>
                     </div>
                     <p class="mc-trig-cat-sum">${escapeHtml(c.summary || '')}</p>
                     <div class="mc-trig-cat-foot">
-                        <span class="mc-trig-cat-meta mc-mono">${escapeHtml([c.category, c.impact_metric, c.timeline].filter(Boolean).join(' · '))}</span>
+                        <span class="mc-trig-cat-meta mc-mono">${escapeHtml([c.category, c.quantified_impact || c.impact_metric, c.target_timeline || c.timeline].filter(Boolean).join(' · '))}</span>
                         <span class="mc-trig-cat-src">${srcHtml}</span>
                     </div>
                 </div>
             `;
         }).join('');
 
+        const pgTxt = report.total_pages_read ? ` · ${report.total_pages_read}/${Math.max(report.total_pages_read, report.total_pages_available || 0)}p read` : '';
         aiBox.innerHTML = `
             ${errBanner}
             <div class="mc-trig-ai-hdr">
@@ -1943,7 +1981,7 @@
                     </button>
                 </span>
             </div>
-            <div class="mc-trig-ai-meta">${cats.length} ranked catalysts · INR Cr standardized</div>
+            <div class="mc-trig-ai-meta">${cats.length} forward catalysts · ${escapeHtml(report.entity_basis || 'Consolidated')} Basis${pgTxt}</div>
             ${report.executive_summary ? `<p class="mc-trig-ai-rat">${escapeHtml(report.executive_summary)}</p>` : ''}
             ${covHtml}
             <div class="mc-trig-cat-list">${cardsHtml}</div>
@@ -1960,13 +1998,15 @@
         });
     }
 
-    function renderGuidancePanel(aiBox, sym, report) {
+    function renderGuidancePanel(aiBox, sym, rawReport) {
+        const report = rawReport && Number(rawReport.schema_version || 0) >= 2 ? rawReport : null;
+        if (rawReport && !report) proState.guidanceCache.delete(sym);
         aiBox.classList.remove('hidden');
         if (proState.guidanceLoading) {
             aiBox.innerHTML = `
                 <div class="mc-trig-ai-loading">
                     <div class="mc-spinner" style="width:14px;height:14px;border-width:2px;"></div>
-                    <span>Auditing Guidance vs Delivery across 3 transcripts &amp; NSE filings...</span>
+                    <span>Auditing Guidance vs Delivery across up to 4 full transcripts, PPT &amp; NSE filings...</span>
                 </div>
             `;
             return;
@@ -1992,7 +2032,7 @@
                         <strong>Guidance &amp; Execution Tracker</strong>
                         <span class="mc-trig-rtab-code">GUID</span>
                     </div>
-                    <p>Longitudinal audit tracking management promises against actual execution across recent transcripts and Monitoring Agency / material NSE filings.</p>
+                    <p>Longitudinal audit tracking management promises against actual execution across up to 4 full transcripts, presentation, and material filings.</p>
                     <button type="button" class="mc-trig-rp-cta" id="mc-trig-guid-run-btn">Generate Guidance Tracker</button>
                 </div>
             `;
@@ -2006,46 +2046,54 @@
         const errBanner = proState.guidanceError
             ? `<div class="mc-trig-ai-err" style="margin-bottom:8px;"><strong>Refresh deferred</strong><p>${escapeHtml(proState.guidanceError)} Showing last saved report.</p></div>`
             : '';
+        const modeBannerHtml = Number(report.transcript_count || 0) < 2 && report.mode_banner
+            ? `<div class="mc-trig-rp-note" style="border-color:rgba(56,189,248,0.4);color:#7dd3fc;">${escapeHtml(report.mode_banner)}</div>`
+            : '';
         const covHtml = report.coverage_note
             ? `<div class="mc-trig-rp-note">${escapeHtml(report.coverage_note)}</div>`
             : '';
-        const sc = report.scorecard || { delivered: 0, on_track: 0, partial: 0, pending: 0, missed: 0 };
+        const sc = report.scorecard || { delivered: 0, beat_raised: 0, on_track: 0, partial: 0, delayed: 0, missed: 0, pending: 0 };
         const items = Array.isArray(report.items) ? report.items : [];
         const safeLink = (u) => /^https?:\/\//i.test(String(u || ''));
 
         const scoreHtml = `
-            <div class="mc-trig-guid-score">
-                <div class="gs-cell st-delivered"><b class="mc-mono">${sc.delivered}</b><span>Delivered</span></div>
-                <div class="gs-cell st-on-track"><b class="mc-mono">${sc.on_track}</b><span>On Track</span></div>
-                <div class="gs-cell st-partial"><b class="mc-mono">${sc.partial}</b><span>Partial</span></div>
-                <div class="gs-cell st-pending"><b class="mc-mono">${sc.pending}</b><span>Pending</span></div>
-                <div class="gs-cell st-missed"><b class="mc-mono">${sc.missed}</b><span>Missed</span></div>
+            <div class="mc-trig-guid-score mc-guid-7">
+                <div class="gs-cell st-delivered"><b class="mc-mono">${sc.delivered || 0}</b><span>Deliv</span></div>
+                <div class="gs-cell st-beat-raised"><b class="mc-mono">${sc.beat_raised || 0}</b><span>Beat+</span></div>
+                <div class="gs-cell st-on-track"><b class="mc-mono">${sc.on_track || 0}</b><span>OnTrk</span></div>
+                <div class="gs-cell st-partial"><b class="mc-mono">${sc.partial || 0}</b><span>Part</span></div>
+                <div class="gs-cell st-delayed"><b class="mc-mono">${sc.delayed || 0}</b><span>Delay</span></div>
+                <div class="gs-cell st-missed"><b class="mc-mono">${sc.missed || 0}</b><span>Miss</span></div>
+                <div class="gs-cell st-pending"><b class="mc-mono">${sc.pending || 0}</b><span>Pend</span></div>
             </div>
         `;
 
         const cardsHtml = items.map((it) => {
-            const stCls = String(it?.status || '').toLowerCase().replace(/\s+/g, '-');
+            const verdict = it.verdict || it.status || 'ON TRACK';
+            const stCls = String(verdict).toLowerCase().replace(/[^a-z]+/g, '-');
+            const srcPair = [it.initial_source, it.latest_source].filter((v, i, a) => v && a.indexOf(v) === i).join(' → ');
             const srcHtml = safeLink(it?.source_url)
-                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(it.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(it.source_label || it.source_date || 'Filing')} ↗</a>`
-                : `<span>${escapeHtml([it.source_label, it.source_date].filter(Boolean).join(' · '))}</span>`;
+                ? `<a class="mc-trig-pdf-link" href="${escapeHtml(it.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(srcPair || it.source_label || 'Filing')} ↗</a>`
+                : `<span>${escapeHtml(srcPair || it.source_label || '')}</span>`;
             return `
                 <div class="mc-trig-cat-card st-${stCls}">
                     <div class="mc-trig-cat-top">
                         <span class="mc-trig-cat-rank mc-mono">${escapeHtml(String(it.rank || ''))}</span>
-                        <strong class="mc-trig-cat-title">${escapeHtml(it.title || '')}</strong>
-                        <span class="mc-trig-rp-badge st-${stCls}">${escapeHtml(it.status || 'On Track')}</span>
+                        <strong class="mc-trig-cat-title">${escapeHtml(it.commitment_title || it.title || '')}</strong>
+                        <span class="mc-trig-rp-badge st-${stCls}">${escapeHtml(verdict)}</span>
                     </div>
                     ${it.initial_commitment ? `<div class="mc-trig-guid-kv"><span>Initial:</span> ${escapeHtml(it.initial_commitment)}</div>` : ''}
-                    ${it.latest_update ? `<div class="mc-trig-guid-kv is-latest"><span>Latest:</span> ${escapeHtml(it.latest_update)}</div>` : ''}
-                    ${it.narrative ? `<p class="mc-trig-cat-sum" style="margin-top:3px;">${escapeHtml(it.narrative)}</p>` : ''}
+                    ${(it.latest_outcome || it.latest_update) ? `<div class="mc-trig-guid-kv is-latest"><span>Latest:</span> ${escapeHtml(it.latest_outcome || it.latest_update)}</div>` : ''}
+                    ${(it.audit_commentary || it.narrative) ? `<p class="mc-trig-cat-sum" style="margin-top:3px;">${escapeHtml(it.audit_commentary || it.narrative)}</p>` : ''}
                     <div class="mc-trig-cat-foot">
-                        <span class="mc-trig-cat-meta mc-mono">${escapeHtml(it.target_metric || '')}</span>
+                        <span class="mc-trig-cat-meta mc-mono">${escapeHtml(it.scope ? `Scope: ${it.scope}` : (it.target_metric || ''))}</span>
                         <span class="mc-trig-cat-src">${srcHtml}</span>
                     </div>
                 </div>
             `;
         }).join('');
 
+        const pgTxt = report.total_pages_read ? ` · ${report.total_pages_read}/${Math.max(report.total_pages_read, report.total_pages_available || 0)}p read` : '';
         aiBox.innerHTML = `
             ${errBanner}
             <div class="mc-trig-ai-hdr">
@@ -2058,6 +2106,8 @@
                     </button>
                 </span>
             </div>
+            <div class="mc-trig-ai-meta">${escapeHtml(report.entity_basis || 'Consolidated')} Basis${pgTxt}</div>
+            ${modeBannerHtml}
             ${scoreHtml}
             ${report.executive_summary ? `<p class="mc-trig-ai-rat">${escapeHtml(report.executive_summary)}</p>` : ''}
             ${covHtml}
@@ -2078,7 +2128,8 @@
     async function triggerGrowthCatalysts(force = false) {
         const sym = proState.activeSymbol;
         if (!sym || proState.catalystsLoading) return;
-        if (!force && proState.catalystsCache.has(sym)) {
+        const cached = proState.catalystsCache.get(sym);
+        if (!force && cached && Number(cached.schema_version || 0) >= 2) {
             renderTriggersDrawer();
             return;
         }
@@ -2089,7 +2140,7 @@
 
         try {
             const ac = typeof AbortController === 'function' ? new AbortController() : null;
-            const timeoutId = ac ? setTimeout(() => ac.abort(), 150000) : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 240000) : null;
             let res;
             try {
                 res = await fetch('/api/chart/growth-catalysts', {
@@ -2121,7 +2172,8 @@
     async function triggerGuidanceTracker(force = false) {
         const sym = proState.activeSymbol;
         if (!sym || proState.guidanceLoading) return;
-        if (!force && proState.guidanceCache.has(sym)) {
+        const cached = proState.guidanceCache.get(sym);
+        if (!force && cached && Number(cached.schema_version || 0) >= 2) {
             renderTriggersDrawer();
             return;
         }
@@ -2132,7 +2184,7 @@
 
         try {
             const ac = typeof AbortController === 'function' ? new AbortController() : null;
-            const timeoutId = ac ? setTimeout(() => ac.abort(), 150000) : null;
+            const timeoutId = ac ? setTimeout(() => ac.abort(), 240000) : null;
             let res;
             try {
                 res = await fetch('/api/chart/guidance-tracker', {

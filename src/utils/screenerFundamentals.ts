@@ -83,6 +83,7 @@ export interface DerivedMetrics {
 export interface FullFundamentals {
   symbol: string;
   company_name: string;
+  entity_basis?: 'Consolidated' | 'Standalone';
   ratios: CompanyRatios;
   quarters: QuarterlyResult[];
   shareholding: ShareholdingQuarter[];
@@ -120,8 +121,8 @@ interface SummaryCacheEntry {
 }
 
 const fundamentalCache = new Map<string, CacheEntry>();
-const rawHtmlCache = new Map<string, { html: string; timestamp: number }>();
-const fundamentalInFlight = new Map<string, Promise<{ data: FullFundamentals; html: string | null }>>();
+const rawHtmlCache = new Map<string, { html: string; entityBasis: 'Consolidated' | 'Standalone'; timestamp: number }>();
+const fundamentalInFlight = new Map<string, Promise<{ data: FullFundamentals; html: string | null; entityBasis?: 'Consolidated' | 'Standalone' }>>();
 const summaryCache = new Map<string, SummaryCacheEntry>();
 let summaryCacheLoadedFromDisk = false;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour in memory
@@ -644,7 +645,7 @@ export function isFreshScreenerQuarters(stats: { count: number; latestMonths: nu
   return stats.count >= 4 && stats.latestMonths >= cutoffMonths;
 }
 
-async function fetchScreenerHtml(symbol: string): Promise<string | null> {
+async function fetchScreenerHtml(symbol: string): Promise<{ html: string; entityBasis: 'Consolidated' | 'Standalone' } | null> {
   const cleanSym = normalizeScreenerSymbol(symbol);
   if (!cleanSym) return null;
 
@@ -666,7 +667,7 @@ async function fetchScreenerHtml(symbol: string): Promise<string | null> {
         consolidatedStats = assessScreenerQuarters(html);
         // Fast path: active consolidated reporter with >=4 quarters and recent filings
         if (isFreshScreenerQuarters(consolidatedStats)) {
-          return consolidatedHtml;
+          return { html: consolidatedHtml, entityBasis: 'Consolidated' };
         }
       }
     }
@@ -684,22 +685,22 @@ async function fetchScreenerHtml(symbol: string): Promise<string | null> {
     if (resp.ok) {
       const standaloneHtml = await resp.text();
       if (standaloneHtml.includes('top-ratios')) {
-        if (!consolidatedHtml) return standaloneHtml;
+        if (!consolidatedHtml) return { html: standaloneHtml, entityBasis: 'Standalone' };
         const standaloneStats = assessScreenerQuarters(standaloneHtml);
         if (
           standaloneStats.latestMonths > consolidatedStats.latestMonths ||
           (standaloneStats.latestMonths === consolidatedStats.latestMonths && standaloneStats.count > consolidatedStats.count)
         ) {
-          return standaloneHtml;
+          return { html: standaloneHtml, entityBasis: 'Standalone' };
         }
-        return consolidatedHtml;
+        return { html: consolidatedHtml, entityBasis: 'Consolidated' };
       }
     }
   } catch {
     // fall through
   }
 
-  if (consolidatedHtml) return consolidatedHtml;
+  if (consolidatedHtml) return { html: consolidatedHtml, entityBasis: 'Consolidated' };
 
   try {
     const searchUrl = `https://www.screener.in/api/company/search/?q=${encodeURIComponent(cleanSym)}`;
@@ -730,7 +731,11 @@ async function fetchScreenerHtml(symbol: string): Promise<string | null> {
             if (tResp.ok) {
               const html = await tResp.text();
               if (html.includes('top-ratios')) {
-                return html;
+                const entityBasis: 'Consolidated' | 'Standalone' = /\/consolidated\/?/i.test(parsedTarget.pathname)
+                  || /<link[^>]+rel=["']canonical["'][^>]+consolidated/i.test(html)
+                  ? 'Consolidated'
+                  : 'Standalone';
+                return { html, entityBasis };
               }
             }
           }
@@ -750,7 +755,7 @@ async function fetchScreenerHtml(symbol: string): Promise<string | null> {
 export async function getCompanyFundamentalsWithHtml(
   symbol: string,
   forceRefresh: boolean = false
-): Promise<{ data: FullFundamentals; html: string | null }> {
+): Promise<{ data: FullFundamentals; html: string | null; entityBasis?: 'Consolidated' | 'Standalone' }> {
   const cleanSym = normalizeScreenerSymbol(symbol);
   const cacheKey = `full_${cleanSym}`;
   const now = Date.now();
@@ -762,6 +767,7 @@ export async function getCompanyFundamentalsWithHtml(
       return {
         data: cached.data,
         html: cachedHtml && (now - cachedHtml.timestamp < RAW_HTML_TTL_MS) ? cachedHtml.html : null,
+        entityBasis: cached.data.entity_basis || cachedHtml?.entityBasis,
       };
     }
     const existingFlight = fundamentalInFlight.get(cleanSym);
@@ -770,12 +776,17 @@ export async function getCompanyFundamentalsWithHtml(
     }
   }
 
-  const task = (async (): Promise<{ data: FullFundamentals; html: string | null }> => {
-    const html = await fetchScreenerHtml(cleanSym);
-    if (!html) {
+  const task = (async (): Promise<{ data: FullFundamentals; html: string | null; entityBasis?: 'Consolidated' | 'Standalone' }> => {
+    const fetched = await fetchScreenerHtml(cleanSym);
+    if (!fetched) {
       const stale = fundamentalCache.get(cacheKey);
       if (stale) {
-        return { data: stale.data, html: rawHtmlCache.get(cleanSym)?.html || null };
+        const staleHtml = rawHtmlCache.get(cleanSym);
+        return {
+          data: stale.data,
+          html: staleHtml?.html || null,
+          entityBasis: stale.data.entity_basis || staleHtml?.entityBasis,
+        };
       }
       return {
         data: {
@@ -793,14 +804,16 @@ export async function getCompanyFundamentalsWithHtml(
       };
     }
 
+    const { html, entityBasis } = fetched;
     const parsed = parseScreenerHtml(html, cleanSym);
+    parsed.entity_basis = entityBasis;
     const ts = Date.now();
     fundamentalCache.set(cacheKey, { data: parsed, timestamp: ts });
-    rawHtmlCache.set(cleanSym, { html, timestamp: ts });
+    rawHtmlCache.set(cleanSym, { html, entityBasis, timestamp: ts });
     ensureSummaryCacheLoaded();
     summaryCache.set(cleanSym, { summary: extractFundamentalSummary(parsed), timestamp: ts });
     scheduleSummaryCacheFlush();
-    return { data: parsed, html };
+    return { data: parsed, html, entityBasis };
   })();
 
   if (!forceRefresh) {
