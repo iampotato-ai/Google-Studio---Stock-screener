@@ -23,6 +23,8 @@ import {
   round1,
   round2,
 } from './themeScoringEngine.js';
+import { getAllDbCorporateActionEventsMap } from './corporateActionsService.js';
+import { adjustCandlesForSplits, type OhlcvBar } from '../utils/splitAdjuster.js';
 
 export const CORPUS_CALENDAR_LOOKBACK_DAYS = 545; // ~375 trading days (12M returns + 200 DMA warmup + 120D Stage S2/S4 history)
 export const CORPUS_TTL_MS = 15 * 60 * 1000;
@@ -354,7 +356,7 @@ export async function loadThemeCorpusMatrix(
     const cutoffIso = new Date(Date.now() - lookback * 86400_000).toISOString().slice(0, 10);
 
     // Single bounded raw SQL NSE query (~5-8x faster than Prisma object materialization)
-    const [barRows, fundamentalsBySymbol] = await Promise.all([
+    const [barRows, fundamentalsBySymbol, corpActionsBySym] = await Promise.all([
       prisma.$queryRaw<Array<{
         symbol: string;
         tradeDate: string;
@@ -372,6 +374,7 @@ export async function loadThemeCorpusMatrix(
         ORDER BY symbol ASC, "tradeDate" ASC
       `,
       loadFundamentalsMap(),
+      getAllDbCorporateActionEventsMap().catch(() => new Map()),
     ]);
 
     const dateSet = new Set<string>();
@@ -406,6 +409,26 @@ export async function loadThemeCorpusMatrix(
 
     for (const [sym, dm] of rawBySym.entries()) {
       if (dm.size < 10) continue;
+
+      // Read-time adjustment for confirmed splits/bonuses (OHLC ÷ f, Vol × f) & demergers (OHLC ÷ f, Vol unchanged)
+      const symActionEvents = corpActionsBySym.get(sym);
+      if (symActionEvents && symActionEvents.length > 0) {
+        const sortedDts = Array.from(dm.keys()).sort();
+        const rawBars: OhlcvBar[] = sortedDts.map(dt => {
+          const b = dm.get(dt)!;
+          return { time: dt, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v };
+        });
+        const adjRes = adjustCandlesForSplits(rawBars, symActionEvents, {
+          interval: '1d',
+          allowInferred: false,
+        });
+        if (adjRes.adjustments.length > 0) {
+          for (const ab of adjRes.candles) {
+            dm.set(String(ab.time), { o: ab.open, h: ab.high, l: ab.low, c: ab.close, v: ab.volume });
+          }
+        }
+      }
+
       const open = new Float64Array(numDates);
       const high = new Float64Array(numDates);
       const low = new Float64Array(numDates);

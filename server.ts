@@ -21,6 +21,16 @@ import {
   StageAnalysisStock
 } from './src/services/stageAnalysisService.js';
 import {
+  getSymbolCorporateActionEvents
+} from './src/services/corporateActionsService.js';
+import {
+  adjustCandlesForSplits,
+  clusterSplitAndBonusEvents,
+  extractCorporateActionEventsFromDbRows,
+  type SplitEventBadgeInput,
+  type SplitEventInput
+} from './src/utils/splitAdjuster.js';
+import {
   getSwingPlaybooksSnapshot
 } from './src/services/swingPlaybookService.js';
 import {
@@ -9368,7 +9378,8 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
     const benchMode = ['auto', 'nifty50', 'midcap150', 'smallcap250', 'nifty500', 'sector'].includes(rawBenchParam)
       ? rawBenchParam
       : 'auto';
-    const cacheKey = `${yfSymbol}_${actualInterval}_${range}_${benchMode}`;
+    const adjustedMode = String(req.query.adjusted ?? 'true').toLowerCase() !== 'false';
+    const cacheKey = `${yfSymbol}_${actualInterval}_${range}_${benchMode}_${adjustedMode ? 'adj' : 'raw'}`;
     const cacheTtl = (actualInterval === '1d' || actualInterval === '1wk' || actualInterval === '1mo') ? 60000 : 12000;
 
     const now = Date.now();
@@ -9440,7 +9451,34 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
 
     const period1Str = p1.toISOString().split('T')[0];
 
-    // Fetch quotes with smart retry for delisted/renamed tickers or exchange suffixes
+    // Fetch quotes (+ Yahoo split events in the same request) with smart retry for delisted/renamed tickers or exchange suffixes
+    const yfCapturedSplits: SplitEventInput[] = [];
+    const captureYfSplits = (resObj: any) => {
+      const rawSplits = resObj?.events?.splits;
+      if (!rawSplits) return;
+      const list = Array.isArray(rawSplits) ? rawSplits : Object.values(rawSplits);
+      for (const sp of list as any[]) {
+        if (!sp?.date) continue;
+        const d = new Date(sp.date);
+        if (isNaN(d.getTime())) continue;
+        const num = Number(sp.numerator);
+        const den = Number(sp.denominator);
+        if (!(num > 0) || !(den > 0)) continue;
+        const dt = getIstDateParts(d).isoDate;
+        const dup = yfCapturedSplits.some(e => e.date === dt && Math.abs(e.numerator / e.denominator - num / den) < 0.01);
+        if (!dup) {
+          yfCapturedSplits.push({
+            date: dt,
+            numerator: num,
+            denominator: den,
+            ratio: sp.splitRatio || `${num}:${den}`,
+            kind: 'SPLIT',
+            source: 'YAHOO'
+          });
+        }
+      }
+    };
+
     const fetchQuotesWithFallback = async (
       sym: string,
       targetInterval: '1d' | '1wk' | '1mo' | '1h' | '15m' | '5m' = yfInterval,
@@ -9451,8 +9489,10 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
         try {
           const res: any = await yahooFinance.chart(sym, {
             period1: targetPeriod1,
-            interval: targetInterval
-          }, { validateResult: false });
+            interval: targetInterval,
+            events: 'split'
+          } as any, { validateResult: false });
+          captureYfSplits(res);
           const quotes = (res?.quotes || []).filter((q: any) => q.close != null && q.open != null);
           if (quotes.length > 0) return quotes;
         } catch (err: any) {
@@ -9479,8 +9519,10 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
         try {
           const res: any = await yahooFinance.chart(alt, {
             period1: targetPeriod1,
-            interval: targetInterval
-          }, { validateResult: false });
+            interval: targetInterval,
+            events: 'split'
+          } as any, { validateResult: false });
+          captureYfSplits(res);
           const quotes = (res?.quotes || []).filter((q: any) => q.close != null && q.open != null);
           if (quotes.length > 0) {
             yfSymbol = alt;
@@ -9956,6 +9998,29 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       }
     } catch (_) {}
 
+    // Apply read-time confirmed split / bonus / demerger adjustment (default adjusted=true; ?adjusted=false for raw)
+    let appliedAdjustments: any[] = [];
+    let mergedCorpActionEvents: SplitEventInput[] = [];
+    let finalCandles = candles;
+    if (adjustedMode && candles.length >= 2) {
+      const dbCorpActionEvents = await getSymbolCorporateActionEvents(cleanTicker).catch(() => [] as SplitEventInput[]);
+      mergedCorpActionEvents = [...dbCorpActionEvents];
+      for (const ys of yfCapturedSplits) {
+        const dup = mergedCorpActionEvents.some(
+          e => e.kind !== 'DEMERGER' && e.date === ys.date && !e.ratioUnknown && Math.abs(e.numerator / e.denominator - ys.numerator / ys.denominator) < 0.01
+        );
+        if (!dup) mergedCorpActionEvents.push(ys);
+      }
+      if (mergedCorpActionEvents.length > 0) {
+        const adjRes = adjustCandlesForSplits(candles, mergedCorpActionEvents, {
+          interval: actualInterval,
+          allowInferred: false
+        });
+        finalCandles = adjRes.candles;
+        appliedAdjustments = adjRes.adjustments;
+      }
+    }
+
     // Benchmark formatted array (Skipping weekends and holidays for daily/intraday)
     const benchmark: any[] = [];
     const isWeeklyOrMonthlyBench = actualInterval === '1wk' || actualInterval === '1mo';
@@ -9978,12 +10043,12 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       });
     }
 
-    // Calculate technical markers (Episodic Pivots, Volume Surges, Breakouts)
+    // Calculate technical markers (Episodic Pivots, Volume Surges, Breakouts) on active (adjusted/raw) candles
     const ep_markers: any[] = [];
-    if (candles.length > 20) {
-      for (let i = 20; i < candles.length; i++) {
-        const bar = candles[i];
-        const prevBar = candles[i - 1];
+    if (finalCandles.length > 20) {
+      for (let i = 20; i < finalCandles.length; i++) {
+        const bar = finalCandles[i];
+        const prevBar = finalCandles[i - 1];
 
         // Gap % from prev close
         const gapPct = prevBar.close > 0 ? ((bar.open - prevBar.close) / prevBar.close) * 100 : 0;
@@ -9992,7 +10057,7 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
         // 20-day average volume
         let volSum = 0;
         for (let j = i - 20; j < i; j++) {
-          volSum += candles[j].volume;
+          volSum += finalCandles[j].volume;
         }
         const avgVol = volSum / 20;
         const rvol = avgVol > 0 ? bar.volume / avgVol : 1.0;
@@ -10022,9 +10087,14 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
     }
 
     // If interval is not 1d (e.g. 15m, 5m, 1h, 1wk, 1mo), retrieve or fetch true 1d candles for accurate stock intelligence
-    let dailyCandlesForIntel = candles;
+    let dailyCandlesForIntel = finalCandles;
     if (isIntraday || actualInterval === '1wk' || actualInterval === '1mo') {
+      const modeSuffix = adjustedMode ? 'adj' : 'raw';
       const candidateDailyKeys = [
+        `${yfSymbol}_1d_5y_${benchMode}_${modeSuffix}`,
+        `${yfSymbol}_1d_2y_${benchMode}_${modeSuffix}`,
+        `${yfSymbol}_1d_1y_${benchMode}_${modeSuffix}`,
+        `${yfSymbol}_1d__${benchMode}_${modeSuffix}`,
         `${yfSymbol}_1d_5y`,
         `${yfSymbol}_1d_2y`,
         `${yfSymbol}_1d_1y`,
@@ -10064,7 +10134,9 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
               });
             }
             if (formattedDaily.length > 0) {
-              dailyCandlesForIntel = formattedDaily;
+              dailyCandlesForIntel = (adjustedMode && mergedCorpActionEvents.length > 0)
+                ? adjustCandlesForSplits(formattedDaily, mergedCorpActionEvents, { interval: '1d', allowInferred: false }).candles
+                : formattedDaily;
             }
           }
         } catch (_) {}
@@ -10124,8 +10196,10 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
       ticker: cleanTicker,
       yf_symbol: yfSymbol,
       interval: actualInterval,
-      count: candles.length,
-      candles: candles,
+      adjusted: adjustedMode,
+      adjustments: appliedAdjustments,
+      count: finalCandles.length,
+      candles: finalCandles,
       benchmark: benchmark,
       benchmark_meta: {
         mode: benchMode,
@@ -10501,6 +10575,7 @@ app.get(['/api/chart/events/:ticker', '/api/v1/chart/events/:ticker'], async (re
     };
 
     const rawEarnings: EarningsRec[] = [];
+    const rawSplitBadges: SplitEventBadgeInput[] = [];
     const splitsMap = new Map<string, { date: string; ratio: string; numerator: number; denominator: number; kind: 'SPLIT' | 'BONUS' }>();
 
     // 1. PostgreSQL Fundamental quarterly records (stored by fiscal quarter-end date, e.g. 2026-09-30)
@@ -10614,25 +10689,26 @@ app.get(['/api/chart/events/:ticker', '/api/v1/chart/events/:ticker'], async (re
     const TRUE_RESULT_RE = /financial\s*results?|unaudited\s*financial|audited\s*financial|\bq[1-4]\s*(?:\/\s*h[12]\s*)?(?:fy\s*\d{2,4})?\s*results?|quarterly\s*results?|results?\s+for\s+(?:the\s+)?quarter/i;
 
     if (Array.isArray(dbCorpEvents)) {
+      const parsedDbActions = extractCorporateActionEventsFromDbRows(cleanTicker, dbCorpEvents as any[], []);
+      for (const act of parsedDbActions) {
+        if (act.kind === 'DEMERGER') continue;
+        rawSplitBadges.push({
+          date: act.date,
+          ratio: act.ratio || (act.kind === 'BONUS' ? 'Bonus' : 'Split'),
+          numerator: act.numerator,
+          denominator: act.denominator,
+          kind: act.kind === 'BONUS' ? 'BONUS' : 'SPLIT',
+          source: act.source === 'MARKET_EVENT' ? 'MARKET_EVENT' : 'CORP_EVENT'
+        });
+      }
       for (const ce of dbCorpEvents as any[]) {
         const dStr = toIsoDateYmd(ce.eventDate);
         if (!dStr) continue;
         const evType = String(ce.eventType || '').toLowerCase();
         const headline = String(ce.headline || '').toLowerCase();
         const txt = `${evType} ${headline}`;
-        if (txt.includes('split') || txt.includes('bonus')) {
-          if (!splitsMap.has(dStr)) {
-            const ratioMatch = (ce.headline || '').match(/(\d+)\s*[:/]\s*(\d+)/);
-            const num = ratioMatch ? Number(ratioMatch[1]) : 2;
-            const den = ratioMatch ? Number(ratioMatch[2]) : 1;
-            splitsMap.set(dStr, {
-              date: dStr,
-              ratio: ratioMatch ? `${num}:${den}` : (txt.includes('bonus') ? 'Bonus' : 'Split'),
-              numerator: num,
-              denominator: den,
-              kind: txt.includes('bonus') ? 'BONUS' : 'SPLIT'
-            });
-          }
+        if (txt.includes('split') || txt.includes('bonus') || txt.includes('demerg') || txt.includes('spin-off') || txt.includes('scheme of arrangement')) {
+          continue;
         } else if (
           !EARNINGS_NOISE_RE.test(txt) &&
           (evType === 'earnings' || evType === 'financial_results' || TRUE_RESULT_RE.test(headline))
@@ -10665,12 +10741,13 @@ app.get(['/api/chart/events/:ticker', '/api/v1/chart/events/:ticker'], async (re
         const num = Number(sp?.numerator) || 0;
         const den = Number(sp?.denominator) || 0;
         const ratioStr = sp?.splitRatio || (num > 0 && den > 0 ? `${num}:${den}` : 'Split');
-        splitsMap.set(dStr, {
+        rawSplitBadges.push({
           date: dStr,
           ratio: String(ratioStr),
           numerator: num || 1,
           denominator: den || 1,
-          kind: 'SPLIT'
+          kind: 'SPLIT',
+          source: 'YAHOO'
         });
       }
     }
@@ -10780,11 +10857,96 @@ app.get(['/api/chart/events/:ticker', '/api/v1/chart/events/:ticker'], async (re
       ? Math.max(0, Math.round((Date.parse(`${nextEarningsDate}T00:00:00Z`) - todayMs) / 86400_000))
       : null;
 
+    // Cluster split/bonus rows within ±10 calendar days and confirm observed cliff date/factor via DailyBar
+    const symActions = await getSymbolCorporateActionEvents(cleanTicker).catch(() => [] as SplitEventInput[]);
+    const splitCandidatesForObs = [
+      ...symActions.filter(a => a.kind !== 'DEMERGER'),
+      ...rawSplitBadges
+        .filter(b => b.source === 'YAHOO')
+        .map(b => ({ date: b.date, numerator: b.numerator, denominator: b.denominator, ratio: b.ratio, kind: b.kind, source: 'YAHOO' as const }))
+    ];
+    let observedSplitAdjs: Array<{ effectiveDate: string; factor: number; ratio: string; kind: 'SPLIT' | 'BONUS' }> = [];
+    if (rawSplitBadges.length > 0 && splitCandidatesForObs.length > 0) {
+      const minSd = new Date(Date.parse(rawSplitBadges.reduce((m, c) => c.date < m ? c.date : m, rawSplitBadges[0].date) + 'T00:00:00Z') - 25 * 86400_000).toISOString().slice(0, 10);
+      const maxSd = new Date(Date.parse(rawSplitBadges.reduce((m, c) => c.date > m ? c.date : m, rawSplitBadges[0].date) + 'T00:00:00Z') + 25 * 86400_000).toISOString().slice(0, 10);
+      const sBars = await safeDbQuery(() => prisma.dailyBar.findMany({
+        where: { symbol: cleanTicker, exchange: 'NSE', tradeDate: { gte: minSd, lte: maxSd }, close: { gt: 0 } },
+        orderBy: { tradeDate: 'asc' },
+        select: { tradeDate: true, open: true, high: true, low: true, close: true, volume: true }
+      }), []);
+      if (Array.isArray(sBars) && sBars.length >= 2) {
+        const sAdj = adjustCandlesForSplits(
+          sBars.map((b: any) => ({
+            time: String(b.tradeDate).slice(0, 10),
+            open: Number(b.open ?? b.close ?? 0),
+            high: Number(b.high ?? b.close ?? 0),
+            low: Number(b.low ?? b.close ?? 0),
+            close: Number(b.close ?? 0),
+            volume: Number(b.volume ?? 0)
+          })),
+          splitCandidatesForObs,
+          { interval: '1d', allowInferred: false }
+        );
+        observedSplitAdjs = sAdj.adjustments
+          .filter(a => a.kind !== 'DEMERGER')
+          .map(a => ({ effectiveDate: a.effectiveDate, factor: a.factor, ratio: a.ratio, kind: a.kind as 'SPLIT' | 'BONUS' }));
+      }
+    }
+    const clusteredSplits = clusterSplitAndBonusEvents(rawSplitBadges, observedSplitAdjs, 10);
+
+    // Confirmed Demergers ('D' markers with exact prevClose/exOpen factor computed from DailyBar)
+    const demergers: Array<{
+      date: string;
+      reportedDate: string;
+      ratio: string;
+      factor: number;
+      kind: 'DEMERGER';
+      volumeScaled: false;
+      source: string;
+    }> = [];
+    const demergerCandidates = symActions.filter(a => a.kind === 'DEMERGER');
+    if (demergerCandidates.length > 0) {
+      const minD = new Date(Date.parse(demergerCandidates.reduce((m, c) => c.date < m ? c.date : m, demergerCandidates[0].date) + 'T00:00:00Z') - 25 * 86400_000).toISOString().slice(0, 10);
+      const maxD = new Date(Date.parse(demergerCandidates.reduce((m, c) => c.date > m ? c.date : m, demergerCandidates[0].date) + 'T00:00:00Z') + 25 * 86400_000).toISOString().slice(0, 10);
+      const dBars = await safeDbQuery(() => prisma.dailyBar.findMany({
+        where: { symbol: cleanTicker, exchange: 'NSE', tradeDate: { gte: minD, lte: maxD }, close: { gt: 0 } },
+        orderBy: { tradeDate: 'asc' },
+        select: { tradeDate: true, open: true, high: true, low: true, close: true, volume: true }
+      }), []);
+      if (Array.isArray(dBars) && dBars.length >= 2) {
+        const dAdj = adjustCandlesForSplits(
+          dBars.map((b: any) => ({
+            time: String(b.tradeDate).slice(0, 10),
+            open: Number(b.open ?? b.close ?? 0),
+            high: Number(b.high ?? b.close ?? 0),
+            low: Number(b.low ?? b.close ?? 0),
+            close: Number(b.close ?? 0),
+            volume: Number(b.volume ?? 0)
+          })),
+          demergerCandidates,
+          { interval: '1d', allowInferred: false }
+        );
+        for (const adj of dAdj.adjustments) {
+          if (adj.kind !== 'DEMERGER') continue;
+          demergers.push({
+            date: adj.effectiveDate,
+            reportedDate: adj.reportedDate,
+            ratio: `${adj.observedRatio.toFixed(3)}×`,
+            factor: adj.observedRatio,
+            kind: 'DEMERGER',
+            volumeScaled: false,
+            source: demergerCandidates.some(c => c.fromRegistry && c.date === adj.reportedDate) ? 'KNOWN_DEMERGERS' : 'CORP_EVENT'
+          });
+        }
+      }
+    }
+
     const payload = {
       success: true,
       ticker: cleanTicker,
       earnings: mergedEarnings,
-      splits: Array.from(splitsMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+      splits: clusteredSplits,
+      demergers: demergers.sort((a, b) => a.date.localeCompare(b.date)),
       nextEarningsDate,
       daysToEarnings,
       upcomingWarning: daysToEarnings !== null && daysToEarnings >= 0 && daysToEarnings <= 3,

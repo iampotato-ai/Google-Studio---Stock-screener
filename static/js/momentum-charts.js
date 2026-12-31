@@ -1142,6 +1142,7 @@
         open15mCache: new Map(), // sym -> { open15mVol, avgVol20d, open15mVolPct, source, tradeDate, ts }
         lastStrongStartEval: null,
         rsBenchmarkMode: savedPrefs.rsBenchmarkMode || 'auto', // 'auto' | 'nifty50' | 'midcap150' | 'smallcap250' | 'nifty500' | 'sector'
+        adjusted: savedPrefs.adjusted !== false, // Default true: split/bonus/demerger adjusted prices (read-time; drawings never mutated)
         alerts: [],
         openJournalTrades: [],
         sizerPreviewLines: [],
@@ -1174,7 +1175,8 @@
             sync: state.sync,
             activeDrawer: state.activeDrawer,
             indicators: state.indicators,
-            rsBenchmarkMode: state.rsBenchmarkMode
+            rsBenchmarkMode: state.rsBenchmarkMode,
+            adjusted: state.adjusted !== false
         });
     }
 
@@ -2460,6 +2462,7 @@
             const plotted = [];
             const rawEarnings = Array.isArray(this.eventsData.earnings) ? this.eventsData.earnings : [];
             const rawSplits = Array.isArray(this.eventsData.splits) ? this.eventsData.splits : [];
+            const rawDemergers = Array.isArray(this.eventsData.demergers) ? this.eventsData.demergers : [];
 
             rawEarnings.forEach(ev => {
                 if (!ev?.date) return;
@@ -2509,6 +2512,25 @@
                 });
             });
 
+            rawDemergers.forEach(dm => {
+                if (!dm?.date) return;
+                if (state.replay.active && dm.date > lastBarDate) return;
+                if (dm.date < firstBarDate) return;
+                const match = findNearestBar(dm.date);
+                if (!match) return;
+                const x = ts.timeToCoordinate(match.bar.time);
+                if (x === null || !isFinite(x) || x < 10 || x > railW - 10) return;
+                plotted.push({
+                    kind: 'D',
+                    tone: '',
+                    x,
+                    bar: match.bar,
+                    rxChg: null,
+                    rvol: null,
+                    ev: dm
+                });
+            });
+
             // Merge Pro Filing ('N'), Insider ('I'), and Pocket Pivot ('PP') markers if provided
             if (this.index === state.activePaneIndex && window.__mcProHooks?.getExtraEventDots) {
                 try {
@@ -2533,9 +2555,14 @@
 
             this.eventRail.classList.remove('hidden');
             this.eventRail.innerHTML = plotted.map((p, i) => {
-                const kindCls = p.kind === 'E' ? 'ev-e' : (p.kind === 'N' ? 'ev-n' : (p.kind === 'I' ? 'ev-i' : (p.kind === 'PP' ? 'ev-pp' : 'ev-s')));
-                const labelTxt = p.kind === 'E' ? 'Earnings' : (p.kind === 'N' ? 'Filing' : (p.kind === 'I' ? 'Insider' : (p.kind === 'PP' ? 'Pocket Pivot' : 'Split')));
-                return `<button type="button" class="mc-event-dot ${kindCls} ${p.tone || ''}" data-ev-idx="${i}" style="left:${p.x.toFixed(1)}px;" aria-label="${labelTxt} on ${escapeHtml(p.ev?.date || '')}">${escapeHtml(p.kind)}</button>`;
+                const kindCls = p.kind === 'E' ? 'ev-e' : (p.kind === 'N' ? 'ev-n' : (p.kind === 'I' ? 'ev-i' : (p.kind === 'PP' ? 'ev-pp' : (p.kind === 'D' ? 'ev-d' : 'ev-s'))));
+                const factorTxt = p.kind === 'D' ? (p.ev?.ratio || (p.ev?.factor ? `${Number(p.ev.factor).toFixed(3)}×` : '')) : '';
+                const labelTxt = p.kind === 'E' ? 'Earnings'
+                    : (p.kind === 'N' ? 'Filing'
+                        : (p.kind === 'I' ? 'Insider'
+                            : (p.kind === 'PP' ? 'Pocket Pivot'
+                                : (p.kind === 'D' ? `Demerger · ${p.ev?.date || ''} · Historical OHLC ÷ ${factorTxt} (Vol unscaled)` : 'Split'))));
+                return `<button type="button" class="mc-event-dot ${kindCls} ${p.tone || ''}" data-ev-idx="${i}" style="left:${p.x.toFixed(1)}px;" aria-label="${escapeHtml(labelTxt)} on ${escapeHtml(p.ev?.date || '')}">${escapeHtml(p.kind)}</button>`;
             }).join('');
 
             const showPopover = (item) => {
@@ -2547,7 +2574,8 @@
                     : (item.kind === 'N' ? (ev.category || 'Exchange Filing')
                         : (item.kind === 'I' ? (ev.category || 'SAST / Insider Filing')
                             : (item.kind === 'PP' ? 'Pocket Pivot Bar'
-                                : (ev.kind === 'BONUS' ? 'Bonus Issue' : 'Stock Split'))));
+                                : (item.kind === 'D' ? 'Demerger'
+                                    : (ev.kind === 'BONUS' ? 'Bonus Issue' : 'Stock Split')))));
 
                 if (item.kind === 'E') {
                     if (ev.epsActual != null) rowsHtml += `<span class="mc-evp-k">EPS Actual</span><span class="mc-evp-v">₹${ev.epsActual}</span>`;
@@ -2591,6 +2619,11 @@
                         rowsHtml += `<span class="mc-evp-k">Vol vs 50D</span><span class="mc-evp-v up">${item.rvol.toFixed(1)}x</span>`;
                     }
                     rowsHtml += `<span class="mc-evp-k">Signal</span><span class="mc-evp-v">Up-bar Vol > 10D Down-Vol</span>`;
+                } else if (item.kind === 'D') {
+                    const factorStr = ev.ratio || (ev.factor ? `${Number(ev.factor).toFixed(3)}×` : 'Adjusted');
+                    rowsHtml = `<span class="mc-evp-k" style="grid-column:1 / -1;white-space:normal;line-height:1.4;color:var(--mc-text-primary);">Demerger · ${escapeHtml(ev.date || '')} · Historical OHLC ÷ ${escapeHtml(factorStr)} (Vol unscaled)</span>`;
+                    rowsHtml += `<span class="mc-evp-k">Volume</span><span class="mc-evp-v">Unscaled (shares unchanged)</span>`;
+                    rowsHtml += `<span class="mc-evp-k">View</span><span class="mc-evp-v">${state.adjusted !== false ? 'Adjusted (Adj)' : 'Raw'}</span>`;
                 } else {
                     rowsHtml = `<span class="mc-evp-k">Ratio</span><span class="mc-evp-v warn">${escapeHtml(ev.ratio || 'Split')}</span>`;
                 }
@@ -2820,7 +2853,8 @@
                 setTimeout(() => {
                     if (state.inFlightPrefetch.has(item.key)) return;
                     state.inFlightPrefetch.add(item.key);
-                    const url = `/api/chart/candles/${encodeURIComponent(item.sym)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&benchmark=${encodeURIComponent(bench)}`;
+                    const adjFlag = state.adjusted !== false ? 'true' : 'false';
+                    const url = `/api/chart/candles/${encodeURIComponent(item.sym)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&benchmark=${encodeURIComponent(bench)}&adjusted=${adjFlag}`;
                     fetch(url)
                         .then(r => (r.ok ? r.json() : null))
                         .then(json => {
@@ -2840,14 +2874,15 @@
     async function fetchChartDataCached(symbol, interval, range, forceLive = false) {
         const sym = cleanSym(symbol);
         const bench = state.rsBenchmarkMode || 'auto';
-        const key = `${sym}_${interval}_${range}_${bench}`;
+        const adjFlag = state.adjusted !== false ? 'true' : 'false';
+        const key = `${sym}_${interval}_${range}_${bench}_adj${adjFlag === 'true' ? '1' : '0'}`;
         const ttl = isIntradayInterval(interval) ? 15000 : 60000;
         if (!forceLive) {
             const hit = getChartLruCache(key, ttl);
             if (hit) return hit;
         }
         try {
-            const url = `/api/chart/candles/${encodeURIComponent(sym)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&benchmark=${encodeURIComponent(bench)}${forceLive ? '&live=true' : ''}`;
+            const url = `/api/chart/candles/${encodeURIComponent(sym)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}&benchmark=${encodeURIComponent(bench)}&adjusted=${adjFlag}${forceLive ? '&live=true' : ''}`;
             const res = await fetch(url);
             if (!res.ok) return null;
             const json = await res.json();
@@ -3050,6 +3085,18 @@
         state.panes.forEach(p => p.applyScaleMode());
     }
 
+    function setAdjustedMode(isAdj) {
+        const next = Boolean(isAdj);
+        if (state.adjusted === next) return;
+        state.adjusted = next;
+        savePrefs();
+        document.getElementById('mc-adj-on')?.classList.toggle('active', next);
+        document.getElementById('mc-adj-off')?.classList.toggle('active', !next);
+        // Strictly reload candles from Adj/Raw cache keys; saved user drawings are NEVER modified or re-scaled
+        loadAllPanes(false);
+        showToast(next ? 'Adjusted prices (Splits / Bonuses / Demergers)' : 'Raw unadjusted exchange prices', 'info');
+    }
+
     function toggleIndicator(indKey) {
         if (!(indKey in state.indicators)) return;
         state.indicators[indKey] = !state.indicators[indKey];
@@ -3103,6 +3150,8 @@
 
         document.getElementById('mc-scale-log')?.classList.toggle('active', state.scaleMode === 'log');
         document.getElementById('mc-scale-pct')?.classList.toggle('active', state.scaleMode === 'percent' || state.compareSymbols.length > 0);
+        document.getElementById('mc-adj-on')?.classList.toggle('active', state.adjusted !== false);
+        document.getElementById('mc-adj-off')?.classList.toggle('active', state.adjusted === false);
     }
 
     if (window.StockTaxonomy && typeof window.StockTaxonomy.onReady === 'function') {
@@ -6897,6 +6946,10 @@
         document.querySelectorAll('.mc-bottom-bar .mc-range-btn').forEach(btn => {
             btn.addEventListener('click', () => setRangeForActivePane(btn.getAttribute('data-range')));
         });
+
+        // Price Adjustment Mode (Adj | Raw — read-time only, never alters saved drawings)
+        document.getElementById('mc-adj-on')?.addEventListener('click', () => setAdjustedMode(true));
+        document.getElementById('mc-adj-off')?.addEventListener('click', () => setAdjustedMode(false));
 
         // Price Scale Modes
         document.getElementById('mc-scale-log')?.addEventListener('click', () => {

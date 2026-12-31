@@ -886,13 +886,16 @@ body[data-astryx-theme="daylight"] .mc-pro-callout.lv-y {
 .mc-pro-event-legend {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
-    font-size: 10.5px;
+    gap: 8px;
+    font-size: 10px;
     color: var(--mc-text-muted);
     white-space: nowrap;
     cursor: pointer;
     border-radius: 5px;
-    padding: 1px 6px;
+    padding: 1px 5px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
     transition: opacity 0.15s ease, background 0.15s ease;
 }
 .mc-pro-event-legend:hover {
@@ -906,7 +909,7 @@ body[data-astryx-theme="daylight"] .mc-pro-callout.lv-y {
 .mc-pro-ev-leg {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
 }
 
 .mc-pro-ev-dot {
@@ -921,14 +924,31 @@ body[data-astryx-theme="daylight"] .mc-pro-callout.lv-y {
     font-size: 8.5px;
     font-weight: 700;
     border: 1px solid transparent;
+    flex-shrink: 0;
 }
 
 .mc-pro-ev-dot.ev-e { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border-color: rgba(59, 130, 246, 0.42); }
 .mc-pro-ev-dot.ev-n { background: rgba(14, 165, 233, 0.16); color: #38bdf8; border-color: rgba(56, 189, 248, 0.42); }
 .mc-pro-ev-dot.ev-i { background: rgba(168, 85, 247, 0.16); color: #c084fc; border-color: rgba(192, 132, 252, 0.42); }
+.mc-pro-ev-dot.ev-s { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.42); }
+.mc-pro-ev-dot.ev-d { background: rgba(99, 102, 241, 0.20); color: #a5b4fc; border-color: rgba(129, 140, 248, 0.48); }
 .mc-pro-ev-dot.ev-pp { background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(52, 211, 153, 0.42); font-size: 7.5px; }
 
-@media (max-width: 1120px) {
+@media (max-width: 1640px) {
+    .mc-pro-event-legend {
+        gap: 5px;
+    }
+    .mc-pro-ev-lbl {
+        display: none;
+    }
+    #mc-last-sync-time,
+    #mc-ist-clock,
+    .mc-bottom-right > .mc-bottom-meta {
+        display: none;
+    }
+}
+
+@media (max-width: 1024px) {
     .mc-pro-event-legend {
         display: none;
     }
@@ -2106,6 +2126,18 @@ body[data-astryx-theme="daylight"] #view-charts .mc-event-dot.ev-pp {
     background: rgba(5, 150, 105, 0.11);
     color: #047857;
     border-color: rgba(5, 150, 105, 0.38);
+}
+body[data-theme="light"] #view-charts .mc-pro-ev-dot.ev-d,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-ev-dot.ev-d {
+    background: rgba(79, 70, 229, 0.12);
+    color: #4338ca;
+    border-color: rgba(79, 70, 229, 0.42);
+}
+body[data-theme="light"] #view-charts .mc-pro-ev-dot.ev-s,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-ev-dot.ev-s {
+    background: rgba(217, 119, 6, 0.12);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.40);
 }
 
 /* Body-portaled Trust Popover Light Mode */

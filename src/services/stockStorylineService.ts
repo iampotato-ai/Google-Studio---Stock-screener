@@ -26,6 +26,8 @@ import {
 } from './aiStructuredClient.js';
 import { stripScreenerChrome } from './phraseSpikeService.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
+import { getSymbolCorporateActionEvents } from './corporateActionsService.js';
+import { adjustCandlesForSplits } from '../utils/splitAdjuster.js';
 
 export const STORYLINE_SCHEMA_VERSION = 1;
 const STORYLINE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -996,7 +998,7 @@ export async function runStockStorylineReport(
       cutIso
     );
 
-    const bars: DailyBarLite[] = rawRows.map(r => ({
+    let bars: DailyBarLite[] = rawRows.map(r => ({
       tradeDate: String(r.tradeDate).slice(0, 10),
       open: Number(r.open) || Number(r.close) || 0,
       high: Number(r.high) || Number(r.close) || 0,
@@ -1004,6 +1006,26 @@ export async function runStockStorylineReport(
       close: Number(r.close) || 0,
       volume: Number(r.volume) || 0,
     })).filter(b => b.close > 0);
+
+    // Apply confirmed read-time split/bonus/demerger adjustments so 24M returns & 52W High stay continuous
+    const actionEvents = await getSymbolCorporateActionEvents(cleanSym).catch(() => []);
+    if (actionEvents.length > 0 && bars.length >= 2) {
+      const adjRes = adjustCandlesForSplits(
+        bars.map(b => ({ time: b.tradeDate, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume })),
+        actionEvents,
+        { interval: '1d', allowInferred: false }
+      );
+      if (adjRes.adjustments.length > 0) {
+        bars = adjRes.candles.map(c => ({
+          tradeDate: String(c.time),
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume,
+        }));
+      }
+    }
 
     const spine = buildPriceSpineFromDailyBars(cleanSym, bars, options?.liveClose, options?.liveDate);
     const validMonths = spine.monthlyPoints.map(p => p.monthKey);
