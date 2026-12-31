@@ -50,6 +50,11 @@ export interface StageClassificationInput {
   isBullSnort: boolean;
   isMyb: boolean;
   isEp: boolean;
+  // Optional short-history / IPO refinements (used when sma200 or sma50 is unavailable)
+  sma10?: number | null;
+  sma20?: number | null;
+  sma50SlopePct?: number | null;
+  retSinceListing?: number | null;
 }
 
 export interface StageClassificationResult {
@@ -189,18 +194,21 @@ export function classifyWeinsteinStage(inp: StageClassificationInput): StageClas
       }
     }
   } else if (sma50 !== null && pctVs50 !== null) {
-    // Newer listing without 200-DMA yet: classify cleanly using 50-DMA & momentum
-    if (pctVs50 >= 0 && pctVs50 <= 10 && (w1 >= 3 || m1 >= 5 || inp.isEp || inp.isMyb)) {
+    // Newer listing (50–199 bars) without 200-DMA yet: use 50-DMA, 50-DMA slope & momentum
+    const slope50 = inp.sma50SlopePct ?? null;
+    const rising50 = slope50 !== null && slope50 > 0.3;
+    const flatOrRising50 = slope50 === null || slope50 >= -0.5;
+    if (pctVs50 >= 0 && pctVs50 <= 12 && (w1 >= 3 || m1 >= 5 || (rising50 && m1 >= 3) || inp.isEp || inp.isMyb)) {
       stage = 2;
       subStage = '1->2';
       isFreshBreakout = true;
-    } else if (pctVs50 >= 0 && m1 >= 0) {
+    } else if (pctVs50 >= 0 && (m1 >= 0 || rising50)) {
       stage = 2;
       subStage = '2A';
     } else if (pctVs50 >= -5 && m3 >= 8) {
       stage = 3;
       subStage = '3A';
-    } else if (pctVs50 >= -7 && m1 >= -4) {
+    } else if (pctVs50 >= -7 && (m1 >= -4 || (slope50 !== null && flatOrRising50))) {
       stage = 1;
       subStage = '1A';
     } else {
@@ -208,11 +216,33 @@ export function classifyWeinsteinStage(inp: StageClassificationInput): StageClas
       subStage = '4';
     }
   } else {
-    // Very recent IPO fallback
-    if (m1 >= 6) {
+    // Very recent IPO (< 50 bars, no real 50-DMA): use SMA10/SMA20 + move vs listing/high
+    const refRet = inp.m1 ?? inp.retSinceListing ?? 0;
+    const sinceListRet = inp.retSinceListing ?? refRet;
+    const sma10 = inp.sma10 && inp.sma10 > 0 ? inp.sma10 : null;
+    const sma20 = inp.sma20 && inp.sma20 > 0 ? inp.sma20 : null;
+    const hasShortMas = sma10 !== null || sma20 !== null;
+    const aboveShort =
+      (sma20 !== null ? close >= sma20 : true) &&
+      (sma10 !== null ? close >= sma10 : true);
+    const belowShort =
+      (sma20 !== null && close < sma20) ||
+      (sma20 === null && sma10 !== null && close < sma10);
+    const nearHigh = pctFrom52wHigh === null || pctFrom52wHigh >= -10;
+    const deepOffHigh = pctFrom52wHigh !== null && pctFrom52wHigh <= -12;
+
+    const strongIpoUptrend =
+      (refRet >= 6 || sinceListRet >= 8 || inp.isEp || inp.isBullSnort) &&
+      aboveShort &&
+      nearHigh;
+    const genuineIpoBreakdown =
+      ((refRet <= -8 && sinceListRet <= -8) || sinceListRet <= -10 || (refRet <= -8 && deepOffHigh)) &&
+      (belowShort || !hasShortMas);
+
+    if (strongIpoUptrend) {
       stage = 2;
       subStage = '2A';
-    } else if (m1 <= -8) {
+    } else if (genuineIpoBreakdown) {
       stage = 4;
       subStage = '4';
     } else {
@@ -274,4 +304,20 @@ export function classifyWeinsteinStage(inp: StageClassificationInput): StageClas
     pctFrom52wHigh: roundNum(pctFrom52wHigh, 1),
     slopeProxyPct: roundNum(slopeProxyPct, 2)
   };
+}
+
+export function formatWeinsteinStageLabel(
+  res: Pick<StageClassificationResult, 'stage'>,
+  hasSma50: boolean,
+  hasSma200: boolean
+): string {
+  if (!hasSma200 && !hasSma50) {
+    if (res.stage === 2) return 'Stage 2 (IPO Breakout)';
+    if (res.stage === 4) return 'Stage 4 (IPO Decline)';
+    return 'Stage 1 (IPO Base)';
+  }
+  if (res.stage === 2) return 'Stage 2 (Advancing)';
+  if (res.stage === 3) return 'Stage 3 (Distribution)';
+  if (res.stage === 4) return 'Stage 4 (Declining)';
+  return 'Stage 1 (Basing)';
 }

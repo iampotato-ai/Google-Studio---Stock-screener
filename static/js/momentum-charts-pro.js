@@ -936,16 +936,17 @@
             }
         }
 
-        // 2. Clickable On-Chart Primary Theme Watermark (top-left, pass-through overlay layer)
+        // 2. Clickable On-Chart Primary Theme Watermark (top-left, inside left flex stack)
         if (!pane || !pane.mainWrap) return;
         const layer = ensureOverlayContainers(pane);
         if (!layer) return;
-        let wm = layer.querySelector('.mc-pro-tcs-watermark');
+        const stack = layer.querySelector('.mc-pro-left-stack') || layer;
+        let wm = stack.querySelector('.mc-pro-tcs-watermark');
         if (!wm) {
             wm = document.createElement('button');
             wm.type = 'button';
             wm.className = 'mc-pro-tcs-watermark hidden';
-            layer.insertBefore(wm, layer.firstChild);
+            stack.insertBefore(wm, stack.firstChild);
         }
         if (!info || !info.themes.length) {
             wm.classList.add('hidden');
@@ -969,9 +970,11 @@
             layer = document.createElement('div');
             layer.className = 'mc-pro-overlay-layer';
             layer.innerHTML = `
-                <button type="button" class="mc-pro-tcs-watermark hidden"></button>
-                <div class="mc-pro-company-card hidden" id="mc-pro-company-card"></div>
-                <div class="mc-pro-fin-card hidden" id="mc-pro-fin-card"></div>
+                <div class="mc-pro-left-stack">
+                    <button type="button" class="mc-pro-tcs-watermark hidden"></button>
+                    <div class="mc-pro-company-card hidden" id="mc-pro-company-card"></div>
+                    <div class="mc-pro-fin-card hidden" id="mc-pro-fin-card"></div>
+                </div>
                 <div class="mc-pro-setup-hud hidden" id="mc-pro-setup-hud"></div>
                 <div class="mc-pro-callouts-layer" id="mc-pro-callouts-layer"></div>
             `;
@@ -1024,12 +1027,13 @@
         const wantCompany = Boolean(allowDesktop && proState.prefs.showCompanyCard && (dossier || proState.dossierLoading));
         const wantFin = Boolean(allowDesktop && proState.prefs.showFinancialsTable && (dossier || proState.dossierLoading));
         const bothWanted = wantCompany && wantFin;
-        const compactCards = (bothWanted && paneH < 500) || paneH < 340;
+        const compactCards = (bothWanted && paneH < 540) || paneH < 360;
         const sideBySideFin = bothWanted && paneH < 395 && paneW >= 820;
-        const autoSuppressCompany = bothWanted && paneH < 395 && paneW < 820;
+        const autoSuppressCompany = bothWanted && paneH < 350 && paneW < 820;
 
         companyEl.classList.toggle('is-compact', compactCards);
         finEl.classList.toggle('is-compact', compactCards);
+        layer.querySelector('.mc-pro-left-stack')?.classList.toggle('is-side-by-side', sideBySideFin);
         finEl.classList.toggle('is-side-by-side', sideBySideFin);
 
         // --- A. Floating Company Context Card ---
@@ -1205,8 +1209,10 @@
         } else {
             hudEl.classList.remove('hidden');
             const stageRaw = proState.activeStockInfo?.stage_label || proState.activeStockInfo?.stage || '';
-            const stageMatch = String(stageRaw).match(/Stage\s*\d/i);
-            const stageTag = stageMatch ? stageMatch[0] : (stageRaw ? String(stageRaw).slice(0, 12) : '');
+            const stageMatch = String(stageRaw).match(/Stage\s*([1-4])/i);
+            const stageNum = stageMatch ? stageMatch[1] : '';
+            const stageTag = stageMatch ? `Stage ${stageNum}` : (stageRaw ? String(stageRaw).slice(0, 12) : '');
+            const stageCls = stageNum ? `stg stg-${stageNum}` : 'stg';
             const circ = isReplay ? null : dossier?.circuit;
             const ucLine = circ && circ.bandPct && circ.upperCircuit
                 ? `<div class="mc-pro-hud-row"><span class="k">UC ${circ.bandPct}%</span><span class="v up">₹${circ.upperCircuit.toFixed(1)}</span></div>
@@ -1217,7 +1223,7 @@
             hudEl.innerHTML = `
                 <div class="mc-pro-hud-tags">
                     ${metrics.vcpDetected ? `<span class="mc-pro-hud-flag vcp">${vcpBadgeText}</span>` : ''}
-                    ${stageTag ? `<span class="mc-pro-hud-flag stg">${escapeHtml(stageTag)}</span>` : ''}
+                    ${stageTag ? `<span class="mc-pro-hud-flag ${stageCls}" title="${escapeHtml(String(stageRaw))}">${escapeHtml(stageTag)}</span>` : ''}
                 </div>
                 <div class="mc-pro-hud-grid mc-mono">
                     ${metrics.turnoverCr != null ? `<div class="mc-pro-hud-row"><span class="k">₹Vol</span><span class="v">${metrics.turnoverCr >= 100 ? Math.round(metrics.turnoverCr) : metrics.turnoverCr.toFixed(1)} Cr</span></div>` : ''}
@@ -1307,10 +1313,42 @@
         }
 
         // 2. HVY (Highest Volume in 1 Year) callout positioned above volume histogram region
+        let hvyX = null;
         if (metrics.hvyBar && metrics.hvyLabel) {
             const x = ts.timeToCoordinate(metrics.hvyBar.time);
             if (x != null && isFinite(x) && x > 40 && x < w - 24) {
+                hvyX = x;
                 items.push(`<div class="mc-pro-callout hvy mc-mono" style="left:${x.toFixed(1)}px;bottom:78px;">${escapeHtml(metrics.hvyLabel)}</div>`);
+            }
+        }
+
+        // 3. Lowest Volume of Quarter ('Q') & Year ('Y') badges strictly on Daily (1D) volume bars
+        const isDailyPane = String(pane.interval || proState.activeInterval || '1d').toLowerCase() === '1d';
+        if (isDailyPane && pane.volSigMap && pane.displayCandles?.length) {
+            const lvCands = [];
+            for (let i = 0; i < pane.displayCandles.length; i++) {
+                const c = pane.displayCandles[i];
+                if (!c || !(Number(c.volume) > 0)) continue;
+                const sig = pane.volSigMap.get(String(c.time));
+                if (!sig || !sig.lowestPeriod) continue;
+                const x = ts.timeToCoordinate(c.time);
+                if (x == null || !isFinite(x) || x < 24 || x > w - 18) continue;
+                if (hvyX != null && Math.abs(x - hvyX) < 34) continue;
+                lvCands.push({ x, period: sig.lowestPeriod, vol: Number(c.volume), date: String(c.time).slice(0, 10) });
+            }
+            // Prefer 'Y' over 'Q' when adjacent within 20px so badges never collide
+            lvCands.sort((a, b) => {
+                if (a.period !== b.period) return a.period === 'Y' ? -1 : 1;
+                return b.x - a.x;
+            });
+            const placedLvXs = [];
+            for (const lv of lvCands) {
+                if (placedLvXs.length >= 14) break;
+                if (placedLvXs.some(px => Math.abs(px - lv.x) < 20)) continue;
+                placedLvXs.push(lv.x);
+                const cls = lv.period === 'Y' ? 'lv-y' : 'lv-q';
+                const tip = lv.period === 'Y' ? `Lowest volume in 1Y (${lv.date})` : `Lowest volume in Quarter (${lv.date})`;
+                items.push(`<div class="mc-pro-callout ${cls} mc-mono" style="left:${lv.x.toFixed(1)}px;bottom:54px;" title="${escapeHtml(tip)}">${lv.period}</div>`);
             }
         }
 
@@ -2711,10 +2749,31 @@
         }
     }
 
+    function syncEventLegendUI() {
+        const leg = document.querySelector('#view-charts .mc-pro-event-legend');
+        if (!leg) return;
+        const enabled = Boolean(window.__mcProBridge?.isEventMarkersEnabled?.());
+        leg.classList.toggle('is-dimmed', !enabled);
+        leg.title = enabled
+            ? 'Showing E / N / I / PP event markers — click to hide'
+            : 'Event markers hidden by chart preset — click to show E / N / I / PP dots';
+        if (!leg.dataset.evToggleBound) {
+            leg.dataset.evToggleBound = '1';
+            leg.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (typeof window.__mcProBridge?.toggleEventMarkers === 'function') {
+                    window.__mcProBridge.toggleEventMarkers();
+                    syncEventLegendUI();
+                }
+            });
+        }
+    }
+
     function renderAllProSurfaces() {
         renderToolbarProChips();
         renderOnChartOverlays();
         renderTriggersDrawer();
+        syncEventLegendUI();
         if (proState.trustPopoverOpen) renderTrustPopoverContent();
         if (proState.activePane && typeof proState.activePane._scheduleEventRailUpdate === 'function') {
             proState.activePane._scheduleEventRailUpdate();
@@ -2762,7 +2821,7 @@
             for (let i = pane.displayCandles.length - 1; i >= 0 && ppCount < 6; i--) {
                 const c = pane.displayCandles[i];
                 const sig = pane.volSigMap.get(String(c.time));
-                if (!sig || !sig.isPocketPivot) continue;
+                if (!sig || !(sig.isPp || sig.isPocketPivot)) continue;
                 const x = ts.timeToCoordinate(c.time);
                 if (x == null || !isFinite(x) || x < 10 || x > railW - 10) continue;
                 const prev = i > 0 ? pane.displayCandles[i - 1] : null;
@@ -3129,6 +3188,7 @@
         },
 
         getExtraEventDots,
+        onEventMarkersChanged: () => syncEventLegendUI(),
         onFilingMarkerClick,
 
         getSnapshotPayload() {

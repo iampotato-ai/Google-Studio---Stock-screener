@@ -304,6 +304,7 @@
             }
         }
 
+        const sessionInfo = (interval === '1d' && !opts.isReplayActive) ? getNseIntradayElapsedFraction() : { isLive: false, dateStr: '' };
         const yrLookback = interval === '1wk' ? 52 : (interval === '1mo' ? 12 : 252);
         const ppLookback = cfg.ppLookback;
         const vduLookback = Math.min(10, Math.max(5, ppLookback));
@@ -323,6 +324,8 @@
             let isHv1 = false;
             let isPp = false;
             let isVdu = false;
+            let isLowestQ = false;
+            let isLowestY = false;
             let isAboveMaUp = false;
             let isAboveMaDown = false;
             const tags = [];
@@ -385,11 +388,45 @@
                         isVdu = true;
                     }
                 }
+
+                // 5. Lowest Volume of Quarter (Q, 63D) & Year (Y, 252D) — strictly Daily (1D), volume > 0,
+                //    suppressed on live incomplete intraday bar; Y takes precedence over Q.
+                if (interval === '1d' && v > 0) {
+                    const isLiveIncomplete = sessionInfo.isLive && candleTimeToIstDateStr(tVal) === sessionInfo.dateStr;
+                    if (!isLiveIncomplete) {
+                        if (i >= 126) {
+                            const startY = Math.max(0, i - 251);
+                            let minY = Infinity;
+                            let posCntY = 0;
+                            for (let j = startY; j < i; j++) {
+                                if (vols[j] > 0) {
+                                    posCntY++;
+                                    if (vols[j] < minY) minY = vols[j];
+                                }
+                            }
+                            if (posCntY >= 126 && v <= minY) isLowestY = true;
+                        }
+                        if (!isLowestY && i >= 30) {
+                            const startQ = Math.max(0, i - 62);
+                            let minQ = Infinity;
+                            let posCntQ = 0;
+                            for (let j = startQ; j < i; j++) {
+                                if (vols[j] > 0) {
+                                    posCntQ++;
+                                    if (vols[j] < minQ) minQ = vols[j];
+                                }
+                            }
+                            if (posCntQ >= 30 && v <= minQ) isLowestQ = true;
+                        }
+                    }
+                }
             }
 
             if (isHve) tags.push('HVE');
             else if (isHv1) tags.push('HV1');
             if (isPp) tags.push('PP');
+            if (isLowestY) tags.push('Y');
+            else if (isLowestQ) tags.push('Q');
             if (isVdu) tags.push('VDU');
 
             // Color & category precedence:
@@ -446,7 +483,11 @@
                 rvol: rvol != null ? +rvol.toFixed(2) : null,
                 isUp,
                 isPp,
+                isPocketPivot: isPp,
                 isVdu,
+                isLowestQ,
+                isLowestY,
+                lowestPeriod: isLowestY ? 'Y' : (isLowestQ ? 'Q' : null),
                 isHve,
                 isHv1,
                 isAboveMaUp,

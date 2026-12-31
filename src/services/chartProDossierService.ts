@@ -28,6 +28,8 @@ import {
   FALLBACK_GEMINI_MODELS,
 } from './geminiClient.js';
 import { schedulePgCachePersist } from '../utils/persistentJsonCache.js';
+import { prisma } from '../db/prisma.js';
+import { stripScreenerChrome } from './phraseSpikeService.js';
 
 export interface DossierQuarterRow {
   period: string;         // e.g. "Sep-26"
@@ -900,6 +902,8 @@ function classifyFiling(subject: string, detail: string): { category: string; ma
     text.includes('regulation 29') ||
     text.includes('insider') ||
     text.includes('pit regulation') ||
+    text.includes('promoter') ||
+    text.includes('inter-se') ||
     text.includes('acquisition of shares') ||
     text.includes('disposal of shares') ||
     text.includes('pledge')
@@ -922,6 +926,70 @@ function classifyFiling(subject: string, detail: string): { category: string; ma
     return { category: 'Growth Catalyst', markerType: 'N' };
   }
   return { category: 'Exchange Filing', markerType: 'N' };
+}
+
+const DOSSIER_DB_NOISE_RE =
+  /\b(trading\s+window|postal\s+ballot|scrutinizer|board\s+meeting\s+(?:intimation|notice)|newspaper\s+publication|copy\s+of\s+newspaper|loss\s+of\s+share|duplicate\s+share|record\s+date|book\s+closure|reconciliation\s+of\s+share|compliance\s+certificate|certificate\s+under\s+reg(?:ulation)?\s*74)\b/i;
+
+const DOSSIER_DB_KEEP_RE =
+  /\b(sast|insider|promoter|pledge|reg(?:ulation)?\s*29|order|award|contract|capex|expansion|commission|greenfield|plant|capacity|acqui|merger|jv|joint\s+venture|mou|usfda|regulatory\s+approval|investor\s+presentation|concall|transcript|analysts?\/institutional|rating|dividend|bonus|split|demerger|qip|preferential|financial\s+result|outcome\s+of\s+board\s+meeting)\b/i;
+
+async function fetchDbCorporateEventFilings(symbol: string): Promise<FilingItem[]> {
+  const cleanSym = normalizeScreenerSymbol(symbol);
+  if (!cleanSym) return [];
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{
+      id: number;
+      eventDate: string;
+      nlpCategory: string | null;
+      headline: string | null;
+      summary: string | null;
+      rawUrl: string | null;
+    }>>(
+      `SELECT id, "eventDate", "nlpCategory", headline, summary, "rawUrl"
+       FROM "CorporateEvent"
+       WHERE symbol = $1
+         AND "eventDate" <= TO_CHAR(NOW() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')
+       ORDER BY "eventDate" DESC, id DESC
+       LIMIT 40`,
+      cleanSym
+    );
+
+    const out: FilingItem[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const isoDate = String(r.eventDate || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) continue;
+      const rawTitle = stripScreenerChrome(String(r.headline || '')).replace(/\s+/g, ' ').trim();
+      const rawSum = stripScreenerChrome(String(r.summary || '')).replace(/\s+/g, ' ').trim();
+      const combined = `${rawTitle} ${rawSum}`.trim();
+      if (!rawTitle && !rawSum) continue;
+      if (DOSSIER_DB_NOISE_RE.test(combined) && !DOSSIER_DB_KEEP_RE.test(combined)) continue;
+
+      const title = (rawTitle || rawSum).trim();
+      const dedupeKey = `${isoDate}:${title.toLowerCase().slice(0, 42)}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const cls = classifyFiling(title, `${r.nlpCategory || ''} ${rawSum}`);
+      out.push({
+        id: `db_${r.id}`,
+        date: isoDate,
+        displayDate: formatDisplayDate(isoDate),
+        category: r.nlpCategory && r.nlpCategory !== 'Announcement' ? r.nlpCategory : cls.category,
+        markerType: cls.markerType,
+        title: title.length > 90 ? title.slice(0, 87) + '...' : title,
+        summary: (rawSum || title).length > 180 ? (rawSum || title).slice(0, 177) + '...' : (rawSum || title),
+        pdfUrl: r.rawUrl && /^https?:\/\//i.test(r.rawUrl) ? r.rawUrl : null,
+        source: 'BSE/NSE DB',
+      });
+      if (out.length >= 16) break;
+    }
+    return out;
+  } catch (err: any) {
+    console.warn(`[Dossier] DB CorporateEvent fallback notice for ${cleanSym}:`, err?.message || err);
+    return [];
+  }
 }
 
 async function fetchLiveNseFilings(symbol: string): Promise<FilingItem[]> {
@@ -1397,18 +1465,26 @@ function buildQuarterlyHighlights(rows: DossierQuarterRow[]): QuarterlyTriggerHi
 
 function mergeFilingsSources(
   nseFilings: FilingItem[],
+  dbFilings: FilingItem[],
   announcements: Array<{ date: string; title: string; url: string | null }>,
   recentNews: StockContextHint['recentNews']
 ): FilingItem[] {
-  const filings: FilingItem[] = [...nseFilings];
-  const seenTitles = new Set(filings.map(f => f.title.toLowerCase().slice(0, 42)));
+  const filings: FilingItem[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushUnique = (item: FilingItem) => {
+    const k = `${item.date}:${item.title.toLowerCase().slice(0, 42)}`;
+    if (seenKeys.has(k)) return;
+    seenKeys.add(k);
+    filings.push(item);
+  };
+
+  for (const f of nseFilings) pushUnique(f);
+  for (const f of dbFilings) pushUnique(f);
 
   for (const ann of announcements) {
-    const k = ann.title.toLowerCase().slice(0, 42);
-    if (seenTitles.has(k)) continue;
-    seenTitles.add(k);
     const cls = classifyFiling(ann.title, '');
-    filings.push({
+    pushUnique({
       id: `scr_${ann.date}_${filings.length}`,
       date: ann.date,
       displayDate: formatDisplayDate(ann.date),
@@ -1424,12 +1500,9 @@ function mergeFilingsSources(
   for (const news of (recentNews || []).slice(0, 6)) {
     const t = String(news.title || '').trim();
     if (!t) continue;
-    const k = t.toLowerCase().slice(0, 42);
-    if (seenTitles.has(k)) continue;
-    seenTitles.add(k);
     const iso = parseDateToIso(news.publishedAt || '');
     const cls = classifyFiling(t, news.catalyst || '');
-    filings.push({
+    pushUnique({
       id: `news_${iso}_${filings.length}`,
       date: iso,
       displayDate: formatDisplayDate(iso),
@@ -1443,7 +1516,7 @@ function mergeFilingsSources(
   }
 
   filings.sort((a, b) => b.date.localeCompare(a.date));
-  return filings.slice(0, 14);
+  return filings.slice(0, 16);
 }
 
 export async function getChartFundamentalDossier(
@@ -1458,12 +1531,13 @@ export async function getChartFundamentalDossier(
   }
 
   const cached = dossierCache.get(cleanSym);
+  const cachedHasFilings = Boolean(cached?.data?.filings && cached.data.filings.length > 0);
   if (!forceRefresh && cached) {
     const age = Date.now() - cached.ts;
-    if (age < DOSSIER_MEM_TTL_MS) {
+    if (cachedHasFilings && age < DOSSIER_MEM_TTL_MS) {
       return reanchorCircuitHint(cached.data, hint);
     }
-    if (age < DOSSIER_STALE_MS) {
+    if (cachedHasFilings && age < DOSSIER_STALE_MS) {
       // Stale-while-revalidate: serve immediately and refresh quietly in background
       if (!dossierInFlight.has(cleanSym)) {
         getChartFundamentalDossier(cleanSym, hint, true).catch(() => {});
@@ -1478,7 +1552,8 @@ export async function getChartFundamentalDossier(
 
   const task = (async (): Promise<ChartFundamentalDossier> => {
     const nseFilingsPromise = fetchLiveNseFilings(cleanSym).catch(() => [] as FilingItem[]);
-    const [fundBundle, nseFilingsOrTimeout, survProfile] = await Promise.all([
+    const dbFilingsPromise = fetchDbCorporateEventFilings(cleanSym).catch(() => [] as FilingItem[]);
+    const [fundBundle, nseFilingsOrTimeout, dbFilings, survProfile] = await Promise.all([
       getCompanyFundamentalsWithHtml(cleanSym, forceRefresh).catch((): { data: FullFundamentals; html: string | null; entityBasis?: 'Consolidated' | 'Standalone' } => ({
         data: {
           symbol: cleanSym,
@@ -1497,6 +1572,7 @@ export async function getChartFundamentalDossier(
         nseFilingsPromise,
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 850)),
       ]),
+      dbFilingsPromise,
       nseSurveillanceService.getSymbolProfile(cleanSym).catch(() => null),
     ]);
 
@@ -1530,7 +1606,7 @@ export async function getChartFundamentalDossier(
     const theme = bc[3] || bc[2] || industry;
     const subTheme = bc.length >= 4 ? `${bc[2]} · ${bc[3]}` : (hint.industry || industry);
 
-    const trimmedFilings = mergeFilingsSources(nseFilings, extras.announcements, hint.recentNews);
+    const trimmedFilings = mergeFilingsSources(nseFilings, dbFilings, extras.announcements, hint.recentNews);
 
     // Latest Concall quarter (from concalls section, else latest reported quarter)
     const latestConcallQuarter =
@@ -1647,7 +1723,7 @@ export async function getChartFundamentalDossier(
         if (!lateFilings.length) return;
         const cur = dossierCache.get(cleanSym);
         if (!cur) return;
-        const merged = mergeFilingsSources(lateFilings, extras.announcements, hint.recentNews);
+        const merged = mergeFilingsSources(lateFilings, dbFilings, extras.announcements, hint.recentNews);
         cur.data = {
           ...cur.data,
           filings: merged,

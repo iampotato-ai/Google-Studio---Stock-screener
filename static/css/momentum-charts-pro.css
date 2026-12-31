@@ -307,13 +307,33 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     overflow: hidden;
 }
 
-/* --- A. Floating Company Context Card (Top-Left below OHLC legend + TCS watermark) --- */
-.mc-pro-company-card {
+/* Left Flex Column — prevents TCS watermark, Company Card & 4Q Financials from ever overlapping */
+.mc-pro-left-stack {
     position: absolute;
-    top: 102px;
+    top: 64px;
+    bottom: 48px;
     left: 12px;
+    max-width: calc(100% - 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 2;
+}
+.mc-pro-left-stack.is-side-by-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: flex-start;
+}
+
+/* --- A. Floating Company Context Card (inside left flex stack) --- */
+.mc-pro-company-card {
+    position: relative;
     width: 226px;
-    padding: 9px 10px 8px;
+    padding: 8px 10px 7px;
     border-radius: 8px;
     background: rgba(13, 19, 32, 0.84);
     backdrop-filter: blur(8px);
@@ -322,7 +342,8 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     pointer-events: auto;
     color: var(--mc-text-primary);
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.38;
+    flex-shrink: 0;
 }
 
 .mc-pro-company-card.hidden {
@@ -330,8 +351,7 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
 }
 
 .mc-pro-company-card.is-compact {
-    top: 94px;
-    padding: 7px 9px 6px;
+    padding: 6px 9px 5px;
 }
 
 .mc-pro-company-card.is-compact .mc-pro-cc-desc {
@@ -464,15 +484,13 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
 .mc-pro-cc-trust.caution { color: #f87171; }
 .mc-pro-cc-trust:hover { text-decoration: underline; }
 
-/* --- B. Floating 4-Quarter Financials Mini-Table (Bottom-Left) --- */
+/* --- B. Floating 4-Quarter Financials Mini-Table (inside left flex stack) --- */
 .mc-pro-fin-card {
-    position: absolute;
-    left: 12px;
-    bottom: 42px;
+    position: relative;
     width: max-content;
-    min-width: 360px;
-    max-width: calc(100% - 24px);
-    padding: 8px 10px;
+    min-width: 356px;
+    max-width: calc(100vw - 380px);
+    padding: 7px 10px;
     border-radius: 8px;
     background: rgba(13, 19, 32, 0.88);
     backdrop-filter: blur(8px);
@@ -480,6 +498,7 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     border: 1px solid var(--mc-border-strong);
     pointer-events: auto;
     color: var(--mc-text-primary);
+    flex-shrink: 0;
 }
 
 .mc-pro-fin-card.hidden {
@@ -487,8 +506,7 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
 }
 
 .mc-pro-fin-card.is-compact {
-    bottom: 34px;
-    padding: 6px 8px;
+    padding: 5px 8px;
 }
 
 .mc-pro-fin-card.is-compact .mc-pro-fin-hdr {
@@ -506,11 +524,8 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
 }
 
 .mc-pro-fin-card.is-side-by-side {
-    left: 244px;
-    bottom: 34px;
-    width: max-content;
-    min-width: 352px;
-    max-width: calc(100% - 256px);
+    min-width: 346px;
+    max-width: calc(100% - 240px);
 }
 
 .mc-pro-fin-hdr {
@@ -727,6 +742,26 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     color: #93c5fd;
     border: 1px solid rgba(59, 130, 246, 0.30);
 }
+.mc-pro-hud-flag.stg-1 {
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+    border-color: rgba(56, 189, 248, 0.34);
+}
+.mc-pro-hud-flag.stg-2 {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.36);
+}
+.mc-pro-hud-flag.stg-3 {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.36);
+}
+.mc-pro-hud-flag.stg-4 {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.36);
+}
 
 .mc-pro-hud-grid {
     display: flex;
@@ -799,6 +834,32 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     background: rgba(9, 13, 22, 0.82);
     border: 1px solid rgba(59, 130, 246, 0.34);
 }
+.mc-pro-callout.lv-q {
+    color: #fbbf24;
+    background: rgba(9, 13, 22, 0.84);
+    border: 1px solid rgba(245, 158, 11, 0.48);
+    font-size: 9px;
+    padding: 0 3.5px;
+}
+.mc-pro-callout.lv-y {
+    color: #fff7ed;
+    background: rgba(217, 119, 6, 0.88);
+    border: 1px solid rgba(251, 191, 36, 0.72);
+    font-size: 9.5px;
+    padding: 0 4px;
+}
+body[data-theme="light"] .mc-pro-callout.lv-q,
+body[data-astryx-theme="daylight"] .mc-pro-callout.lv-q {
+    color: #b45309;
+    background: rgba(255, 251, 235, 0.94);
+    border-color: rgba(217, 119, 6, 0.55);
+}
+body[data-theme="light"] .mc-pro-callout.lv-y,
+body[data-astryx-theme="daylight"] .mc-pro-callout.lv-y {
+    color: #ffffff;
+    background: #d97706;
+    border-color: #b45309;
+}
 
 /* ==================== 4. EVENT RAIL MARKERS (N / I / PP) & BOTTOM LEGEND ==================== */
 #view-charts .mc-event-dot.ev-n {
@@ -829,6 +890,17 @@ body.mc-pro-bench-resizing #mc-pro-bench-canvas {
     font-size: 10.5px;
     color: var(--mc-text-muted);
     white-space: nowrap;
+    cursor: pointer;
+    border-radius: 5px;
+    padding: 1px 6px;
+    transition: opacity 0.15s ease, background 0.15s ease;
+}
+.mc-pro-event-legend:hover {
+    background: rgba(148, 163, 184, 0.12);
+}
+.mc-pro-event-legend.is-dimmed {
+    opacity: 0.42;
+    text-decoration: line-through;
 }
 
 .mc-pro-ev-leg {
@@ -1969,6 +2041,30 @@ body[data-astryx-theme="daylight"] #view-charts .mc-pro-hud-flag.stg {
     color: #1d4ed8;
     border-color: rgba(37, 99, 235, 0.28);
 }
+body[data-theme="light"] #view-charts .mc-pro-hud-flag.stg-1,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-hud-flag.stg-1 {
+    background: rgba(2, 132, 199, 0.10);
+    color: #0369a1;
+    border-color: rgba(2, 132, 199, 0.30);
+}
+body[data-theme="light"] #view-charts .mc-pro-hud-flag.stg-2,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-hud-flag.stg-2 {
+    background: rgba(5, 150, 105, 0.12);
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.34);
+}
+body[data-theme="light"] #view-charts .mc-pro-hud-flag.stg-3,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-hud-flag.stg-3 {
+    background: rgba(217, 119, 6, 0.12);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.34);
+}
+body[data-theme="light"] #view-charts .mc-pro-hud-flag.stg-4,
+body[data-astryx-theme="daylight"] #view-charts .mc-pro-hud-flag.stg-4 {
+    background: rgba(220, 38, 38, 0.10);
+    color: #dc2626;
+    border-color: rgba(220, 38, 38, 0.32);
+}
 body[data-theme="light"] #view-charts .mc-pro-callout.dd-max,
 body[data-astryx-theme="daylight"] #view-charts .mc-pro-callout.dd-max {
     background: rgba(255, 255, 255, 0.92);
@@ -2843,9 +2939,8 @@ body[data-astryx-theme="daylight"] .mc-story-pin-chip.active {
 }
 
 .mc-pro-tcs-watermark {
-    position: absolute;
-    top: 66px;
-    left: 12px;
+    position: relative;
+    flex-shrink: 0;
     pointer-events: auto;
     cursor: pointer;
     display: inline-flex;

@@ -17,6 +17,7 @@ import {
 } from './src/services/nseIndexConstituentsService.js';
 import {
   classifyWeinsteinStage,
+  formatWeinsteinStageLabel,
   StageAnalysisStock
 } from './src/services/stageAnalysisService.js';
 import {
@@ -8752,14 +8753,17 @@ function computeRealStockIntelligence(candles: any[], stock: any, cleanTicker: s
     return ema;
   };
 
-  const ema10 = calcEMA(10) || stock?.SMA10 || currentPrice;
-  const ema21 = calcEMA(21) || stock?.SMA21 || currentPrice;
-  const sma50 = calcSMA(50) || stock?.SMA50 || currentPrice;
-  const sma200 = calcSMA(200) || stock?.SMA200 || 0;
-  const sma200_prior = calcSMA(200, 20) || sma200; // 20 days ago for slope calculation
-
-  // 200 SMA 20-day slope
-  const sma200_slope_pct = sma200_prior > 0 ? ((sma200 - sma200_prior) / sma200_prior) * 100 : 0;
+  const rawStockSma50 = Number(stock?.SMA50);
+  const rawStockSma200 = Number(stock?.SMA200);
+  const sma10 = calcSMA(10) || 0;
+  const sma20 = calcSMA(20) || 0;
+  const ema10 = calcEMA(10) || Number(stock?.SMA10) || currentPrice;
+  const ema21 = calcEMA(21) || Number(stock?.SMA21) || currentPrice;
+  const sma50 = calcSMA(50) || (Number.isFinite(rawStockSma50) && rawStockSma50 > 0 ? rawStockSma50 : 0);
+  const sma50_prior = calcSMA(50, 10) || 0;
+  const sma50_slope_pct = sma50 > 0 && sma50_prior > 0 ? ((sma50 - sma50_prior) / sma50_prior) * 100 : null;
+  const sma200 = calcSMA(200) || (Number.isFinite(rawStockSma200) && rawStockSma200 > 0 ? rawStockSma200 : 0);
+  const ema200 = calcEMA(200) || 0;
 
   // 52-week High & Low
   const candles52w = candles.slice(-252);
@@ -8767,32 +8771,51 @@ function computeRealStockIntelligence(candles: any[], stock: any, cleanTicker: s
   const lo52 = candles52w.length > 0 ? Math.min(...candles52w.map(c => c.low)) : (stock?.price_52_week_low || stock?.low_52w || currentPrice);
   const distFromHighPct = hi52 > 0 ? Math.max(0, ((hi52 - currentPrice) / hi52) * 100) : 100;
 
-  // 1-month & 3-month performance
-  const p1mClose = n >= 22 ? candles[n - 22].close : (candles[0]?.close || currentPrice);
-  const p3mClose = n >= 65 ? candles[n - 65].close : (candles[0]?.close || currentPrice);
+  // 1-week, 1-month, 3-month, 6-month, 1-year & since-listing performance
+  const firstClose = n > 0 ? Number(candles[0]?.close || 0) : 0;
+  const retSinceListing = firstClose > 0 ? ((currentPrice - firstClose) / firstClose) * 100 : null;
+  const p1wClose = n >= 6 ? candles[n - 6].close : firstClose;
+  const p1mClose = n >= 22 ? candles[n - 22].close : firstClose;
+  const p3mClose = n >= 65 ? candles[n - 65].close : firstClose;
+  const p6mClose = n >= 126 ? candles[n - 126].close : 0;
+  const p1yClose = n >= 252 ? candles[n - 252].close : 0;
+  const return1w = p1wClose > 0 ? ((currentPrice - p1wClose) / p1wClose) * 100 : 0;
   const return1m = p1mClose > 0 ? ((currentPrice - p1mClose) / p1mClose) * 100 : 0;
   const return3m = p3mClose > 0 ? ((currentPrice - p3mClose) / p3mClose) * 100 : 0;
+  const return6m = p6mClose > 0 ? ((currentPrice - p6mClose) / p6mClose) * 100 : null;
+  const return1y = p1yClose > 0 ? ((currentPrice - p1yClose) / p1yClose) * 100 : null;
 
   // Day's Change
   const prevClose = prevBar ? prevBar.close : (stock?.close || currentPrice);
   const changePct = prevClose > 0 ? ((currentPrice - prevClose) / prevClose) * 100 : (stock?.change || 0);
   const changeVal = currentPrice - prevClose;
 
-  // 2. REAL STAN WEINSTEIN STAGE ANALYSIS
-  let stage = 'Stage 1 (Basing)';
-  if (sma200 > 0) {
-    if (currentPrice > sma50 && sma50 >= sma200 && sma200_slope_pct >= -0.2) {
-      stage = 'Stage 2 (Advancing)';
-    } else if (currentPrice < sma50 && sma50 <= sma200 && sma200_slope_pct <= 0.2) {
-      stage = 'Stage 4 (Declining)';
-    } else if (sma50 >= sma200 && (currentPrice < sma50 || sma200_slope_pct < 0)) {
-      stage = 'Stage 3 (Distribution)';
-    } else {
-      stage = 'Stage 1 (Basing)';
-    }
-  } else if (sma50 > 0) {
-    stage = currentPrice > sma50 ? 'Stage 2 (Advancing)' : 'Stage 4 (Declining)';
-  }
+  // 2. REAL STAN WEINSTEIN STAGE ANALYSIS (shared single source of truth with Stage Analysis)
+  const stageRes = classifyWeinsteinStage({
+    close: currentPrice,
+    sma50: sma50 > 0 ? sma50 : null,
+    sma200: sma200 > 0 ? sma200 : null,
+    ema200: ema200 > 0 ? ema200 : null,
+    hi52: hi52 > 0 ? hi52 : null,
+    lo52: lo52 > 0 ? lo52 : null,
+    d1: Number.isFinite(changePct) ? changePct : null,
+    w1: n >= 6 ? return1w : null,
+    m1: n >= 22 ? return1m : null,
+    m3: n >= 65 ? return3m : null,
+    m6: return6m,
+    y1: return1y,
+    rvol: realRvol,
+    mcs: null,
+    isBullSnort: Boolean(stock?.is_bull_snort),
+    isMyb: Boolean(stock?.is_myb),
+    isEp: Boolean(stock?.is_ep),
+    sma10: sma10 > 0 ? sma10 : null,
+    sma20: sma20 > 0 ? sma20 : null,
+    sma50SlopePct: sma50_slope_pct,
+    retSinceListing
+  });
+  const stageNum = stageRes.stage;
+  const stage = formatWeinsteinStageLabel(stageRes, sma50 > 0, sma200 > 0);
 
   // 3. REAL SETUP TYPE PATTERN RECOGNITION
   let setupLabel = 'Consolidation';
@@ -8811,19 +8834,19 @@ function computeRealStockIntelligence(candles: any[], stock: any, cleanTicker: s
     setupLabel = 'Breakout Ready';
   } else if (realRvol >= 2.0 && changePct >= 2.5) {
     setupLabel = 'Volume Surge Breakout';
-  } else if (stage === 'Stage 2 (Advancing)' && Math.abs(currentPrice - ema10) / currentPrice <= 0.015 && realRvol < 1.2) {
+  } else if (stageNum === 2 && currentPrice > 0 && Math.abs(currentPrice - ema10) / currentPrice <= 0.015 && realRvol < 1.2) {
     setupLabel = 'Pullback to 10 EMA';
-  } else if (stage === 'Stage 2 (Advancing)' && Math.abs(currentPrice - ema21) / currentPrice <= 0.02 && realRvol < 1.2) {
+  } else if (stageNum === 2 && currentPrice > 0 && Math.abs(currentPrice - ema21) / currentPrice <= 0.02 && realRvol < 1.2) {
     setupLabel = 'Pullback to 21 EMA';
   } else if (sma200 > 0 && Math.abs(currentPrice - sma200) / sma200 <= 0.025) {
     setupLabel = 'Testing 200 SMA Support';
-  } else if (stage === 'Stage 2 (Advancing)' && currentPrice > ema10 && ema10 > ema21) {
+  } else if (stageNum === 2 && currentPrice > ema10 && ema10 > ema21) {
     setupLabel = 'Momentum Continuation';
-  } else if (distFromHighPct <= 10.0 && stage === 'Stage 2 (Advancing)') {
+  } else if (distFromHighPct <= 10.0 && stageNum === 2) {
     setupLabel = 'Consolidation Near Highs';
-  } else if (stage === 'Stage 1 (Basing)') {
+  } else if (stageNum === 1) {
     setupLabel = 'Accumulation Base';
-  } else if (stage === 'Stage 4 (Declining)') {
+  } else if (stageNum === 4) {
     setupLabel = 'Downtrend Continuation';
   }
 
@@ -8832,9 +8855,9 @@ function computeRealStockIntelligence(candles: any[], stock: any, cleanTicker: s
   // A. Trend Alignment (Max 35 pts)
   if (currentPrice > ema10) mcs += 7;
   if (ema10 > ema21) mcs += 7;
-  if (ema21 > sma50) mcs += 7;
-  if (currentPrice > sma50) mcs += 7;
-  if (sma200 > 0 && currentPrice > sma200 && sma50 > sma200) mcs += 7;
+  if (sma50 > 0 && ema21 > sma50) mcs += 7;
+  if (sma50 > 0 && currentPrice > sma50) mcs += 7;
+  if (sma200 > 0 && sma50 > 0 && currentPrice > sma200 && sma50 > sma200) mcs += 7;
 
   // B. Proximity to 52-Week High & Returns (Max 30 pts)
   if (distFromHighPct <= 5) mcs += 15;
@@ -8876,7 +8899,7 @@ function computeRealStockIntelligence(candles: any[], stock: any, cleanTicker: s
     mcs += 12;
   } else if (setupLabel === 'Momentum Continuation') {
     mcs += 10;
-  } else if (stage === 'Stage 2 (Advancing)') {
+  } else if (stageNum === 2) {
     mcs += 7;
   } else {
     mcs += 3;
@@ -10090,10 +10113,10 @@ app.get(['/api/chart/candles/:ticker', '/api/v1/chart/candles/:ticker'], async (
         return stock?.rs_rating != null ? Number(stock.rs_rating) : null;
       })(),
       rs_blue_dot: Boolean(getUniverseRsLookup(cleanTicker).rs_blue_dot || stock?.rs_blue_dot),
-      SMA10: Math.round(intel.ema10 * 100) / 100,
-      SMA21: Math.round(intel.ema21 * 100) / 100,
-      SMA50: Math.round(intel.sma50 * 100) / 100,
-      SMA200: Math.round(intel.sma200 * 100) / 100
+      SMA10: intel.ema10 > 0 ? Math.round(intel.ema10 * 100) / 100 : 0,
+      SMA21: intel.ema21 > 0 ? Math.round(intel.ema21 * 100) / 100 : 0,
+      SMA50: intel.sma50 > 0 ? Math.round(intel.sma50 * 100) / 100 : 0,
+      SMA200: intel.sma200 > 0 ? Math.round(intel.sma200 * 100) / 100 : 0
     };
 
     const responsePayload = {

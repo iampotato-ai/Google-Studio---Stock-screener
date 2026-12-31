@@ -6271,8 +6271,9 @@
             // 5. Top-Right Setup / VCP / Stage / Liquidity HUD Card
             if (candles.length && cssW >= 420) {
                 const stageRaw = stockInfo?.stage_label || stockInfo?.stage || '';
-                const stageMatch = String(stageRaw).match(/Stage\s*\d/i);
-                const stageTag = stageMatch ? stageMatch[0] : (stageRaw ? String(stageRaw).slice(0, 12) : '');
+                const stageMatch = String(stageRaw).match(/Stage\s*([1-4])/i);
+                const stageNum = stageMatch ? stageMatch[1] : '';
+                const stageTag = stageMatch ? `Stage ${stageNum}` : (stageRaw ? String(stageRaw).slice(0, 12) : '');
                 const circ = state.replay.active ? null : dossier?.circuit;
                 const hudRows = [];
                 if (metrics.turnoverCr != null) {
@@ -6333,7 +6334,16 @@
                             ctx.fillText(txt, tx + tw / 2, sy + 7.5);
                             tx -= 5;
                         };
-                        if (stageTag) drawTag(stageTag, pal.stgBg, pal.stgBorder, isLight ? '#1d4ed8' : '#93c5fd');
+                        if (stageTag) {
+                            const stageColors = {
+                                '1': isLight ? ['rgba(2, 132, 199, 0.10)', 'rgba(2, 132, 199, 0.30)', '#0369a1'] : ['rgba(56, 189, 248, 0.14)', 'rgba(56, 189, 248, 0.34)', '#7dd3fc'],
+                                '2': isLight ? ['rgba(5, 150, 105, 0.12)', 'rgba(5, 150, 105, 0.34)', '#047857'] : ['rgba(16, 185, 129, 0.16)', 'rgba(16, 185, 129, 0.36)', '#34d399'],
+                                '3': isLight ? ['rgba(217, 119, 6, 0.12)', 'rgba(217, 119, 6, 0.34)', '#b45309'] : ['rgba(245, 158, 11, 0.16)', 'rgba(245, 158, 11, 0.36)', '#fbbf24'],
+                                '4': isLight ? ['rgba(220, 38, 38, 0.10)', 'rgba(220, 38, 38, 0.32)', '#dc2626'] : ['rgba(239, 68, 68, 0.16)', 'rgba(239, 68, 68, 0.36)', '#f87171']
+                            };
+                            const sc = stageColors[stageNum] || [pal.stgBg, pal.stgBorder, isLight ? '#1d4ed8' : '#93c5fd'];
+                            drawTag(stageTag, sc[0], sc[1], sc[2]);
+                        }
                         if (metrics.vcpDetected) {
                             const vcpLbl = metrics.vcpContractionCount >= 2 ? `VCP ${metrics.vcpContractionCount}T` : 'VCP';
                             drawTag(vcpLbl, pal.vcpBg, pal.vcpBorder, pal.green);
@@ -8431,6 +8441,16 @@
         getChartThemeOptions: (isSub) => getChartThemeOptions(isSub),
         isLightTheme: () => isChartLightTheme(),
         isReplayActive: () => Boolean(state.replay.active),
+        isEventMarkersEnabled: () => Boolean(state.indicators.eventMarkers),
+        toggleEventMarkers: () => {
+            state.indicators.eventMarkers = !state.indicators.eventMarkers;
+            savePrefs();
+            state.panes.forEach(p => { if (typeof p._scheduleEventRailUpdate === 'function') p._scheduleEventRailUpdate(); });
+            if (window.__mcProHooks && typeof window.__mcProHooks.onEventMarkersChanged === 'function') {
+                window.__mcProHooks.onEventMarkersChanged(Boolean(state.indicators.eventMarkers));
+            }
+            return Boolean(state.indicators.eventMarkers);
+        },
         closeAllDropdowns: (skipProPopovers = false) => closeAllDropdowns(skipProPopovers),
         createSeriesSafe: (chart, type, opts) => createSeriesSafe(chart, type, opts)
     };
